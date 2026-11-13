@@ -1,10 +1,50 @@
-# Mockrift — OMP Project Kickoff Pack
+# Mockrift — AI-assisted API simulation and integration testing
 
 **Product:** Mockrift — *Simulate the unexpected.*  
-**Status:** Planning baseline, not an implemented product.  
+**Status:** Phase 0 foundation scaffolded (health path + one-command startup). Planning docs under `docs/`.  
 **Target:** Open-source, self-hosted, AI-assisted API simulation and integration testing platform.  
-**Stack:** Java/Spring Boot + embedded WireMock + Spring AI, PostgreSQL; React/TypeScript/Vite + Bun; single application image + separate PostgreSQL.  
+**Stack:** Java 25 / Spring Boot 4.1.2 + embedded WireMock 3.13.2 + Spring AI 2.0.2, PostgreSQL; React/TypeScript/Vite + Bun; single application image + separate PostgreSQL.  
 **Delivery:** Modular monolith, monorepo, development-first Docker Compose.
+
+## Getting started (one command)
+
+Prerequisites: Docker, Make. Ports 8080 (app + UI) and 8081 (mock listener) must be free on loopback.
+
+```bash
+cp .env.example .env          # then set POSTGRES_PASSWORD to a strong local password
+make up                       # builds the image and starts postgres + mockrift
+```
+
+Then:
+
+- UI: <http://localhost:8080> (health card should show an **UP** badge)
+- App health: `curl http://localhost:8080/api/v1/health` → `{"status":"UP"}`
+- Deep health (includes DB): `curl http://localhost:8080/actuator/health` → contains `"db":{"status":"UP"}`
+- Mock listener: `curl http://localhost:8081/s/__health` → `{"listener":"mockrift"}` (unknown paths 404)
+- Teardown (keeps the data volume): `make down`
+
+Ports bind to `127.0.0.1` only. To expose them (not recommended — no auth ships in Phase 0), edit the `ports:` mappings in `compose.yaml`; the app logs a WARN on non-loopback binds (ADR-0005).
+
+## Local development without Docker
+
+Prerequisites: JDK 25, Bun 1.4, a local PostgreSQL on `localhost:5432` (or Docker for postgres only).
+
+```bash
+# terminal 1 — UI dev server (proxies /api to :8080)
+cd apps/web && bun install && bun run dev
+
+# terminal 2 — server
+cd apps/server && ./mvnw spring-boot:run
+```
+
+## Verification (local CI replacement until Phase 4)
+
+Quality gates run locally, documented here per the Phase 0 gate (CI workflows land in Phase 4):
+
+```bash
+make test-server   # Boot integration test incl. Testcontainers PostgreSQL (P0-01 evidence)
+make test-web      # lint + typecheck + vitest + production build
+```
 
 ## Start here (human or OMP agent)
 1. Read `AGENTS.md`, `.agent/PROJECT_MEMORY.md`, and `.agent/CURRENT_STATE.md` **before making any edits**.
@@ -14,14 +54,15 @@
 5. Work on a small feature branch from `dev`; write tests; commit each coherent increment using Conventional Commits; open a PR into `dev`.
 6. Update `.agent/CURRENT_STATE.md`, `.agent/TASKS.md`, and `.agent/SESSION_HANDOFF.md` at the end of **every** session.
 
-## Included documents
-- Product: problem, audience, workflow, prioritized MVP, acceptance criteria, AI behavior.
-- Architecture: control/data planes, design boundaries, persistence and event model, API contracts, security, edge cases, observability, deployment.
-- Design: visual tokens, layout, interaction, accessibility and no-slop standards.
-- Delivery: phases, dependencies, gates, decision records, release checklist.
-- Agent memory: stable policy, context entry points, ADRs, handoff and task ledgers.
-- Git: Conventional Commits, incremental commits, main/dev promotion, PR workflows.
-- Scaffold: proposed source tree plus starter Compose/Dockerfile and OpenAPI contract (illustrative, not guaranteed runnable until Phase 0 scaffolding).
+## Included documents (this repo)
+- Product: problem, audience, workflow, prioritized MVP, acceptance criteria, AI behavior — `docs/product/`.
+- Architecture: control/data planes, design boundaries, persistence and event model, API contracts, security, edge cases, observability, deployment — `docs/architecture/`.
+- Design: visual tokens, layout, interaction, accessibility and no-slop standards — `docs/design/`.
+- Delivery: phases, dependencies, gates, decision records, release checklist — `docs/delivery/`.
+- Decisions: ADRs and open decisions — `docs/decisions/`.
+- Contracts: management API OpenAPI and scenario schema — `contracts/`.
+- Agent memory: stable policy, context entry points, ADRs, handoff and task ledgers — `.agent/`, `AGENTS.md`, `docs/agents/`.
+- Git: Conventional Commits, incremental commits, main/dev promotion, PR workflows — `docs/engineering/`.
 
 ## Scope guardrails
 Do **not** build a generic workflow automation engine, hosted multi-tenancy, a node-canvas editor, a custom LLM runtime, GraphQL/gRPC, or enterprise SSO during MVP. Do not claim exact-once delivery. Do not call an LLM in the HTTP mock serving path. Do not expose callback-to-arbitrary-URL behavior on a public deployment.

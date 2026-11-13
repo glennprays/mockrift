@@ -1,0 +1,34 @@
+server:
+  port: 8080
+  address: localhost
+
+spring:
+  application:
+    name: mockrift
+  ai:
+    model:
+      chat: none
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+  datasource:
+    url: jdbc:postgresql://localhost:5432/mockrift
+    username: mockrift
+    password: ${POSTGRES_PASSWORD:mockrift}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-components: always
+
+mockrift:
+  mock-listener:
+    port: 8081
+    bind-address: 127.0.0.1
