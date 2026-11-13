@@ -7,7 +7,7 @@ Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`. Update status only with
 | P0-01 | TODO | 0 | Verify Java/Spring/WireMock/Spring AI compatibility | Document pinned tested versions; basic boot integration test | none |
 | P0-02 | TODO | 0 | Initialize repo, main/dev branches, protections | Protected main/dev, templates and CI placeholders | none |
 | P0-03 | TODO | 0 | Scaffold server, web and Compose | UI + health API + PostgreSQL start from documented command | P0-01 |
-| P0-04 | TODO | 0 | CI quality gates | Java tests/build and web lint/typecheck/test/build on PR | P0-03 |
+| P0-04 | TODO | 4 | CI quality gates | GitHub Actions workflows run server verify + web lint/typecheck/test/build on PR (deferred from Phase 0 per user decision 2026-11; local documented verification replaces it until then) | P0-03 |
 | P1-01 | TODO | 1 | Sandbox CRUD and published revisions | Isolated sandboxes, immutable published revisions | P0-03 |
 | P1-02 | TODO | 1 | Mock HTTP routing and response | method/path/headers/body match; status/header/body/delay; 404 fallback | P1-01 |
 | P1-03 | TODO | 1 | Request execution event log | Redacted, correlated request+response events persist | P1-02 |

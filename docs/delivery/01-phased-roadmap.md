@@ -4,8 +4,8 @@
 
 ## Phase 0 — Foundation
 - Finalize blocking decisions, verify compatibility of Java/Spring Boot/Spring AI/WireMock, choose OSS license.
-- Initialize main/dev protected branches, monorepo, Maven and Bun apps, Compose with health checks, CI, docs/ADRs.
-- Gate: one-command startup serves UI and health endpoint, tests run CI, container builds with no secrets.
+- Initialize main/dev protected branches, monorepo, Maven and Bun apps, Compose with health checks, docs/ADRs. (CI workflows deferred to Phase 4 hardening; quality gates verified locally with documented commands.)
+- Gate: one-command startup serves UI and health endpoint, documented local verification commands run green, container builds with no secrets.
 
 ## Phase 1 — Functional mock service
 - Sandbox CRUD, draft/published revisions, request matching, response templating with safeguards, delay, basic dashboard editor, request logs.
