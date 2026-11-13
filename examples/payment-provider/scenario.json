@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "0.1-draft",
+  "name": "Payment Provider",
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/transfers",
+      "responseStatus": 202
+    },
+    {
+      "method": "GET",
+      "path": "/transfers/{id}",
+      "responseStatus": 200
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "Delayed success",
+      "initialState": "PROCESSING",
+      "transitionAfterMs": 10000
+    },
+    {
+      "name": "Timeout after commit",
+      "initialState": "PROCESSING",
+      "transitionAfterMs": 10000
+    },
+    {
+      "name": "Duplicate completion webhook",
+      "initialState": "PROCESSING",
+      "transitionAfterMs": 10000
+    }
+  ],
+  "assumptions": [
+    "5s client timeout for timeout scenario",
+    "15s server response delay",
+    "HMAC-signed webhook configured by developer"
+  ],
+  "warnings": [
+    "This is a minimal planning schema; advanced webhook fields will be added before runtime execution"
+  ]
+}
