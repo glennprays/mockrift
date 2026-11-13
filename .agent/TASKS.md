@@ -1,0 +1,22 @@
+# Prioritized Task Ledger
+
+Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`. Update status only with evidence; record PR/commit.
+
+| ID | Status | Phase | Slice | Acceptance criteria | Dependency |
+|---|---|---|---|---|---|
+| P0-01 | TODO | 0 | Verify Java/Spring/WireMock/Spring AI compatibility | Document pinned tested versions; basic boot integration test | none |
+| P0-02 | TODO | 0 | Initialize repo, main/dev branches, protections | Protected main/dev, templates and CI placeholders | none |
+| P0-03 | TODO | 0 | Scaffold server, web and Compose | UI + health API + PostgreSQL start from documented command | P0-01 |
+| P0-04 | TODO | 0 | CI quality gates | Java tests/build and web lint/typecheck/test/build on PR | P0-03 |
+| P1-01 | TODO | 1 | Sandbox CRUD and published revisions | Isolated sandboxes, immutable published revisions | P0-03 |
+| P1-02 | TODO | 1 | Mock HTTP routing and response | method/path/headers/body match; status/header/body/delay; 404 fallback | P1-01 |
+| P1-03 | TODO | 1 | Request execution event log | Redacted, correlated request+response events persist | P1-02 |
+| P2-01 | TODO | 2 | Per-instance state machine | Two distinct transfers never share state; deterministic transitions | P1-02 |
+| P2-02 | TODO | 2 | Durable callback outbox & leasing | Callback survives restart; parallel workers avoid double claim | P2-01 |
+| P2-03 | TODO | 2 | Fault profiles and reset | timeout/503/duplicate callback replay with reproducible seed | P2-02 |
+| P3-01 | TODO | 3 | AI schema generation | Prompt -> typed draft -> validation -> human approval -> publish | P1-01 |
+| P3-02 | TODO | 3 | Basic OpenAPI import | Supported subset imported, unsupported constructs reported | P3-01 |
+| P4-01 | TODO | 4 | End-to-end golden flow | Payment example passes across restart, duplicate and timeout scenarios | P2-03, P3-01 |
+| P4-02 | TODO | 4 | Security hardening + docs + release | SSRF/redaction/access test; reproducible Docker image; documented limits | P4-01 |
+
+Task schema: ID, objective, owner, branch, tests, PR link, last verified timestamp, blockers. Add details in issues, not by inflating this table.
