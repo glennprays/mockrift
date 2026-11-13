@@ -23,8 +23,8 @@ FROM eclipse-temurin:25-jre AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
-RUN groupadd --system --gid 1000 mockrift \
-    && useradd --system --uid 1000 --gid mockrift mockrift
+RUN groupadd --system --gid 1001 mockrift \
+    && useradd --system --uid 1001 --gid mockrift mockrift
 USER mockrift
 WORKDIR /app
 COPY --from=server-build /build/target/mockrift-server-*.jar app.jar

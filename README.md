@@ -23,7 +23,7 @@ Then:
 - Mock listener: `curl http://localhost:8081/s/__health` → `{"listener":"mockrift"}` (unknown paths 404)
 - Teardown (keeps the data volume): `make down`
 
-Ports bind to `127.0.0.1` only. To expose them (not recommended — no auth ships in Phase 0), edit the `ports:` mappings in `infra/compose/compose.yaml`; the app logs a WARN on non-loopback binds (ADR-0005).
+Ports bind to `127.0.0.1` only. To expose them (not recommended — no auth ships in Phase 0), edit the `ports:` mappings in `compose.yaml`; the app logs a WARN on non-loopback binds (ADR-0005).
 
 ## Local development without Docker
 
