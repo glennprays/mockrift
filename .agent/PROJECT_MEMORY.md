@@ -8,7 +8,7 @@ Third-party APIs may be unavailable or flaky, hand-coded mocks are costly, async
 
 ## Stack locked for baseline
 - Frontend: React, TypeScript, Vite, Bun, Tailwind, shadcn/ui/Radix, TanStack Router + Query, Monaco.
-- Backend: Java (LTS; baseline 21 pending compatibility verification), Spring Boot, embedded WireMock, Spring AI, Maven.
+- Backend: Java 25 LTS (Temurin), Spring Boot 4.1.2, embedded WireMock 3.13.2 (wiremock-standalone), Spring AI 2.0.2 (`spring-ai-bom`, disabled in Phase 0 via `spring.ai.model.chat=none`), Maven — pins verified and locked in `docs/decisions/ADR-0003-phase-0-version-matrix.md`.
 - Storage: PostgreSQL, Flyway; keep mock state and durable deliveries in DB.
 - Architecture: modular monolith; logical separate management/API and mock request listeners; one app image containing built UI, separate DB container.
 - Monorepo, branch `main` stable releases, `dev` integration; short feature branches and Conventional Commits.

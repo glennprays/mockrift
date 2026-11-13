@@ -1,6 +1,6 @@
 # ADR-0001: Modular Monolith and Single Application Image
 
-Status: **Proposed baseline** (subject to compatibility/security verification)  
+Status: **Accepted** (verified Phase 0, see ADR-0003)  
 Context: Early open-source self-hosted tool with UI, control plane and mock runtime, single-team development, need easy installation and meaningful Java portfolio.
 
 ## Decision

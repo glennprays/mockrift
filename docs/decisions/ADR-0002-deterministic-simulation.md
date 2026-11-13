@@ -1,6 +1,6 @@
 # ADR-0002: AI Drafts, Deterministic Runtime and Durable State
 
-Status: **Proposed baseline**
+Status: **Accepted** (verified Phase 0, see ADR-0003)
 
 ## Decision
 LLM/AI only creates editable, validated versioned draft definitions; it is not consulted per inbound mock request. Published definitions immutable; domain state persisted per sandbox/run/entity; scheduled transitions and webhook outbox in PostgreSQL; callback delivery at-least-once.
