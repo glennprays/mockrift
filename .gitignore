@@ -1,0 +1,21 @@
+# Build output
+target/
+dist/
+build/
+node_modules/
+
+# Env & secrets
+.env
+*.local
+
+# Logs
+*.log
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+*.iml
+.vscode/
