@@ -1,0 +1,22 @@
+SHELL := /bin/bash
+COMPOSE := docker compose
+
+.PHONY: up down logs ps test-server test-web
+
+up:
+	$(COMPOSE) up -d --build
+
+down:
+	$(COMPOSE) down
+
+logs:
+	$(COMPOSE) logs -f mockrift
+
+ps:
+	$(COMPOSE) ps
+
+test-server:
+	cd apps/server && ./mvnw -q verify
+
+test-web:
+	cd apps/web && bun run lint && bun run typecheck && bun run test && bun run build

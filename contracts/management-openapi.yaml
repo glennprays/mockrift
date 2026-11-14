@@ -1,0 +1,70 @@
+openapi: 3.0.3
+info:
+  title: Mockrift Management API (starter contract)
+  version: 0.0.0-draft
+  description: Illustrative Phase 0 subset. Expand against tested implementation.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/v1/sandboxes:
+    get:
+      summary: List sandboxes
+      operationId: listSandboxes
+      responses:
+        '200':
+          description: Paginated sandbox list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Sandbox'
+    post:
+      summary: Create a sandbox
+      operationId: createSandbox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name: { type: string, minLength: 1 }
+                slug: { type: string, pattern: '^[a-z0-9-]+$' }
+      responses:
+        '201':
+          description: Sandbox created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sandbox'
+        '409':
+          description: Duplicate slug
+  /api/v1/ai/drafts:
+    post:
+      summary: Generate untrusted draft specification (never auto-publish)
+      operationId: generateDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string, minLength: 1, maxLength: 12000 }
+      responses:
+        '200': { description: Structured draft awaiting validation and approval }
+components:
+  schemas:
+    Sandbox:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
