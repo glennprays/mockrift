@@ -27,12 +27,16 @@ public class MockListenerConfiguration {
   @Bean(initMethod = "start", destroyMethod = "stop")
   public WireMockServer mockListener(
       @Value("${mockrift.mock-listener.port:8081}") int port,
-      @Value("${mockrift.mock-listener.bind-address:127.0.0.1}") String bindAddress) {
+      @Value("${mockrift.mock-listener.bind-address:127.0.0.1}") String bindAddress,
+      dev.mockrift.simulation.log.RequestLogCapture capture) {
     WireMockServer server = new WireMockServer(wireMockConfig()
         .port(port)
         .bindAddress(bindAddress)
         // Response body templates ({{randomValue type='UUID'}}, {{request.query.*}} …) are a P1 feature.
-        .globalTemplating(true));
+        .globalTemplating(true)
+        // Global post-serve capture for the request log (P1-03). Capture has no
+        // listener dependency, so construction order is capture -> listener.
+        .extensions(capture.action()));
     server.stubFor(get(urlEqualTo("/s/__health"))
         .willReturn(aResponse()
             .withStatus(200)

@@ -161,11 +161,34 @@ public class SandboxService {
     if (!vr.valid()) {
       throw new ValidationException(vr.errors());
     }
+    assignEndpointIds(r);
     r.publish();
     SandboxRevision saved = revisions.save(r);
     events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(sandboxId,
         dev.mockrift.simulation.service.ServingEvent.Type.PUBLISH));
     return saved;
+  }
+
+  /** Server-assigned stable endpoint ids (ep-1, ep-2 …) on publish. */
+  @SuppressWarnings("unchecked")
+  private void assignEndpointIds(SandboxRevision r) {
+    Map<String, Object> def = r.definitionAsMap();
+    Object endpointsObj = def.get("endpoints");
+    if (!(endpointsObj instanceof List<?> endpoints)) {
+      return;
+    }
+    List<Map<String, Object>> mutable = new ArrayList<>();
+    int n = 1;
+    for (Object epObj : endpoints) {
+      if (epObj instanceof Map<?, ?> ep) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> epMap = new LinkedHashMap<>((Map<String, Object>) ep);
+        epMap.putIfAbsent("id", "ep-" + n++);
+        mutable.add(epMap);
+      }
+    }
+    def.put("endpoints", mutable);
+    r.applyDefinition(def, JsonbConfig.checksum(def));
   }
 
   public DefinitionValidator.ValidationResult validateRevision(UUID sandboxId, int revision) {
