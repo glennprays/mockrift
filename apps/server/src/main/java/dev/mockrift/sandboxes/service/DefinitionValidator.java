@@ -49,6 +49,7 @@ public class DefinitionValidator {
           + "|request\\.body"
           + "|randomValue\\s+(?:type='(?:UUID|ALPHABETIC|NUMERIC|ALPHANUMERIC)'(?:\\s+length=[0-9]+)?|length=[0-9]+(?:\\s+type='(?:ALPHABETIC|NUMERIC|ALPHANUMERIC)')?)"
           + "|now"
+          + "|uuid"
           + ")\\s*}}");
 
   private static final Pattern ANY_TEMPLATE = Pattern.compile("\\{\\{.*?}}", Pattern.DOTALL);

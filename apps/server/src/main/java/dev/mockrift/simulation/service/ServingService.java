@@ -80,6 +80,26 @@ public class ServingService {
     listener.removeStubMappingsByMetadata(metadataPattern(sandboxId));
   }
 
+  /** All stubs currently registered for a sandbox (endpoint + fallback); test/ops visibility. */
+  public java.util.List<com.github.tomakehurst.wiremock.stubbing.StubMapping> allSandboxStubs(UUID sandboxId) {
+    String id = sandboxId.toString();
+    return listener.getStubMappings().stream()
+        .filter(s -> {
+          Object v = s.getMetadata() == null ? null : stubMetadata(s).get(METADATA_SANDBOX);
+          return id.equals(String.valueOf(v));
+        })
+        .toList();
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> stubMetadata(com.github.tomakehurst.wiremock.stubbing.StubMapping stub) {
+    Object meta = stub.getMetadata();
+    if (meta instanceof Map<?, ?> m) {
+      return (Map<String, Object>) m;
+    }
+    return Map.of();
+  }
+
   private void replaceStubs(Sandbox sandbox, SandboxRevision revision) {
     List<StubMapping> stubs = translate(sandbox, revision);
     // remove+add window: see class javadoc.
@@ -112,7 +132,7 @@ public class ServingService {
     }
 
     // fallback: NO_MATCH envelope for any other path under /s/{slug}
-    stubs.add(fallbackStub(sandbox.getSlug()));
+    stubs.add(fallbackStub(sandbox.getSlug(), sandbox.getId()));
     return stubs;
   }
 
@@ -210,7 +230,7 @@ public class ServingService {
     return stub;
   }
 
-  private StubMapping fallbackStub(String slug) {
+  private StubMapping fallbackStub(String slug, UUID sandboxId) {
     StubMapping stub = com.github.tomakehurst.wiremock.client.WireMock
         .request("ANY", urlMatching(java.util.regex.Pattern.quote("/s/" + slug) + "(/.*)?"))
         .atPriority(FALLBACK_PRIORITY)
@@ -220,8 +240,9 @@ public class ServingService {
             .withBody("{\"error\":{\"code\":\"NO_MATCH\",\"message\":\"no endpoint matched\",\"requestId\":\""
                 + UUID.randomUUID() + "\"}}"))
         .build();
+    // Metadata key must match endpoint stubs: removal by sandbox UUID relies on it.
     stub.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(
-        Map.of(METADATA_SANDBOX, slug, "fallback", true)));
+        Map.of(METADATA_SANDBOX, sandboxId.toString(), "fallback", true)));
     return stub;
   }
 }

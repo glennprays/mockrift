@@ -41,6 +41,9 @@ class MockriftServingTests {
   @Autowired
   Environment env;
 
+  @Autowired
+  dev.mockrift.simulation.service.ServingService servingService;
+
   private final ObjectMapper mapper = new ObjectMapper();
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -232,6 +235,27 @@ class MockriftServingTests {
         URI.create("http://127.0.0.1:" + listenerPort() + "/s/serving-swap/status")).GET().build());
     assertThat(archived.statusCode()).isEqualTo(404);
     assertThat(json(archived.body()).get("error").get("code").asText()).isEqualTo("NO_MATCH");
+
+    // archive must remove ALL sandbox stubs, including fallbacks (metadata key
+    // consistency: fallback stubs are tagged with the sandbox UUID, not slug)
+    long remaining = servingService.allSandboxStubs(java.util.UUID.fromString(id)).size();
+    assertThat(remaining).as("stubs remaining after archive").isZero();
+  }
+
+  @Test
+  void republishDoesNotAccumulateFallbackStubs() throws Exception {
+    String id = publishDefinition("serving-accum", """
+        {"schemaVersion":"0.2","name":"accum","endpoints":[
+          {"method":"GET","path":"/one","response":{"status":200,"body":"1"}}
+        ]}
+        """);
+    // republish once more (draft 2 from 1, publish unchanged)
+    HttpResponse<String> draft2 = mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}");
+    assertThat(draft2.statusCode()).isEqualTo(201);
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
+
+    // exactly one endpoint stub + one fallback stub, not two fallbacks
+    assertThat(servingService.allSandboxStubs(java.util.UUID.fromString(id))).hasSize(2);
   }
 
   @Test

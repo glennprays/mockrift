@@ -42,6 +42,18 @@ public class MockListenerConfiguration {
             .withStatus(200)
             .withHeader("Content-Type", "application/json")
             .withBody("{\"listener\":\"mockrift\"}")));
+    // Listener-level NO_MATCH envelope (lowest priority): every /s/* path that
+    // no sandbox stub matched — including unknown slugs and archived sandboxes
+    // — gets the documented 404 envelope. Sandbox stubs carry priority <=10000
+    // and always win; this catch-all lets archive remove every sandbox-tagged
+    // stub (consistent UUID metadata) without losing the envelope.
+    server.stubFor(com.github.tomakehurst.wiremock.client.WireMock.request("ANY",
+            com.github.tomakehurst.wiremock.client.WireMock.urlMatching("/s/.*"))
+        .atPriority(20000)
+        .willReturn(aResponse()
+            .withStatus(404)
+            .withHeader("Content-Type", "application/json")
+            .withBody("{\"error\":{\"code\":\"NO_MATCH\",\"message\":\"no endpoint matched\",\"requestId\":\"catch-all\"}}")));
     return server;
   }
 
