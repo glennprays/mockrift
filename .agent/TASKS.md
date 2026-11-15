@@ -8,9 +8,9 @@ Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`. Update status only with
 | P0-02 | DONE | 0 | Initialize repo, main/dev branches, protections | Protected main/dev (ruleset `protect-main-dev` active 2026-11-14), templates; CI placeholder N/A (deferred to P0-04/Phase 4) | none | PRs #1, #2 |
 | P0-03 | DONE | 0 | Scaffold server, web and Compose | UI + health API + PostgreSQL start from documented command — verified end-to-end 2026-11-14 (`make up` + curl battery + browser check) | P0-01 | PR #2 |
 | P0-04 | TODO | 4 | CI quality gates | GitHub Actions workflows run server verify + web lint/typecheck/test/build on PR (deferred from Phase 0 per user decision 2026-11; local documented verification replaces it until then) | P0-03 |
-| P1-01 | TODO | 1 | Sandbox CRUD and published revisions | Isolated sandboxes, immutable published revisions | P0-03 |
-| P1-02 | TODO | 1 | Mock HTTP routing and response | method/path/headers/body match; status/header/body/delay; 404 fallback | P1-01 |
-| P1-03 | TODO | 1 | Request execution event log | Redacted, correlated request+response events persist | P1-02 |
+| P1-01 | DONE | 1 | Sandbox CRUD and published revisions | Isolated sandboxes, immutable published revisions — `./mvnw verify` green (CRUD/ETag-412/publish-immutable/422-shape) 2026-11-15 | P0-03 | PR #5 |
+| P1-02 | DONE | 1 | Mock HTTP routing and response | method/path/headers/body match; status/header/body/delay; 404 fallback — boot tests curl 8081 (match, precedence, fallback, delay, republish, archive) 2026-11-15 | P1-01 | PR #6 |
+| P1-03 | DONE | 1 | Request execution event log | Redacted, correlated request+response events persist — Authorization-absence + truncation + filter tests green; UI log with pagination 2026-11-15/16 | P1-02 | PRs #7, #8 |
 | P2-01 | TODO | 2 | Per-instance state machine | Two distinct transfers never share state; deterministic transitions | P1-02 |
 | P2-02 | TODO | 2 | Durable callback outbox & leasing | Callback survives restart; parallel workers avoid double claim | P2-01 |
 | P2-03 | TODO | 2 | Fault profiles and reset | timeout/503/duplicate callback replay with reproducible seed | P2-02 |

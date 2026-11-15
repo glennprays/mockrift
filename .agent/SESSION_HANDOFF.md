@@ -1,36 +1,42 @@
 # Session Handoff — overwrite only after completing a session
 
 ## Session
-Date/time: 2026-11-14 00:10–01:00 (+07). Agent: Main (omp). Branches: `docs/000-import-kickoff-pack` (PR #1), `feat/000-phase0-scaffold` (PR #2), `chore/000-phase0-memory` (PR #3), all merged into `dev` as merge commits.
+Date/time: 2026-11-15 22:00 → 2026-11-16 00:15 (+07). Agent: Main (omp). Branch: `feat/103-p1-ui-editor` (PR #8, open → `dev`); commits `1e2aa72` (web UI) + `63c7f5c` (server contract fixes).
 
 ## Objective and scope
-Phase 0: resolve blocking decisions, verify Java/Boot/Spring AI/WireMock compatibility, protect main/dev, scaffold monorepo (server + web + Compose), one-command startup serving UI + health + mock listener. CI explicitly deferred to Phase 4 (user decision); local documented gates replace it. No future-phase functionality.
+Complete Phase 1 PR-D (management UI) and land the independent-review fixes: editor state correctness, error visibility, accessibility, list pagination/filter, production deep-link fallback. No Phase 2 functionality.
 
 ## Actions taken / evidence
-1. Branches: `dev` created from `main`@b1791e0 and pushed. Ruleset `protect-main-dev` (id 27218183) created via `POST /repos/glennprays/mockrift/rulesets` (free-plan rulesets work; first attempt 422 on minimal pull_request params — full parameter set accepted): PR required with thread resolution, `non_fast_forward`, `deletion`, enforced on `~DEFAULT_BRANCH` + `refs/heads/dev`.
-2. PR #1 (docs/000-import-kickoff-pack, 14 Conventional Commits): pack imported verbatim (commits 2–11), Apache-2.0 LICENSE (SPDX canonical text), new ADR-0003 (version matrix + standalone-WireMock/Jetty rationale), ADR-0004 (license), ADR-0005 (local-only + WARN + auth deferral), ADR-0001/0002 → Accepted pending/with P0-01 evidence, OPEN_DECISIONS D-001/002/003/004/007 resolved with ADR links (D-005/006/008/009/010 open), roadmap Phase 0 gate re-worded for local verification, P0-04 re-scoped to Phase 4, README replaced. `MANIFEST.sha256`/`.DS_Store` intentionally not imported.
-3. PR #2 (feat/000-phase0-scaffold, 13 commits): server + web + infra as described in CURRENT_STATE; all P0-01/P0-03 gates run green before merge.
-4. PR #3 (chore/000-phase0-memory): this ledger update.
+1. Review loop: spawned read-only reviewer (`ReviewPhase1Ui`) over the uncommitted UI surface vs. plan PR-D + backend contracts. It returned 8 Important + 4 Minor findings (all addressed, none deferred silently):
+   - match rows could not be added (empty value = delete bug; two-call rename race) → atomic `commit*(from,to,value,remove)`
+   - no response-header editor → added (`response/headers` rows, pointer-anchored errors)
+   - nested pointers unanchored (`/endpoints/0/match/query/<key>`) → per-control `aria-invalid`/`aria-describedby`
+   - index-keyed endpoint cards leaked local state on remove → stable client keys + key-synced state
+   - draft load guard keyed on revision only (cross-sandbox reuse) → `{sandboxId}:{revision}` key
+   - save payload dropped `scenarios`/`assumptions`/`warnings` → full-definition clone preserved
+   - mutation handlers crashed on native fetch errors → `toDisplayErrors` normalization + visible banners everywhere
+   - `?status=ALL` divergence from plan default → explicit ACTIVE/ARCHIVED filter; server default now ACTIVE-only
+   - missing pagination (both lists) → page/size controls (20/page)
+   - request-log 6-column header vs 7-column rows → `Details` header added
+   - weak field accessibility → labels + aria wiring across editor rows
+   - production deep-link 404 → `SpaFallbackConfig` forward `/sandboxes/**` → `index.html` (dev shell file replaced by Vite build in Dockerfile stage 2)
+2. TDD for every behavior fix: failing tests first (RED confirmed in output), then implementation, then green. Editor suite: 11 tests incl. cross-sandbox reload, network-error banners, invalid-body blocking, match/header add via UI events (`fireEvent.change`, not `.value=` assignment).
+3. Debug notes worth remembering: (a) React 18+ batches *within* a task — the load-guard render-phase `setActionError(null)` landed AFTER the mutation's `onError` state in jsdom, wiping the fresh error; removing state wipes from the load guard fixed it. (b) An early `loaded.endpoints.map` crash on `definition:{}` stubs unmounted the whole tree, masquerading as "stuck on Loading" — definition loads now normalize shape. (c) react-hooks v7 lint (`static-components`, `refs`) forced hoisting `FieldError`/`KeyValueEditor` to module scope and a state-based key sequence (no ref writes in render).
+4. Gates (all run locally, exit codes observed):
+   - Web: `lint` 0 errors (2 pre-existing fast-refresh warnings), `typecheck` 0, `test` **27/27**, `build` exit 0.
+   - Server: `./mvnw verify` → **Tests run: 20, Failures: 0** BUILD SUCCESS (adds `listDefaultExcludesArchivedAndAllIsExplicit`, `spaDeepLinkFallsBackToIndexHtml`; `DefinitionValidatorTests` moved into `dev.mockrift.sandboxes.service` for package-private access).
+5. PR #8 opened with full evidence + risk notes: https://github.com/glennprays/mockrift/pull/8
+6. Memory updated: `.agent/CURRENT_STATE.md` (Phase 1 delivered section + new risks), `.agent/TASKS.md` (P1-01/02/03 → DONE with PR links).
 
-## File changes
-See PR #1 and PR #2 diffs; summary in `.agent/CURRENT_STATE.md` "Verified artifacts".
-
-## Tests (exact commands and result)
-- `cd apps/server && ./mvnw verify` → `Tests run: 5, Failures: 0, Errors: 0, Skipped: 0` / `BUILD SUCCESS` (Testcontainers `postgres:18-alpine`; asserts context load, `/api/v1/health` 200 UP, actuator `db: UP`, WireMock 200/404, Spring AI on classpath with no ChatModel bean).
-- `make test-web` (= `bun run lint && typecheck && test && build`) → lint 0 errors (2 fast-refresh warnings), tsc clean, `Tests 3 passed`, vite build `dist/` produced.
-- `cp .env.example .env` (strong password) + `make up` → `curl :8080/api/v1/health` `{"status":"UP"}`; `curl :8080/actuator/health` contains `"db":{"status":"UP"}`; `curl :8081/s/__health` `200 {"listener":"mockrift"}`; `curl :8081/s/unknown` `404`; browser (headless) at `http://localhost:8080` shows health card with green UP badge (screenshot captured, not committed); `docker compose restart mockrift` → UP again; `make down` → volume `mockrift_pgdata` retained.
-- Not run: digest pinning verification (Docker Hub throttling), any CI workflow (deferred).
-
-## Decisions / ADRs
-- ADR-0003 Accepted: Java 25 / Boot 4.1.2 / Spring AI 2.0.2 / WireMock 3.13.2 standalone embedded; 4.0.0-beta and 2.1.0-RC rejected; `wiremock-spring-boot` rejected (test-scope, Jetty-12 friction #137).
-- ADR-0004 Accepted: Apache-2.0.
-- ADR-0005 Accepted: loopback defaults, non-loopback WARN, auth deferred to P4-02.
-- Plan deviations recorded in CURRENT_STATE (Spring AI all-modality disable, Boot 4 API moves, TC 2.x renames, pg18 volume layout, uid 1001, root compose.yaml instead of infra/compose include).
+## Not done here (explicit)
+- PR #8 not merged (protected branch, needs review/approval). Memory PR (`chore/100-p1-memory`) intentionally follows the PR #8 merge so CURRENT_STATE can reference the merge commit.
+- No CI workflows (P0-04 deferred to Phase 4 by standing decision).
+- New-test gaps: no Playwright E2E yet (Phase 4 golden flow covers it).
 
 ## Risks and unresolved questions
-See CURRENT_STATE "Known risks" (TS7 lint support, shaded-Jetty drift, digest pinning).
+See CURRENT_STATE "Known risks" (republish remove+add window, SPA fallback route scope, TS7 lint pin, digest pinning).
 
 ## Next agent's first 3 steps
-1. Read `AGENTS.md`, `.agent/PROJECT_MEMORY.md`, `.agent/CURRENT_STATE.md`, ADR-0003.
-2. `make test-server` and `make test-web` to confirm local green on your machine.
-3. Start P1-01 (sandbox CRUD + revisions) on a feature branch from fresh `dev`; first Flyway migration belongs to that slice.
+1. Read `AGENTS.md` → `.agent/*` docs; `git log --oneline -8` on `dev`.
+2. Review/merge PR #8; then branch `chore/100-p1-memory` from updated `dev` to finalize handoff state.
+3. Start P2-01 (per-instance state machine) from fresh `dev`: design the instance-state table and transition semantics (D-005 clock decision still open — propose real-clock + injectable test clock ADR) before any code.
