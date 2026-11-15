@@ -106,19 +106,17 @@ export function Playground({ sandboxId }: { sandboxId: string }) {
           ))}
         </div>
 
-        {(method === "POST" || method === "PUT" || method === "PATCH") && (
-          <div className="space-y-1">
-            <Label htmlFor="pg-body">Request body</Label>
-            <textarea
-              id="pg-body"
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              rows={3}
-              className="flex w-full rounded-md border bg-transparent p-3 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-              placeholder='{"referenceId":"R-1"}'
-            />
-          </div>
-        )}
+        <div className="space-y-1">
+          <Label htmlFor="pg-body">Request body</Label>
+          <textarea
+            id="pg-body"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            rows={3}
+            className="flex w-full rounded-md border bg-transparent p-3 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            placeholder='{"referenceId":"R-1"}'
+          />
+        </div>
 
         {run.isError && (
           <p role="alert" className="text-sm text-destructive" data-testid="playground-error">

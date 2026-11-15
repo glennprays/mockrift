@@ -45,6 +45,7 @@ export function RequestLog({ sandboxId }: { sandboxId: string }) {
               key={label}
               size="sm"
               variant={matchedFilter === value ? "default" : "outline"}
+              aria-pressed={matchedFilter === value}
               onClick={() => {
                 setMatchedFilter(value);
                 setPage(0);

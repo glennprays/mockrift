@@ -250,7 +250,7 @@ describe("RevisionEditor", () => {
     );
     vi.stubGlobal("confirm", vi.fn(() => true));
     renderEditor();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Publish" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled());
     screen.getByRole("button", { name: "Publish" }).click();
     await waitFor(() => expect(screen.getByTestId("mutation-error")).toBeInTheDocument());
     expect(screen.getByTestId("mutation-error")).toHaveTextContent(/network|fetch/i);
@@ -381,6 +381,181 @@ describe("RevisionEditor", () => {
     expect(endpoints[0]?.response?.headers).toEqual({ "X-Mock": "1" });
   });
 
+  it("disables actions while a new draft identity is loading", async () => {
+    const seen: string[] = [];
+    let gateFirstDraft!: () => void;
+    const firstDraftLoaded = new Promise<void>((resolve) => {
+      gateFirstDraft = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string) => {
+        seen.push(input);
+        if (input.endsWith("/revisions")) {
+          const sandboxId = seen.length > 2 ? "sb-2" : "sb-1";
+          return Promise.resolve(jsonResponse(revisionList(sandboxId)));
+        }
+        const m = input.match(/\/sandboxes\/(sb-\d+)\/revisions\/1$/);
+        if (m) {
+          if (m[1] === "sb-2") {
+            // hold sb-2's draft in flight; sb-1's stale state must not be actionable
+            return firstDraftLoaded.then(() =>
+              jsonResponse(revisionBody("sb-2", "demo-sb-2"), 200, { ETag: '"9"' }),
+            );
+          }
+          return Promise.resolve(jsonResponse(revisionBody(m[1], `demo-${m[1]}`), 200, { ETag: '"9"' }));
+        }
+        return Promise.resolve(jsonResponse({}));
+      }),
+    );
+    const { rerenderEditor } = renderEditor("sb-1");
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toHaveValue("demo-sb-1"));
+
+    rerenderEditor("sb-2");
+    // old definition may briefly render, but actions must be gated while the
+    // new identity's draft is pending
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+
+    gateFirstDraft();
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toHaveValue("demo-sb-2"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled());
+  });
+
+  it("keeps remaining endpoint state correct after removing the first endpoint", async () => {
+    const putBodies: Array<{ endpoints: Array<{ path: string; response: { bodyJson?: unknown } }> }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input.endsWith("/revisions")) {
+          return jsonResponse(revisionList("sb-1"));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse({
+            ...revisionBody("sb-1", "demo"),
+            definition: {
+              schemaVersion: "0.2",
+              name: "demo",
+              endpoints: [
+                { method: "GET", path: "/first", response: { status: 200, bodyJson: { n: 1 } } },
+                { method: "GET", path: "/second", response: { status: 200, bodyJson: { n: 2 } } },
+              ],
+            },
+          }, 200, { ETag: '"1"' });
+        }
+        if (input.endsWith("/drafts/1") && init?.method === "PUT") {
+          putBodies.push(JSON.parse(init.body as string));
+          return jsonResponse({ ...revisionBody("sb-1", "demo") }, 200, { ETag: '"2"' });
+        }
+        return jsonResponse({});
+      }),
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+
+    // corrupt the first endpoint's body so it becomes invalid
+    fireEvent.change(screen.getAllByLabelText("Response body JSON")[0], { target: { value: "{ broken" } });
+    await waitFor(() => expect(screen.getByTestId("body-json-invalid")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
+
+    // remove the FIRST endpoint; the remaining one has valid JSON and must be editable/savable
+    screen.getByRole("button", { name: "Remove endpoint 1" }).click();
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    expect(screen.getByLabelText("Path")).toHaveValue("/second");
+    expect(screen.getByLabelText("Response body JSON")).toHaveTextContent('{ "n": 2 }'.slice(0, 5));
+    expect(screen.queryByTestId("body-json-invalid")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
+
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+    expect(putBodies[0]?.endpoints).toHaveLength(1);
+    expect(putBodies[0]?.endpoints[0]?.path).toBe("/second");
+    expect(putBodies[0]?.endpoints[0]?.response.bodyJson).toEqual({ n: 2 });
+  });
+
+  it("does not clobber local edits made while a save is in flight", async () => {
+    let releasePut: (() => void) | null = null;
+    const putInFlight = new Promise<void>((resolve) => { releasePut = resolve; });
+    const putBodies: unknown[] = [];
+    let putCount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input.endsWith("/revisions")) {
+          return jsonResponse(revisionList("sb-1"));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse(revisionBody("sb-1", "demo"), 200, { ETag: '"1"' });
+        }
+        if (input.endsWith("/drafts/1") && init?.method === "PUT") {
+          putBodies.push(JSON.parse(init.body as string));
+          putCount += 1;
+          if (putCount === 1) {
+            await putInFlight; // hold the first PUT so the edit lands mid-flight
+          }
+          return jsonResponse(revisionBody("sb-1", `saved-${putCount}`), 200, { ETag: `"${putCount + 1}"` });
+        }
+        return jsonResponse({});
+      }),
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeEnabled());
+
+    // start a save
+    screen.getByRole("button", { name: "Save draft" }).click();
+    // while the PUT is in flight the inputs are disabled, so no user edit can race it
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Add endpoint" })).toBeDisabled();
+
+    releasePut!();
+    // response handler applies server state; the user was never able to type B
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+    expect(screen.getByTestId("mock-name-input")).toHaveValue("saved-1");
+    expect(screen.getByTestId("mock-name-input")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
+  });
+
+  it("anchors nested bodyJson template errors on the body textarea", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string) => {
+        if (input.endsWith("/revisions")) {
+          return Promise.resolve(jsonResponse(revisionList("sb-1")));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse({
+            ...revisionBody("sb-1", "demo"),
+            definition: {
+              schemaVersion: "0.2",
+              name: "demo",
+              endpoints: [{ method: "GET", path: "/", response: { status: 200, bodyJson: { amount: "{{bad.helper}}" } } }],
+            },
+          }, 200, { ETag: '"1"' });
+        }
+        if (input.endsWith("/validate")) {
+          return jsonResponse({
+            valid: false,
+            errors: [
+              { pointer: "/endpoints/0/response/bodyJson/amount", code: "TEMPLATE_HELPER_NOT_ALLOWED", message: "template '{{bad.helper}}' uses a helper outside the whitelist" },
+            ],
+            warnings: [],
+          });
+        }
+        return jsonResponse({});
+      }),
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+
+    screen.getByRole("button", { name: "Validate" }).click();
+    await waitFor(() => expect(screen.getByTestId("validation-errors")).toBeInTheDocument());
+    const bodyInput = screen.getByLabelText("Response body JSON");
+    expect(bodyInput).toHaveAttribute("aria-invalid", "true");
+    expect(bodyInput).toHaveAccessibleDescription(/TEMPLATE_HELPER_NOT_ALLOWED/);
+  });
+
   it("blocks save and publish while response body JSON is invalid", async () => {
     const calls: Array<{ input: string; method: string }> = [];
     vi.stubGlobal(
@@ -412,6 +587,7 @@ describe("RevisionEditor", () => {
 
     expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
   });
 });

@@ -136,7 +136,9 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     return {
       ...structuredClone(definition),
       schemaVersion: "0.2",
-      name: definition.name || "mock",
+      // Preserve the exact field value: an empty name must reach the server
+      // validator (schema requires minLength 1) instead of being masked here.
+      name: definition.name,
       endpoints: definition.endpoints,
     };
   }
@@ -162,8 +164,6 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       const added = nextKeys(next.endpoints.length - endpointKeys.length);
       setEndpointKeys([...endpointKeys, ...added.keys]);
       setKeySeq(added.seq);
-    } else if (next.endpoints.length < endpointKeys.length) {
-      setEndpointKeys(endpointKeys.slice(0, next.endpoints.length));
     }
     setDirty(true);
     setErrors([]);
@@ -183,6 +183,9 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       d.endpoints.splice(index, 1);
       return d;
     });
+    // Key removal must match the spliced position, not the tail, so the
+    // remaining cards keep their identity (and invalidBodies stays aligned).
+    setEndpointKeys(endpointKeys.filter((_, i) => i !== index));
     setInvalidBodies((keys) => {
       const dropped = endpointKeys[index];
       return dropped == null ? keys : keys.filter((k) => k !== dropped);
@@ -255,16 +258,31 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     onError: onMutationError,
   });
 
+  // Identity gate: actions and editor are inert until the loaded editor state
+  // matches the currently open draft of this sandbox (prevents stale
+  // definition/ETag from the previous sandbox or revision being saved).
+  const identityReady = openDraft != null && loadedKey === `${sandboxId}:${openDraft.revision}`;
+  // While a save/validate/publish round-trip is in flight the editor inputs
+  // are disabled: a local edit made after the request snapshot would be
+  // clobbered by the response handler (setDefinition + setDirty(false)).
+  const saving = save.isPending || validate.isPending || publish.isPending;
+  const inputsDisabled = !identityReady || saving;
+
   const actionButtons = openDraft ? (
     <div className="flex gap-2">
-      <Button variant="outline" size="sm" onClick={() => validate.mutate()} disabled={validate.isPending}>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => validate.mutate()}
+        disabled={!identityReady || saving || invalidBodies.length > 0}
+      >
         {validate.isPending ? "Validating…" : "Validate"}
       </Button>
       <Button
         variant="outline"
         size="sm"
         onClick={() => save.mutate()}
-        disabled={save.isPending || invalidBodies.length > 0}
+        disabled={!identityReady || saving || invalidBodies.length > 0}
       >
         {save.isPending ? "Saving…" : "Save draft"}
       </Button>
@@ -275,7 +293,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
             publish.mutate();
           }
         }}
-        disabled={publish.isPending || invalidBodies.length > 0}
+        disabled={!identityReady || saving || invalidBodies.length > 0}
       >
         {publish.isPending ? "Publishing…" : "Publish"}
       </Button>
@@ -354,8 +372,9 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
         <p role="alert" className="text-sm text-destructive" data-testid="draft-error">
           {errorSummary(draft.error)}
         </p>
-      ) : definition ? (
-        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+      ) : identityReady && definition ? (
+        <fieldset disabled={inputsDisabled} className="min-w-0">
+          <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="mock-name">Mock name</Label>
@@ -404,7 +423,8 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
               </pre>
             </CardContent>
           </Card>
-        </div>
+          </div>
+        </fieldset>
       ) : (
         <p className="text-sm text-muted-foreground">Loading draft…</p>
       )}
@@ -621,6 +641,14 @@ function EndpointCard({
     const ids = fields
       .filter((f) => errorFor[f] != null)
       .map((f) => `ep-${index}-${f.replace(/[^a-zA-Z0-9-]/g, "-")}-error`);
+    // Errors nested under bodyJson (e.g. response/bodyJson/amount) aggregate
+    // onto the body textarea's own error element.
+    if (ids.length === 0 && fields.includes("response/bodyJson")) {
+      const nested = Object.keys(errorFor).filter((k) => k.startsWith("response/bodyJson/"));
+      if (nested.length > 0) {
+        return `ep-${index}-response-bodyJson-error`;
+      }
+    }
     return ids.length > 0 ? ids.join(" ") : undefined;
   }
 
@@ -739,7 +767,11 @@ function EndpointCard({
             onChange={(e) => applyBody(e.target.value)}
             rows={4}
             className="flex w-full rounded-md border bg-transparent p-3 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-            aria-invalid={bodyInvalid || errorFor["response/bodyJson"] != null}
+            aria-invalid={
+              bodyInvalid ||
+              errorFor["response/bodyJson"] != null ||
+              Object.keys(errorFor).some((k) => k.startsWith("response/bodyJson/"))
+            }
             aria-describedby={describedBy("response/bodyJson", "response/body")}
             placeholder={'{"transferId":"{{randomValue type=\'UUID\'}}"}'}
           />
@@ -749,6 +781,14 @@ function EndpointCard({
             </p>
           )}
           <FieldError field="response/bodyJson" index={index} errorFor={errorFor} />
+          {Object.keys(errorFor).some((k) => k.startsWith("response/bodyJson/")) && (
+            <p id={`ep-${index}-response-bodyJson-error`} className="text-xs text-destructive">
+              {Object.entries(errorFor)
+                .filter(([k]) => k.startsWith("response/bodyJson/"))
+                .map(([, message]) => message)
+                .join(" ")}
+            </p>
+          )}
           <FieldError field="response/body" index={index} errorFor={errorFor} />
         </div>
       </CardContent>

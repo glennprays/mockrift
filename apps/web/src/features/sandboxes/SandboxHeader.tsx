@@ -17,6 +17,15 @@ const TAB_PATHS = {
   requests: "/sandboxes/$sandboxId/requests",
   playground: "/sandboxes/$sandboxId/playground",
 } as const;
+/** Extracts a displayable message from any thrown error (API shape or native). */
+function errorMessage(err: unknown): string {
+  const e = err as { message?: unknown } | null;
+  if (e && typeof e === "object" && typeof e.message === "string" && e.message.length > 0) {
+    return e.message;
+  }
+  return err instanceof Error ? err.message : "request failed";
+}
+
 export function SandboxHeader({ sandboxId, active }: { sandboxId: string; active: SandboxTab }) {
   const sandbox = useQuery({ queryKey: ["sandbox", sandboxId], queryFn: ({ signal }) => fetchSandbox(sandboxId, signal) });
 
@@ -25,16 +34,21 @@ export function SandboxHeader({ sandboxId, active }: { sandboxId: string; active
       <Link to="/" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
         ← All sandboxes
       </Link>
-      <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight" data-testid="sandbox-title">
-          {sandbox.data?.name ?? "…"}
-        </h1>
-        {sandbox.data && <Badge variant={sandbox.data.status === "ACTIVE" ? "success" : "secondary"}>{sandbox.data.status}</Badge>}
-        {sandbox.data && (
-          <span className="font-mono text-xs text-muted-foreground">/s/{sandbox.data.slug}</span>
-        )}
-      </div>
-      <nav className="flex gap-1 border-b pb-px" aria-label="Sandbox sections">
+      {sandbox.isError ? (
+        <p role="alert" className="text-sm text-destructive" data-testid="sandbox-header-error">
+          {errorMessage(sandbox.error)}
+        </p>
+      ) : (
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight" data-testid="sandbox-title">
+            {sandbox.data?.name ?? "…"}
+          </h1>
+          {sandbox.data && <Badge variant={sandbox.data.status === "ACTIVE" ? "success" : "secondary"}>{sandbox.data.status}</Badge>}
+          {sandbox.data && (
+            <span className="font-mono text-xs text-muted-foreground">/s/{sandbox.data.slug}</span>
+          )}
+        </div>
+      )}
       <nav className="flex gap-1 border-b pb-px" aria-label="Sandbox sections">
         {TABS.map((t) => (
           <Link
@@ -53,7 +67,6 @@ export function SandboxHeader({ sandboxId, active }: { sandboxId: string; active
             {t.label}
           </Link>
         ))}
-      </nav>
       </nav>
     </div>
   );

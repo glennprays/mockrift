@@ -58,7 +58,12 @@ export function SandboxList() {
 
   const archive = useMutation({
     mutationFn: (id: string) => archiveSandbox(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sandboxes"] }),
+    onSuccess: () => {
+      // The archived row may have been the only one on the current page;
+      // reset to the first page and let the filter refetch.
+      setPage(0);
+      return queryClient.invalidateQueries({ queryKey: ["sandboxes"] });
+    },
   });
 
   const slugState = slug === "" ? "empty" : SLUG_PATTERN.test(slug) ? "ok" : "invalid";
@@ -79,6 +84,10 @@ export function SandboxList() {
 
   const total = sandboxes.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // Derived clamp: when the total shrinks (e.g. archiving the only row on the
+  // last page) the rendered page index must not exceed the page count. The
+  // state itself is reconciled on the next user action via goToPage.
+  const effectivePage = Math.min(page, pageCount - 1);
 
   return (
     <section className="space-y-6">
@@ -210,22 +219,22 @@ export function SandboxList() {
           {total > 0 && (
             <div className="mt-4 flex items-center justify-between" data-testid="sandbox-list-pagination">
               <span className="text-xs text-muted-foreground">
-                Page {page + 1} of {pageCount} · {total} total
+                Page {effectivePage + 1} of {pageCount} · {total} total
               </span>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={page === 0 || sandboxes.isPending}
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  disabled={effectivePage === 0 || sandboxes.isPending}
+                  onClick={() => setPage(effectivePage - 1)}
                 >
                   Previous page
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={page + 1 >= pageCount || sandboxes.isPending}
-                  onClick={() => setPage((p) => p + 1)}
+                  disabled={effectivePage + 1 >= pageCount || sandboxes.isPending}
+                  onClick={() => setPage(effectivePage + 1)}
                 >
                   Next page
                 </Button>
