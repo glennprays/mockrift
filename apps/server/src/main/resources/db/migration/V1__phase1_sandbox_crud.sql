@@ -12,7 +12,7 @@ CREATE TABLE sandbox_revisions (
   id             UUID PRIMARY KEY,
   sandbox_id     UUID NOT NULL REFERENCES sandboxes (id) ON DELETE CASCADE,
   revision       INT  NOT NULL,
-  definition     JSONB NOT NULL,
+  definition     TEXT NOT NULL, -- JSON text; JSONB validation happens in the app layer
   schema_version VARCHAR(16) NOT NULL,
   status         VARCHAR(16) NOT NULL CHECK (status IN ('DRAFT', 'PUBLISHED')),
   checksum       VARCHAR(64) NOT NULL,

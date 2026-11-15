@@ -1,0 +1,203 @@
+package dev.mockrift.sandboxes.service;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import dev.mockrift.sandboxes.domain.JsonbConfig;
+import dev.mockrift.sandboxes.domain.Sandbox;
+import dev.mockrift.sandboxes.domain.SandboxRevision;
+import dev.mockrift.sandboxes.domain.SandboxRevisionRepository;
+import dev.mockrift.sandboxes.domain.SandboxRepository;
+import dev.mockrift.shared.api.ApiException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Sandbox lifecycle + revision workflow. Invariants: slug immutable; one open
+ * DRAFT per sandbox; published revisions immutable; archive is terminal.
+ */
+@Service
+public class SandboxService {
+
+  private final SandboxRepository sandboxes;
+  private final SandboxRevisionRepository revisions;
+  private final TransactionTemplate tx;
+  private final DefinitionValidator validator;
+
+  public SandboxService(SandboxRepository sandboxes, SandboxRevisionRepository revisions,
+      TransactionTemplate tx, DefinitionValidator validator) {
+    this.sandboxes = sandboxes;
+    this.revisions = revisions;
+    this.tx = tx;
+    this.validator = validator;
+  }
+
+  public Sandbox create(String slug, String name) {
+    validateSlug(slug);
+    if (sandboxes.existsBySlug(slug)) {
+      throw ApiException.conflict("DUPLICATE_SLUG", "sandbox slug '" + slug + "' already exists");
+    }
+    return tx.execute(status -> {
+      Sandbox sandbox = Sandbox.create(slug, name);
+      Sandbox saved = sandboxes.save(sandbox);
+      saved.markNotNew();
+      return saved;
+    });
+  }
+
+  public List<Sandbox> list(String status, int page, int size) {
+    // offset pagination; status filter: ACTIVE default, ARCHIVED when requested, ALL for both
+    return streamAll(status)
+        .skip((long) page * size)
+        .limit(size)
+        .toList();
+  }
+
+  public long count(String status) {
+    return streamAll(status).count();
+  }
+
+  private java.util.stream.Stream<Sandbox> streamAll(String status) {
+    java.lang.Iterable<Sandbox> all = sandboxes.findAll();
+    java.util.Spliterator<Sandbox> it = all.spliterator();
+    return java.util.stream.StreamSupport.stream(it, false)
+        .filter(s -> status == null || status.isBlank() || "ALL".equalsIgnoreCase(status) || s.getStatus().equalsIgnoreCase(status));
+  }
+
+  public Sandbox get(UUID id) {
+    return sandboxes.findById(id)
+        .orElseThrow(() -> ApiException.notFound("sandbox " + id + " not found"));
+  }
+
+  public Sandbox rename(UUID id, String name, Boolean slugAttempted) {
+    Sandbox s = get(id);
+    if (slugAttempted != null && slugAttempted) {
+      throw ApiException.badRequest("SLUG_IMMUTABLE", "slug is immutable after creation");
+    }
+    if (name != null) {
+      s.setName(name);
+      // Persistence via save happens in controller flow; aggregate mutates here.
+      sandboxes.save(s);
+    }
+    return s;
+  }
+
+  public Sandbox archive(UUID id) {
+    Sandbox s = get(id);
+    if (s.isArchived()) {
+      throw ApiException.conflict("SANDBOX_ARCHIVED", "sandbox is already archived");
+    }
+    s.archive();
+    return sandboxes.save(s);
+  }
+
+  // --- revisions ---
+
+  public SandboxRevision createDraft(UUID sandboxId, Integer fromRevision) {
+    Sandbox sandbox = get(sandboxId);
+    if (sandbox.isArchived()) {
+      throw ApiException.conflict("SANDBOX_ARCHIVED", "cannot draft in an archived sandbox");
+    }
+    if (revisions.findFirstBySandboxIdAndStatusOrderByRevisionDesc(sandboxId, SandboxRevision.STATUS_DRAFT).isPresent()) {
+      throw ApiException.conflict("DRAFT_ALREADY_OPEN", "an open draft already exists for this sandbox");
+    }
+    Map<String, Object> definition;
+    if (fromRevision != null) {
+      SandboxRevision source = revisions.findBySandboxIdAndRevision(sandboxId, fromRevision)
+          .orElseThrow(() -> ApiException.notFound("revision " + fromRevision + " not found"));
+      definition = deepCopy(source.definitionAsMap());
+    } else {
+      definition = freshDefinition(sandbox.getName());
+    }
+    int next = revisions.findBySandboxIdOrderByRevisionDesc(sandboxId).stream()
+        .findFirst()
+        .map(r -> r.getRevision() + 1)
+        .orElse(1);
+    return revisions.save(SandboxRevision.newDraft(sandboxId, next, definition, JsonbConfig.checksum(definition)));
+  }
+
+  public List<SandboxRevision> revisions(UUID sandboxId) {
+    get(sandboxId);
+    return revisions.findBySandboxIdOrderByRevisionDesc(sandboxId);
+  }
+
+  public SandboxRevision revision(UUID sandboxId, int revision) {
+    get(sandboxId);
+    return revisions.findBySandboxIdAndRevision(sandboxId, revision)
+        .orElseThrow(() -> ApiException.notFound("revision " + revision + " not found"));
+  }
+
+  public SandboxRevision updateDraft(UUID sandboxId, int revision, long expectedUpdatedAtEpochMillis,
+      Map<String, Object> definition, String checksum) {
+    SandboxRevision r = revision(sandboxId, revision);
+    if (!r.isDraft()) {
+      throw ApiException.conflict("REVISION_IMMUTABLE", "revision " + revision + " is published and immutable");
+    }
+    long actual = r.getUpdatedAt().toInstant().toEpochMilli();
+    if (actual != expectedUpdatedAtEpochMillis) {
+      throw new ApiException(org.springframework.http.HttpStatus.PRECONDITION_FAILED, "PRECONDITION_FAILED",
+          "stale draft: expected If-Match " + actual + " but got " + expectedUpdatedAtEpochMillis);
+    }
+    r.applyDefinition(definition, checksum);
+    return revisions.save(r);
+  }
+
+  public SandboxRevision publish(UUID sandboxId, int revision) {
+    SandboxRevision r = revision(sandboxId, revision);
+    if (!r.isDraft()) {
+      throw ApiException.conflict("REVISION_IMMUTABLE", "revision " + revision + " is already published");
+    }
+    DefinitionValidator.ValidationResult vr = validator.validate(r.definitionAsMap());
+    if (!vr.valid()) {
+      throw new ValidationException(vr.errors());
+    }
+    r.publish();
+    return revisions.save(r);
+  }
+
+  public DefinitionValidator.ValidationResult validateRevision(UUID sandboxId, int revision) {
+    SandboxRevision r = revision(sandboxId, revision);
+    return validator.validate(r.definitionAsMap());
+  }
+
+  /** Carries pointer-anchored validation errors; rendered as 422 VALIDATION_ERROR. */
+  public static final class ValidationException extends RuntimeException {
+    public final List<DefinitionValidator.ValidationError> errors;
+
+    public ValidationException(List<DefinitionValidator.ValidationError> errors) {
+      super("definition failed validation");
+      this.errors = errors;
+    }
+  }
+
+  public void requireSandboxActive(UUID sandboxId) {
+    if (get(sandboxId).isArchived()) {
+      throw ApiException.conflict("SANDBOX_ARCHIVED", "sandbox is archived");
+    }
+  }
+
+  static Map<String, Object> freshDefinition(String sandboxName) {
+    Map<String, Object> def = new HashMap<>();
+    def.put("schemaVersion", "0.2");
+    def.put("name", sandboxName + " mock");
+    def.put("endpoints", List.of());
+    return def;
+  }
+
+  static Map<String, Object> deepCopy(Map<String, Object> source) {
+    return SandboxRevision.readJson(SandboxRevision.writeJson(source));
+  }
+
+  private static void validateSlug(String slug) {
+    if (slug == null || !slug.matches("^[a-z0-9-]+$")) {
+      throw ApiException.badRequest("INVALID_SLUG", "slug must match ^[a-z0-9-]+$");
+    }
+    if (slug.length() > 63) {
+      throw ApiException.badRequest("INVALID_SLUG", "slug must be at most 63 characters");
+    }
+  }
+}

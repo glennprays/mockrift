@@ -17,6 +17,9 @@ import org.springframework.context.annotation.Configuration;
  *
  * Defaults bind loopback (ADR-0005); container deployments override both
  * values via MOCKRIFT_MOCK_LISTENER_PORT / MOCKRIFT_MOCK_LISTENER_BIND_ADDRESS.
+ * mockrift.mock-listener.port=0 binds an ephemeral port so parallel Spring test
+ * contexts never collide; the effective port is published as
+ * mockrift.mock-listener.effective-port once the WebServer is initialized.
  */
 @Configuration
 public class MockListenerConfiguration {
@@ -32,5 +35,19 @@ public class MockListenerConfiguration {
             .withHeader("Content-Type", "application/json")
             .withBody("{\"listener\":\"mockrift\"}")));
     return server;
+  }
+
+  /** Exposes the actually-bound listener port as a property after startup. */
+  @Bean
+  public static org.springframework.beans.factory.config.BeanPostProcessor listenerPortPublisher() {
+    return new org.springframework.beans.factory.config.BeanPostProcessor() {
+      @Override
+      public Object postProcessAfterInitialization(Object bean, String beanName) {
+        if (bean instanceof WireMockServer server && server.isRunning()) {
+          System.setProperty("mockrift.mock-listener.effective-port", String.valueOf(server.port()));
+        }
+        return bean;
+      }
+    };
   }
 }
