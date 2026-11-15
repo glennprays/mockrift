@@ -4,12 +4,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { rootRoute } from "@/routes/__root";
 import { indexRoute } from "@/routes/index";
+import { sandboxDefinitionRoute, sandboxRequestsRoute, sandboxPlaygroundRoute } from "@/routes/sandboxes";
 import "@/styles/globals.css";
 
 const queryClient = new QueryClient();
 
 const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute]),
+  routeTree: rootRoute.addChildren([
+    indexRoute,
+    sandboxDefinitionRoute,
+    sandboxRequestsRoute,
+    sandboxPlaygroundRoute,
+  ]),
 });
 
 declare module "@tanstack/react-router" {
