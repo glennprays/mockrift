@@ -19,9 +19,9 @@ Last verified: 2026-11-16. Phase 1 complete (PRs #5–#8 merged or open; memory 
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources).
 
 ## Verified artifacts
-- `apps/server`: `./mvnw verify` → **Tests run: 20, Failures: 0** BUILD SUCCESS (2026-11-16; CRUD+serving+request-log+boot+validator unit).
-- `apps/web`: `bun run lint && typecheck && test && build` all green — **27/27 tests** (2026-11-16; editor/list/log/playground regression suites incl. network-error + cross-sandbox reload + pointer anchoring).
-- Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated response; unmatched → 404 NO_MATCH; republish swaps; archive removes stubs; Authorization redacted in stored log; truncation flag on >16 KB; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
+- `apps/server`: `./mvnw verify` → **Tests run: 23, Failures: 0** BUILD SUCCESS (2026-11-16; CRUD incl. default-ACTIVE + SPA fallback, serving incl. fallback-metadata + accumulation regressions, request log, boot, validator unit incl. uuid whitelist).
+- `apps/web`: `bun run lint && typecheck && test && build` all green — **33/33 tests** (2026-11-16; two review waves of regressions: network-error banners, cross-sandbox + identity gating, concurrency serialization, mid-flight save protection, pointer anchoring incl. nested bodyJson, pagination/filter, archive errors, header 404 alert).
+- Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated response; unmatched → 404 NO_MATCH (listener catch-all); republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; truncation flag on >16 KB; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
 1. Merge PR #8 into `dev` after review; merge memory PR (`chore/100-p1-memory`).
@@ -32,6 +32,6 @@ Last verified: 2026-11-16. Phase 1 complete (PRs #5–#8 merged or open; memory 
 - `typescript-eslint` blocks TS 7 — web TS pinned to 5.9 until support lands.
 - WireMock standalone shades its own Jetty; new dependencies could reintroduce classpath friction (P0-01 test fails fast if so).
 - ADR-0005 WARN listener reads `server.address` from config (Boot 4 removed `WebServer.getAddress()`); container deployments bind `0.0.0.0` intentionally behind loopback-only host port mappings.
-- WireMock republish is remove+add (sub-second window where no stub matches) — accepted single-node Phase 1; per-sandbox serialization planned if flapping observed.
-- SPA fallback forwards only `/sandboxes/**`; adding new top-level client routes requires extending `SpaFallbackConfig`.
+- WireMock republish is remove+add (sub-second window where no stub matches) — accepted single-node Phase 1; per-sandbox serialization planned if flapping observed. Fallback stubs are UUID-tagged and archive removes all sandbox stubs; the 404 NO_MATCH envelope now comes from a listener-level catch-all (priority 20000), not per-sandbox stubs.
+- SPA fallback forwards only `/sandboxes/**`; adding new top-level client routes requires extending `SpaFallbackConfig`. Packaged jars contain exactly one `index.html` (Vite build); the test-classpath shell is test-scope only.
 - Editor preserves but does not edit `scenarios`/`assumptions`/`warnings` (schema-supported; engine is Phase 2).
