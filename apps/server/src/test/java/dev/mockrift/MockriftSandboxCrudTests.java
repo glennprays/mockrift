@@ -118,6 +118,12 @@ class MockriftSandboxCrudTests {
     HttpResponse<String> missing = send("GET", "/api/v1/sandboxes/" + java.util.UUID.randomUUID(), null);
     assertThat(missing.statusCode()).isEqualTo(404);
     assertThat(json(missing.body()).get("error").get("code").asText()).isEqualTo("NOT_FOUND");
+
+    // @Valid body violation -> canonical 400 (not 500 INTERNAL)
+    HttpResponse<String> invalid = send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"\",\"slug\":\"Bad_Slug!\"}");
+    assertThat(invalid.statusCode()).isEqualTo(400);
+    assertThat(json(invalid.body()).get("error").get("code").asText()).isEqualTo("BAD_REQUEST");
   }
 
   @Test

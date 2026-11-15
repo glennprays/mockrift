@@ -208,7 +208,20 @@ public class ServingService {
     }
     JsonNode bodyJson = resp.path("bodyJson");
     if (bodyJson.isObject()) {
-      response.withBody(bodyJson.toString());
+      // JSON body with explicit Content-Type; Handlebars templating stays
+      // enabled via globalTemplating(true). Serialize with the app mapper,
+      // then parse into the shaded standalone Jackson node (cross-mapper node
+      // types are incompatible).
+      response.withHeader("Content-Type", "application/json");
+      try {
+        response.withBody(
+            com.github.tomakehurst.wiremock.common.Json.write(
+                com.github.tomakehurst.wiremock.common.Json.read(
+                    mapper.writeValueAsString(bodyJson),
+                    wiremock.com.fasterxml.jackson.databind.JsonNode.class)));
+      } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        throw new IllegalStateException("failed to serialize bodyJson", e);
+      }
     }
     JsonNode body = resp.path("body");
     if (body.isTextual()) {

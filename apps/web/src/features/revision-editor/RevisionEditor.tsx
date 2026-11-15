@@ -94,6 +94,9 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
   // Loaded identity: sandboxId + revision. Guards against reusing editor state
   // when navigating between sandboxes whose open drafts share a revision number.
   const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
+  // Live identity for async guards: closures created in an earlier render
+  // would otherwise compare against a stale loadedKey snapshot.
+  const loadedKeyRef = React.useRef<string | null>(null);
   // Stable per-endpoint client keys so React unmounts/remounts cards on
   // add/remove instead of shifting local input state to the wrong endpoint.
   // Key sequence lives in state (not a ref) so render-phase updates stay pure.
@@ -128,6 +131,16 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     setEndpointKeys(fresh.keys);
     setKeySeq(fresh.seq);
   }
+  // Live identity for async guards, synced after commit (ref writes during
+  // render are forbidden). Route changes invalidate the ref BEFORE the new
+  // draft loads, so a stale in-flight response that resolves early in the new
+  // sandbox can never match and apply.
+  React.useEffect(() => {
+    loadedKeyRef.current = null;
+  }, [sandboxId, openDraft?.revision]);
+  React.useEffect(() => {
+    loadedKeyRef.current = nextLoadedKey;
+  }, [nextLoadedKey]);
 
   function currentDraftDefinition(): Definition {
     if (!definition) {
@@ -143,15 +156,22 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     };
   }
 
-  async function persistCurrentDraft() {
+  async function persistCurrentDraft(): Promise<{ applied: boolean }> {
     if (!openDraft) {
       throw new Error("draft is not open");
     }
+    // Capture the request identity: if the user navigates to another sandbox
+    // or revision while the PUT is in flight, the stale response must not
+    // overwrite the newly loaded editor state. Compare against the LIVE
+    // identity (ref), not this closure's snapshot of loadedKey.
     const data = await updateDraft(sandboxId, openDraft.revision, etag ?? "", currentDraftDefinition());
-    setEtag(data._etag ?? null);
-    setDefinition(data.definition as Definition);
-    setDirty(false);
-    return data;
+    const applied = loadedKeyRef.current === `${sandboxId}:${openDraft.revision}`;
+    if (applied) {
+      setEtag(data._etag ?? null);
+      setDefinition(data.definition as Definition);
+      setDirty(false);
+    }
+    return { applied };
   }
 
   function mutate(fn: (def: Definition) => Definition) {
@@ -199,7 +219,24 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     setInvalidBodies((keys) => (valid ? keys.filter((k) => k !== key) : keys.includes(key) ? keys : [...keys, key]));
   }
 
+  /** Wraps a draft-scoped mutation body so stale failures are recognizable. */
+  function withRequestKey<T>(key: string, run: () => Promise<T>): Promise<T> {
+    return run().catch((err: unknown) => {
+      const e = err as { requestKey?: string } | null;
+      if (e != null && typeof e === "object" && !("requestKey" in e)) {
+        Object.defineProperty(e, "requestKey", { value: key, enumerable: false });
+      }
+      throw err;
+    });
+  }
+
   const onMutationError = (err: unknown) => {
+    // Stale failures (identity changed mid-flight) must not paint the new
+    // sandbox's UI. Persist wraps the request key into the error object.
+    const captured = (err as { requestKey?: string } | null)?.requestKey;
+    if (captured != null && captured !== loadedKeyRef.current) {
+      return;
+    }
     setNotice(null);
     const display = toDisplayErrors(err);
     if (display.length > 1 || display[0]?.pointer != null) {
@@ -212,22 +249,37 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
   };
 
   const save = useMutation({
-    mutationFn: persistCurrentDraft,
-    onSuccess: () => {
-      setActionError(null);
-      setNotice("Draft saved.");
+    mutationFn: () => withRequestKey(`${sandboxId}:${openDraft!.revision}`, persistCurrentDraft),
+    onSuccess: ({ applied }) => {
+      // A superseded save (identity changed mid-flight) must not announce on
+      // the newly loaded sandbox.
+      if (applied) {
+        setActionError(null);
+        setNotice("Draft saved.");
+      }
     },
     onError: onMutationError,
   });
 
   const validate = useMutation({
     mutationFn: async () => {
+      const key = `${sandboxId}:${openDraft!.revision}`;
       if (dirty) {
-        await persistCurrentDraft();
+        const { applied } = await withRequestKey(key, () => persistCurrentDraft());
+        if (!applied) {
+          return null; // superseded; onSuccess drops it
+        }
       }
-      return validateDraft(sandboxId, openDraft!.revision);
+      return withRequestKey(key, () => validateDraft(sandboxId, openDraft!.revision));
     },
     onSuccess: (res) => {
+      if (res == null) {
+        return;
+      }
+      // Superseded results (identity changed mid-flight) are dropped.
+      if (loadedKeyRef.current === null || loadedKeyRef.current !== `${sandboxId}:${openDraft?.revision}`) {
+        return;
+      }
       setActionError(null);
       setErrors(res.valid ? [] : res.errors);
       setNotice(res.valid ? "Definition is valid." : null);
@@ -237,12 +289,20 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
 
   const publish = useMutation({
     mutationFn: async () => {
+      const key = `${sandboxId}:${openDraft!.revision}`;
       if (dirty) {
-        await persistCurrentDraft();
+        const { applied } = await withRequestKey(key, () => persistCurrentDraft());
+        if (!applied) {
+          return null; // superseded; onSuccess drops it
+        }
       }
-      return publishDraft(sandboxId, openDraft!.revision);
+      await withRequestKey(key, () => publishDraft(sandboxId, openDraft!.revision));
+      return key;
     },
-    onSuccess: () => {
+    onSuccess: (key) => {
+      if (key !== loadedKeyRef.current) {
+        return;
+      }
       setActionError(null);
       setNotice("Revision published.");
       return queryClient.invalidateQueries({ queryKey: ["revisions", sandboxId] });
@@ -321,6 +381,8 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
 
   // JSON preview of the current editor state
   const preview = definition ? JSON.stringify(definition, null, 2) : "";
+  // Root-level /name errors anchor on the mock name input.
+  const nameError = errors.find((e) => pointerOf(e) === "/name")?.message ?? null;
 
   return (
     <section className="space-y-4" data-testid="revision-editor">
@@ -384,7 +446,14 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
                 value={definition.name}
                 onChange={(e) => mutate((d) => ({ ...d, name: e.target.value }))}
                 className="max-w-sm"
+                aria-invalid={nameError != null}
+                aria-describedby={nameError != null ? "mock-name-error" : undefined}
               />
+              {nameError && (
+                <p id="mock-name-error" className="text-xs text-destructive">
+                  {nameError}
+                </p>
+              )}
             </div>
 
             {definition.endpoints.map((ep, i) => (
@@ -517,9 +586,22 @@ function KeyValueEditor({
             aria-describedby={errorIdFor(k)}
           />
           <Input
-            value={v}
+            defaultValue={v}
             className="flex-1 font-mono text-xs"
-            onChange={(e) => onCommit(k, k, e.target.value, e.target.value === "")}
+            // Local draft semantics: clearing/replacing is transient until blur,
+            // so an empty intermediate value never deletes the row mid-edit.
+            // Deletion is only via the × button.
+            onBlur={(e) => {
+              const next = e.target.value;
+              if (next !== v) {
+                onCommit(k, k, next, false);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
             aria-label={`${section} value`}
             aria-invalid={errorFor[`${fieldBase}/${k}`] != null}
             aria-describedby={errorIdFor(k)}
@@ -671,6 +753,8 @@ function EndpointCard({
               value={endpoint.method}
               onChange={(e) => onChange({ method: e.target.value as EndpointDef["method"] })}
               className="w-24"
+              aria-invalid={errorFor["method"] != null}
+              aria-describedby={describedBy("method")}
             >
               {METHODS.map((m) => (
                 <option key={m} value={m}>
@@ -678,6 +762,7 @@ function EndpointCard({
                 </option>
               ))}
             </Select>
+            <FieldError field="method" index={index} errorFor={errorFor} />
           </div>
           <div className="flex-1 space-y-1">
             <Label htmlFor={`ep-${index}-path`}>Path</Label>

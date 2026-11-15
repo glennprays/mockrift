@@ -337,6 +337,7 @@ describe("RevisionEditor", () => {
     await waitFor(() => expect(screen.getByLabelText("Query match value")).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText("Query match value"), { target: { value: "IDR" } });
+    fireEvent.blur(screen.getByLabelText("Query match value"));
 
     screen.getByRole("button", { name: "Save draft" }).click();
     await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
@@ -373,6 +374,7 @@ describe("RevisionEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add Response header" }));
     await waitFor(() => expect(screen.getByLabelText("Response header value")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Response header value"), { target: { value: "1" } });
+    fireEvent.blur(screen.getByLabelText("Response header value"));
 
     screen.getByRole("button", { name: "Save draft" }).click();
     await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
@@ -554,6 +556,112 @@ describe("RevisionEditor", () => {
     const bodyInput = screen.getByLabelText("Response body JSON");
     expect(bodyInput).toHaveAttribute("aria-invalid", "true");
     expect(bodyInput).toHaveAccessibleDescription(/TEMPLATE_HELPER_NOT_ALLOWED/);
+  });
+
+  it("anchors a root /name validation error on the mock name input", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string) => {
+        if (input.endsWith("/revisions")) {
+          return jsonResponse(revisionList("sb-1"));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse({
+            ...revisionBody("sb-1", ""), // name deliberately empty
+          }, 200, { ETag: '"1"' });
+        }
+        if (input.endsWith("/validate")) {
+          return jsonResponse({
+            valid: false,
+            errors: [{ pointer: "/name", code: "SCHEMA_VIOLATION", message: "must be at least 1 character long" }],
+            warnings: [],
+          });
+        }
+        return jsonResponse({});
+      }),
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeEnabled());
+
+    screen.getByRole("button", { name: "Validate" }).click();
+    await waitFor(() => expect(screen.getByTestId("validation-errors")).toBeInTheDocument());
+    const nameInput = screen.getByTestId("mock-name-input");
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(nameInput).toHaveAccessibleDescription(/must be at least 1 character/);
+  });
+
+  it("keeps a match row mounted while its value is cleared and re-typed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string) => {
+        if (input.endsWith("/revisions")) {
+          return jsonResponse(revisionList("sb-1"));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse({
+            ...revisionBody("sb-1", "demo"),
+            definition: {
+              schemaVersion: "0.2",
+              name: "demo",
+              endpoints: [{ method: "GET", path: "/", match: { query: { currency: "IDR" } }, response: { status: 200 } }],
+            },
+          }, 200, { ETag: '"1"' });
+        }
+        return jsonResponse({});
+      }),
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByLabelText("Query match value")).toBeInTheDocument());
+
+    const valueInput = screen.getByLabelText("Query match value") as HTMLInputElement;
+    // clear the value entirely — the row must stay mounted for re-typing
+    fireEvent.change(valueInput, { target: { value: "" } });
+    expect(screen.getByLabelText("Query match value")).toBeInTheDocument();
+
+    // commit via blur (Enter or blur); empty commits empty string, not deletion
+    fireEvent.blur(valueInput);
+    await waitFor(() => expect(screen.getByLabelText("Query match value")).toBeInTheDocument());
+  });
+
+  it("does not apply a save response after navigating to another sandbox", async () => {
+    let releasePut: (() => void) | null = null;
+    const putInFlight = new Promise<void>((resolve) => { releasePut = resolve; });
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        seen.push(input);
+        if (init?.method === "PUT" && input.endsWith("/drafts/1")) {
+          await putInFlight;
+          return jsonResponse({ ...revisionBody("sb-1", "saved-old") }, 200, { ETag: '"7"' });
+        }
+        if (input.endsWith("/revisions")) {
+          const sandboxId = seen.filter((c) => c.endsWith("/revisions")).length > 1 ? "sb-2" : "sb-1";
+          return jsonResponse(revisionList(sandboxId));
+        }
+        const m = input.match(/\/sandboxes\/(sb-\d+)\/revisions\/1$/);
+        if (m) {
+          return jsonResponse(revisionBody(m[1], `demo-${m[1]}`), 200, { ETag: '"1"' });
+        }
+        return jsonResponse({});
+      }),
+    );
+    const { rerenderEditor } = renderEditor("sb-1");
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toHaveValue("demo-sb-1"));
+
+    // save starts, then the user navigates away mid-flight; sb-2's draft
+    // finishes loading BEFORE the stale PUT resolves (worst-case ordering for
+    // the guard: the live ref already points at sb-2 when the response lands)
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeDisabled());
+    rerenderEditor("sb-2");
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toHaveValue("demo-sb-2"));
+    releasePut!();
+
+    // the stale sb-1 response must not overwrite sb-2's editor state or announce
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeEnabled());
+    expect(screen.getByTestId("mock-name-input")).toHaveValue("demo-sb-2");
+    expect(screen.queryByText("Draft saved.")).not.toBeInTheDocument();
   });
 
   it("blocks save and publish while response body JSON is invalid", async () => {

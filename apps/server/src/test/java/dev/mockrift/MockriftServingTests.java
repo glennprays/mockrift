@@ -107,6 +107,7 @@ class MockriftServingTests {
         .POST(HttpRequest.BodyPublishers.ofString("{}")).build());
     assertThat(hit.statusCode()).isEqualTo(202);
     assertThat(hit.headers().firstValue("X-Mock").orElse("")).isEqualTo("1");
+    assertThat(hit.headers().firstValue("Content-Type").orElse("")).contains("application/json");
     JsonNode body = json(hit.body());
     assertThat(body.get("got").asText()).isEqualTo("hi");
     assertThat(body.get("transferId").asText()).isNotBlank();
