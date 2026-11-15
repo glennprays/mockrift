@@ -19,9 +19,10 @@ Last verified: 2026-11-16. Phase 1 complete (PRs #5–#8 merged or open; memory 
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources).
 
 ## Verified artifacts
-- `apps/server`: `./mvnw verify` → **Tests run: 23, Failures: 0** BUILD SUCCESS (2026-11-16; CRUD incl. default-ACTIVE + SPA fallback, serving incl. fallback-metadata + accumulation regressions, request log, boot, validator unit incl. uuid whitelist).
-- `apps/web`: `bun run lint && typecheck && test && build` all green — **33/33 tests** (2026-11-16; two review waves of regressions: network-error banners, cross-sandbox + identity gating, concurrency serialization, mid-flight save protection, pointer anchoring incl. nested bodyJson, pagination/filter, archive errors, header 404 alert).
-- Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated response; unmatched → 404 NO_MATCH (listener catch-all); republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; truncation flag on >16 KB; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
+- `apps/server`: `./mvnw verify` → **Tests run: 25, Failures: 0** BUILD SUCCESS (2026-11-16; adds catch-all capture classification, invalid-slug 400, JSON content-type and fallback-metadata regressions).
+- `apps/web`: `bun run lint && typecheck && test && build` all green — **36/36 tests** (2026-11-16; includes blur-commit key/value editing, /name + method error anchoring, navigation-race identity guards with held-request regressions).
+- Listener envelope semantics: the 404 NO_MATCH envelope comes from a metadata-tagged, response-templated catch-all (fresh UUID requestId per response); archived/unpublished no-match hits log as `matched=false`.
+- Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
 1. Merge PR #8 into `dev` after review; merge memory PR (`chore/100-p1-memory`).
