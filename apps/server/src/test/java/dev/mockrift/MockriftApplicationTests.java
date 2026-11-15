@@ -38,6 +38,8 @@ class MockriftApplicationTests {
     registry.add("spring.datasource.url", postgres::getJdbcUrl);
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
+    // Ephemeral mock-listener port: multiple cached Spring contexts coexist.
+    registry.add("mockrift.mock-listener.port", () -> 0);
   }
 
   @Autowired
@@ -83,7 +85,8 @@ class MockriftApplicationTests {
 
   @Test
   void wireMockListenerServesHealthAndDefaultsTo404() throws Exception {
-    int port = env.getProperty("mockrift.mock-listener.port", Integer.class, 8081);
+    int port = Integer.getInteger("mockrift.mock-listener.effective-port",
+        env.getProperty("mockrift.mock-listener.port", Integer.class, 8081));
 
     HttpResponse<String> health = get(port, "/s/__health");
     assertThat(health.statusCode()).isEqualTo(200);

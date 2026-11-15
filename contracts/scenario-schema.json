@@ -1,17 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/mockrift/scenario-schema/0.1",
-  "title": "Mockrift Scenario Draft - illustrative subset",
+  "$id": "https://mockrift.dev/scenario-schema/0.2",
+  "title": "Mockrift Scenario Definition 0.2",
   "type": "object",
-  "required": [
-    "schemaVersion",
-    "name",
-    "endpoints",
-    "scenarios"
-  ],
+  "required": ["schemaVersion", "name", "endpoints"],
   "properties": {
     "schemaVersion": {
-      "const": "0.1-draft"
+      "const": "0.2"
     },
     "name": {
       "type": "string",
@@ -21,29 +16,62 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "method",
-          "path",
-          "responseStatus"
-        ],
+        "required": ["method", "path", "response"],
         "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^ep-[0-9]+$"
+          },
           "method": {
-            "enum": [
-              "GET",
-              "POST",
-              "PUT",
-              "PATCH",
-              "DELETE"
-            ]
+            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]
           },
           "path": {
             "type": "string",
             "pattern": "^/"
           },
-          "responseStatus": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 599
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "bodyJsonPath": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["status"],
+            "properties": {
+              "status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "bodyJson": {
+                "type": "object"
+              },
+              "body": {
+                "type": "string"
+              },
+              "delayMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60000
+              }
+            }
           }
         }
       }
@@ -52,35 +80,21 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "properties": {
-          "name": {
-            "type": "string"
-          },
-          "initialState": {
-            "type": "string"
-          },
-          "transitionAfterMs": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 3600000
-          }
+          "name": { "type": "string" },
+          "initialState": { "type": "string" },
+          "transitionAfterMs": { "type": "integer", "minimum": 0, "maximum": 3600000 }
         }
       }
     },
     "assumptions": {
       "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "items": { "type": "string" }
     },
     "warnings": {
       "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "items": { "type": "string" }
     }
   },
   "additionalProperties": false

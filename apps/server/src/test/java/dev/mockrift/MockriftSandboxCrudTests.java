@@ -1,0 +1,226 @@
+package dev.mockrift;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * P1-01 acceptance: sandbox CRUD, draft lifecycle, optimistic editing
+ * (If-Match), validation and immutable publish.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class MockriftSandboxCrudTests {
+
+  @Container
+  static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
+
+  @DynamicPropertySource
+  static void datasourceProperties(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    registry.add("spring.datasource.username", postgres::getUsername);
+    registry.add("spring.datasource.password", postgres::getPassword);
+    // Ephemeral mock-listener port: multiple cached Spring contexts coexist.
+    registry.add("mockrift.mock-listener.port", () -> 0);
+  }
+
+  @Autowired
+  Environment env;
+
+  private final ObjectMapper mapper = new ObjectMapper();
+  private final HttpClient http = HttpClient.newHttpClient();
+
+  private int port() {
+    return Integer.parseInt(env.getProperty("local.server.port"));
+  }
+
+  private HttpResponse<String> send(String method, String path, String body, String... headers) throws Exception {
+    HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port() + path))
+        .header("Content-Type", "application/json");
+    for (int i = 0; i < headers.length; i += 2) {
+      b.header(headers[i], headers[i + 1]);
+    }
+    if (body != null) {
+      b.method(method, HttpRequest.BodyPublishers.ofString(body));
+    } else {
+      b.method(method, HttpRequest.BodyPublishers.noBody());
+    }
+    return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private JsonNode json(String body) throws Exception {
+    return mapper.readTree(body);
+  }
+
+  private String validDefinition() {
+    return """
+        {"schemaVersion":"0.2","name":"pay mock","endpoints":[
+          {"method":"POST","path":"/transfers","response":{"status":202,
+           "headers":{"X-Mock":"1"},"bodyJson":{"transferId":"{{uuid}}"},"delayMs":0}}]}
+        """;
+  }
+
+  private String invalidDefinition() {
+    // duplicate endpoint + disallowed helper + bad delay
+    return """
+        {"schemaVersion":"0.2","name":"pay mock","endpoints":[
+          {"method":"POST","path":"/transfers","response":{"status":202,"delayMs":70000}},
+          {"method":"POST","path":"/transfers/","response":{"status":200,"body":"{{java.lang.Runtime}}"}}]}
+        """;
+  }
+
+  @Test
+  void createListGetPatchFlow() throws Exception {
+    HttpResponse<String> created = send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"Payments\",\"slug\":\"pay-crud\"}");
+    assertThat(created.statusCode()).isEqualTo(201);
+    JsonNode sandbox = json(created.body());
+    String id = sandbox.get("id").asText();
+
+    // duplicate slug -> 409 DUPLICATE_SLUG
+    HttpResponse<String> dup = send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"Other\",\"slug\":\"pay-crud\"}");
+    assertThat(dup.statusCode()).isEqualTo(409);
+    assertThat(json(dup.body()).get("error").get("code").asText()).isEqualTo("DUPLICATE_SLUG");
+
+    // get
+    HttpResponse<String> got = send("GET", "/api/v1/sandboxes/" + id, null);
+    assertThat(got.statusCode()).isEqualTo(200);
+    assertThat(json(got.body()).get("slug").asText()).isEqualTo("pay-crud");
+
+    // patch name
+    HttpResponse<String> patched = send("PATCH", "/api/v1/sandboxes/" + id,
+        "{\"name\":\"Payments2\"}");
+    assertThat(patched.statusCode()).isEqualTo(200);
+    assertThat(json(patched.body()).get("name").asText()).isEqualTo("Payments2");
+
+    // slug immutability attempt -> 400 SLUG_IMMUTABLE
+    HttpResponse<String> slugChange = send("PATCH", "/api/v1/sandboxes/" + id,
+        "{\"slug\":\"new-slug\"}");
+    assertThat(slugChange.statusCode()).isEqualTo(400);
+    assertThat(json(slugChange.body()).get("error").get("code").asText()).isEqualTo("SLUG_IMMUTABLE");
+
+    // 404
+    HttpResponse<String> missing = send("GET", "/api/v1/sandboxes/" + java.util.UUID.randomUUID(), null);
+    assertThat(missing.statusCode()).isEqualTo(404);
+    assertThat(json(missing.body()).get("error").get("code").asText()).isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void draftLifecycleEditEtagPublishImmutable() throws Exception {
+    String id = json(send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"Flow\",\"slug\":\"flow-lc\"}").body()).get("id").asText();
+
+    // fresh draft is revision 1 with a valid empty definition
+    HttpResponse<String> draft1 = send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    assertThat(draft1.statusCode()).isEqualTo(201);
+    JsonNode d1 = json(draft1.body());
+    assertThat(d1.get("revision").asInt()).isEqualTo(1);
+    assertThat(d1.get("status").asText()).isEqualTo("DRAFT");
+    String updatedAt = d1.get("updatedAt").asText();
+
+    // second open draft -> 409 DRAFT_ALREADY_OPEN
+    HttpResponse<String> second = send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    assertThat(second.statusCode()).isEqualTo(409);
+    assertThat(json(second.body()).get("error").get("code").asText()).isEqualTo("DRAFT_ALREADY_OPEN");
+
+    // update with wrong If-Match -> 412
+    HttpResponse<String> stale = send("PUT", "/api/v1/sandboxes/" + id + "/drafts/1",
+        validDefinition(), "If-Match", "1");
+    assertThat(stale.statusCode()).isEqualTo(412);
+    assertThat(json(stale.body()).get("error").get("code").asText()).isEqualTo("PRECONDITION_FAILED");
+
+    // update with correct If-Match -> 200 and new ETag
+    long expected = java.time.OffsetDateTime.parse(updatedAt).toInstant().toEpochMilli();
+    HttpResponse<String> updated = send("PUT", "/api/v1/sandboxes/" + id + "/drafts/1",
+        validDefinition(), "If-Match", String.valueOf(expected));
+    assertThat(updated.statusCode()).isEqualTo(200);
+    String newEtag = updated.headers().firstValue("ETag").orElseThrow();
+    JsonNode updatedNode = json(updated.body());
+    assertThat(updatedNode.get("checksum").asText()).hasSize(64);
+
+    // publish -> 200 PUBLISHED
+    HttpResponse<String> published = send("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
+    assertThat(published.statusCode()).isEqualTo(200);
+    assertThat(json(published.body()).get("status").asText()).isEqualTo("PUBLISHED");
+
+    // further PUT on published -> 409 REVISION_IMMUTABLE
+    HttpResponse<String> immutable = send("PUT", "/api/v1/sandboxes/" + id + "/drafts/1",
+        validDefinition(), "If-Match", newEtag.replace("\"", ""));
+    assertThat(immutable.statusCode()).isEqualTo(409);
+    assertThat(json(immutable.body()).get("error").get("code").asText()).isEqualTo("REVISION_IMMUTABLE");
+
+    // publish again -> 409
+    HttpResponse<String> republish = send("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
+    assertThat(republish.statusCode()).isEqualTo(409);
+
+    // revision 2 as a copy of revision 1
+    HttpResponse<String> draft2 = send("POST", "/api/v1/sandboxes/" + id + "/drafts",
+        "{\"fromRevision\":1}");
+    assertThat(draft2.statusCode()).isEqualTo(201);
+    assertThat(json(draft2.body()).get("revision").asInt()).isEqualTo(2);
+    assertThat(json(draft2.body()).get("definition").get("endpoints").size()).isEqualTo(1);
+  }
+
+  @Test
+  void validateAnchorsErrorsAndPublishRejectsInvalidWith422() throws Exception {
+    String id = json(send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"Val\",\"slug\":\"val-flow\"}").body()).get("id").asText();
+    send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    send("PUT", "/api/v1/sandboxes/" + id + "/drafts/1",
+        invalidDefinition(), "If-Match", getDraftEtag(id, 1));
+
+    // validate endpoint returns pointer-anchored errors
+    HttpResponse<String> v = send("POST", "/api/v1/sandboxes/" + id + "/drafts/1/validate", null);
+    assertThat(v.statusCode()).isEqualTo(200);
+    JsonNode result = json(v.body());
+    assertThat(result.get("valid").asBoolean()).isFalse();
+    JsonNode errors = result.get("errors");
+    assertThat(errors.size()).isGreaterThanOrEqualTo(3);
+    String allPointers = errors.toString();
+    assertThat(allPointers).contains("delayMs");
+    assertThat(allPointers).contains("DUPLICATE_ENDPOINT");
+
+    // publish -> 422 VALIDATION_ERROR with the same errors array
+    HttpResponse<String> p = send("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
+    assertThat(p.statusCode()).isEqualTo(422);
+    JsonNode err = json(p.body()).get("error");
+    assertThat(err.get("code").asText()).isEqualTo("VALIDATION_ERROR");
+    assertThat(err.get("details").size()).isGreaterThanOrEqualTo(3);
+  }
+
+  @Test
+  void archiveFlow() throws Exception {
+    String id = json(send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"Arc\",\"slug\":\"arc-flow\"}").body()).get("id").asText();
+    HttpResponse<String> archived = send("POST", "/api/v1/sandboxes/" + id + "/archive", null);
+    assertThat(archived.statusCode()).isEqualTo(200);
+    assertThat(json(archived.body()).get("status").asText()).isEqualTo("ARCHIVED");
+
+    HttpResponse<String> again = send("POST", "/api/v1/sandboxes/" + id + "/archive", null);
+    assertThat(again.statusCode()).isEqualTo(409);
+    assertThat(json(again.body()).get("error").get("code").asText()).isEqualTo("SANDBOX_ARCHIVED");
+
+    HttpResponse<String> draft = send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    assertThat(draft.statusCode()).isEqualTo(409);
+  }
+
+  private String getDraftEtag(String id, int revision) throws Exception {
+    HttpResponse<String> r = send("GET", "/api/v1/sandboxes/" + id + "/revisions/" + revision, null);
+    return r.headers().firstValue("ETag").orElseThrow().replace("\"", "");
+  }
+}
