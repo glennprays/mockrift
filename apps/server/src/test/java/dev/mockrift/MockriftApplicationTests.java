@@ -83,10 +83,12 @@ class MockriftApplicationTests {
     assertThat(body.path("components").path("db").path("status").asText()).isEqualTo("UP");
   }
 
+  @Autowired
+  dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listenerPortHolder;
+
   @Test
   void wireMockListenerServesHealthAndDefaultsTo404() throws Exception {
-    int port = Integer.getInteger("mockrift.mock-listener.effective-port",
-        env.getProperty("mockrift.mock-listener.port", Integer.class, 8081));
+    int port = listenerPortHolder.port();
 
     HttpResponse<String> health = get(port, "/s/__health");
     assertThat(health.statusCode()).isEqualTo(200);

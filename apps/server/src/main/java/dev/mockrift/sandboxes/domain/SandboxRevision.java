@@ -85,6 +85,11 @@ public class SandboxRevision implements Persistable<UUID> {
     return readJson(definition);
   }
 
+  /** Tree view for the serving translator. */
+  public com.fasterxml.jackson.databind.JsonNode definitionAsJson() {
+    return JSON.valueToTree(definitionAsMap());
+  }
+
   public static String writeJson(Map<String, Object> definition) {
     try {
       return JSON.writeValueAsString(definition);

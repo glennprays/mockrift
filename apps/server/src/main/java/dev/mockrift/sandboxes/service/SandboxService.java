@@ -27,13 +27,16 @@ public class SandboxService {
   private final SandboxRevisionRepository revisions;
   private final TransactionTemplate tx;
   private final DefinitionValidator validator;
+  private final org.springframework.context.ApplicationEventPublisher events;
 
   public SandboxService(SandboxRepository sandboxes, SandboxRevisionRepository revisions,
-      TransactionTemplate tx, DefinitionValidator validator) {
+      TransactionTemplate tx, DefinitionValidator validator,
+      org.springframework.context.ApplicationEventPublisher events) {
     this.sandboxes = sandboxes;
     this.revisions = revisions;
     this.tx = tx;
     this.validator = validator;
+    this.events = events;
   }
 
   public Sandbox create(String slug, String name) {
@@ -92,7 +95,10 @@ public class SandboxService {
       throw ApiException.conflict("SANDBOX_ARCHIVED", "sandbox is already archived");
     }
     s.archive();
-    return sandboxes.save(s);
+    Sandbox saved = sandboxes.save(s);
+    events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(id,
+        dev.mockrift.simulation.service.ServingEvent.Type.ARCHIVE));
+    return saved;
   }
 
   // --- revisions ---
@@ -156,7 +162,10 @@ public class SandboxService {
       throw new ValidationException(vr.errors());
     }
     r.publish();
-    return revisions.save(r);
+    SandboxRevision saved = revisions.save(r);
+    events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(sandboxId,
+        dev.mockrift.simulation.service.ServingEvent.Type.PUBLISH));
+    return saved;
   }
 
   public DefinitionValidator.ValidationResult validateRevision(UUID sandboxId, int revision) {
