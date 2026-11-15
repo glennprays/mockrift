@@ -28,7 +28,11 @@ public class MockListenerConfiguration {
   public WireMockServer mockListener(
       @Value("${mockrift.mock-listener.port:8081}") int port,
       @Value("${mockrift.mock-listener.bind-address:127.0.0.1}") String bindAddress) {
-    WireMockServer server = new WireMockServer(wireMockConfig().port(port).bindAddress(bindAddress));
+    WireMockServer server = new WireMockServer(wireMockConfig()
+        .port(port)
+        .bindAddress(bindAddress)
+        // Response body templates ({{randomValue type='UUID'}}, {{request.query.*}} …) are a P1 feature.
+        .globalTemplating(true));
     server.stubFor(get(urlEqualTo("/s/__health"))
         .willReturn(aResponse()
             .withStatus(200)
@@ -37,17 +41,38 @@ public class MockListenerConfiguration {
     return server;
   }
 
-  /** Exposes the actually-bound listener port as a property after startup. */
+  /** Publishes the actually-bound listener port into a context-scoped holder. */
   @Bean
-  public static org.springframework.beans.factory.config.BeanPostProcessor listenerPortPublisher() {
+  public static org.springframework.beans.factory.config.BeanPostProcessor listenerPortPublisher(
+      org.springframework.beans.factory.ObjectProvider<ListenerPortHolder> holder) {
     return new org.springframework.beans.factory.config.BeanPostProcessor() {
       @Override
       public Object postProcessAfterInitialization(Object bean, String beanName) {
         if (bean instanceof WireMockServer server && server.isRunning()) {
-          System.setProperty("mockrift.mock-listener.effective-port", String.valueOf(server.port()));
+          ListenerPortHolder h = holder.getIfAvailable();
+          if (h != null) {
+            h.port = server.port();
+          }
         }
         return bean;
       }
     };
+  }
+
+  /** Context-scoped holder for the resolved ephemeral listener port. */
+  public static class ListenerPortHolder {
+    private volatile int port = -1;
+
+    public int port() {
+      if (port == -1) {
+        throw new IllegalStateException("mock listener port not resolved yet");
+      }
+      return port;
+    }
+  }
+
+  @Bean
+  public ListenerPortHolder listenerPortHolder() {
+    return new ListenerPortHolder();
   }
 }

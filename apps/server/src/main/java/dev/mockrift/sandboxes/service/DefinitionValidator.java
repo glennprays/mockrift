@@ -37,17 +37,18 @@ public class DefinitionValidator {
   private static final Set<String> HOP_BY_HOP_HEADERS = Set.of(
       "CONNECTION", "TRANSFER-ENCODING", "KEEP-ALIVE", "CONTENT-LENGTH");
 
-  // Whitelisted template helpers: request.path.*, request.query.*, jsonPath request.body,
-  // request.body, randomValue, now, uuid.
+  // Whitelisted template helpers, aligned with WireMock 3.13 helpers:
+  //   {{request.path.X}} {{request.query.X}} {{jsonPath request.body '$.x'}}
+  //   {{request.body}} {{randomValue type='UUID'|'ALPHABETIC'|'NUMERIC'|'ALPHANUMERIC'
+  //   length=N}} {{now}}
   private static final Pattern HELPER_WHITELIST = Pattern.compile(
       "\\{\\{\\s*(?:"
           + "request\\.path\\.[A-Za-z0-9_-]+"
           + "|request\\.query\\.[A-Za-z0-9_-]+"
           + "|jsonPath\\s+request\\.body\\s+'[^']+'"
           + "|request\\.body"
-          + "|randomValue\\s+(?:[0-9]+\\s+characters[\\s,]?|alphabetic|numeric|alphanumeric|uuid)"
+          + "|randomValue\\s+(?:type='(?:UUID|ALPHABETIC|NUMERIC|ALPHANUMERIC)'(?:\\s+length=[0-9]+)?|length=[0-9]+(?:\\s+type='(?:ALPHABETIC|NUMERIC|ALPHANUMERIC)')?)"
           + "|now"
-          + "|uuid"
           + ")\\s*}}");
 
   private static final Pattern ANY_TEMPLATE = Pattern.compile("\\{\\{.*?}}", Pattern.DOTALL);
@@ -107,23 +108,27 @@ public class DefinitionValidator {
     if (!path.startsWith("/")) {
       errors.add(new ValidationError(pointer + "/path", "PATH_NOT_ABSOLUTE", "path must start with '/'"));
     }
+    // path template syntax: {name} must occupy a full segment (/path/{id}/x),
+    // i.e. preceded by '/' and followed by '/' or end-of-string.
     Matcher m = PATH_PARAM.matcher(path);
-    int lastEnd = 0;
     while (m.find()) {
-      if (m.start() != lastEnd) {
+      boolean precededBySlash = m.start() == 0 || path.charAt(m.start() - 1) == '/';
+      boolean followedByBoundary = m.end() == path.length() || path.charAt(m.end()) == '/';
+      if (!precededBySlash || !followedByBoundary) {
         errors.add(new ValidationError(pointer + "/path", "PATH_TEMPLATE_MALFORMED",
-            "path parameter must be a full {name} segment with no adjacent characters"));
+            "path parameter must occupy a full segment: {name} must follow '/' and precede '/' or end-of-path"));
         break;
       }
-      lastEnd = m.end();
     }
 
-    // duplicate method+normalized path
+    // duplicate method+normalized path+match across endpoints: same path is legal
+    // when match conditions differentiate behavior (specificity precedence)
     String normalized = normalizePath(path);
-    String key = method + " " + normalized;
+    String matchSignature = matchSignature(ep.path("match"));
+    String key = method + " " + normalized + " " + matchSignature;
     if (!seen.add(key)) {
       errors.add(new ValidationError(pointer, "DUPLICATE_ENDPOINT",
-          "duplicate " + method + " " + normalized + " across endpoints"));
+          "duplicate " + method + " " + normalized + " with identical match conditions"));
     }
 
     JsonNode response = ep.get("response");
@@ -191,6 +196,23 @@ public class DefinitionValidator {
       p = p.substring(0, p.length() - 1);
     }
     return p;
+  }
+
+  /** Deterministic signature of match conditions for duplicate detection. */
+  static String matchSignature(JsonNode match) {
+    if (match == null || !match.isObject() || match.isEmpty()) {
+      return "-";
+    }
+    StringBuilder sb = new StringBuilder();
+    for (String section : List.of("query", "headers", "bodyJsonPath")) {
+      JsonNode fields = match.path(section);
+      if (!fields.isObject()) {
+        continue;
+      }
+      fields.fields().forEachRemaining(e -> sb.append(section).append(':').append(e.getKey())
+          .append('=').append(e.getValue().asText()).append(';'));
+    }
+    return sb.isEmpty() ? "-" : sb.toString();
   }
 
   private static final ObjectMapper MAPPER = new ObjectMapper();

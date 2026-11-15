@@ -70,7 +70,7 @@ class MockriftSandboxCrudTests {
     return """
         {"schemaVersion":"0.2","name":"pay mock","endpoints":[
           {"method":"POST","path":"/transfers","response":{"status":202,
-           "headers":{"X-Mock":"1"},"bodyJson":{"transferId":"{{uuid}}"},"delayMs":0}}]}
+           "headers":{"X-Mock":"1"},"bodyJson":{"transferId":"{{randomValue type='UUID'}}"},"delayMs":0}}]}
         """;
   }
 
