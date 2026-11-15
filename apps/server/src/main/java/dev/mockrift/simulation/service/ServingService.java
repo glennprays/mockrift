@@ -107,7 +107,8 @@ public class ServingService {
 
     int declarationIndex = 0;
     for (JsonNode ep : endpoints) {
-      stubs.add(endpointStub(sandbox.getSlug(), ep, maxMatch, declarationIndex++, revision.getRevision(), sandbox.getId()));
+      String endpointRef = ep.path("id").isTextual() ? ep.path("id").asText() : null;
+      stubs.add(endpointStub(sandbox.getSlug(), ep, maxMatch, declarationIndex++, revision.getRevision(), sandbox.getId(), endpointRef));
     }
 
     // fallback: NO_MATCH envelope for any other path under /s/{slug}
@@ -130,7 +131,7 @@ public class ServingService {
     return object != null && object.isObject() ? object.size() : 0;
   }
 
-  private StubMapping endpointStub(String slug, JsonNode ep, int maxMatch, int declarationIndex, int revision, UUID sandboxId) {
+  private StubMapping endpointStub(String slug, JsonNode ep, int maxMatch, int declarationIndex, int revision, UUID sandboxId, String endpointRef) {
     int conditions = matchConditionCount(ep.path("match"));
     int priority = 1 + (maxMatch - conditions) * 10 + declarationIndex;
 
@@ -199,7 +200,13 @@ public class ServingService {
     }
 
     StubMapping stub = builder.willReturn(response).build();
-    stub.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(Map.of(METADATA_SANDBOX, sandboxId.toString(), METADATA_REVISION, revision)));
+    Map<String, Object> meta = new HashMap<>();
+    meta.put(METADATA_SANDBOX, sandboxId.toString());
+    meta.put(METADATA_REVISION, revision);
+    if (endpointRef != null) {
+      meta.put("endpointRef", endpointRef);
+    }
+    stub.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(meta));
     return stub;
   }
 
@@ -213,6 +220,8 @@ public class ServingService {
             .withBody("{\"error\":{\"code\":\"NO_MATCH\",\"message\":\"no endpoint matched\",\"requestId\":\""
                 + UUID.randomUUID() + "\"}}"))
         .build();
+    stub.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(
+        Map.of(METADATA_SANDBOX, slug, "fallback", true)));
     return stub;
   }
 }
