@@ -38,3 +38,7 @@ mockrift:
       enabled: true
       poll-interval-ms: 250
       batch-size: 100
+    idempotency:
+      ttl: 24h
+      max-snapshot-bytes: 65536
+      purge-interval-ms: 60000

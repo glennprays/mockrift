@@ -247,7 +247,7 @@ public class ServingService {
 
     // Entity endpoints carry their compiled plan (bound to this run) as a stub
     // parameter; InstanceStateExtension runs only on stubs naming it.
-    Map<String, Object> plan = EntityPlan.forEndpoint(definition, ep, runId);
+    Map<String, Object> plan = EntityPlan.forEndpoint(definition, ep, runId, endpointRef);
     if (plan != null) {
       response.withTransformers(InstanceStateExtension.NAME)
           .withTransformerParameter(InstanceStateExtension.PLAN_PARAM, plan);
