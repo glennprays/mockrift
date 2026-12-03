@@ -826,6 +826,37 @@ describe("RevisionEditor", () => {
     expect(endpoint).not.toHaveProperty("match");
   });
 
+  it("sets the Idempotency-Key requirement on create and drops it on read", async () => {
+    const putBodies = stubDraft({
+      schemaVersion: "0.3",
+      name: "demo",
+      entities: [TRANSFER],
+      endpoints: [
+        {
+          method: "POST",
+          path: "/transfers/{id}",
+          entity: { type: "transfer", action: "create", idempotencyKey: "optional" },
+          response: { status: 202 },
+        },
+      ],
+    });
+    renderEditor();
+    await waitFor(() => expect(screen.getByLabelText("Idempotency-Key")).toHaveValue("optional"));
+
+    fireEvent.change(screen.getByLabelText("Idempotency-Key"), { target: { value: "required" } });
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+    const first = (putBodies[0]!.endpoints as Array<Record<string, unknown>>)[0]!;
+    expect(first.entity).toEqual({ type: "transfer", action: "create", idempotencyKey: "required" });
+
+    fireEvent.change(screen.getByTestId("endpoint-entity-action-0"), { target: { value: "read" } });
+    await waitFor(() => expect(screen.queryByLabelText("Idempotency-Key")).not.toBeInTheDocument());
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(putBodies).toHaveLength(2));
+    const second = (putBodies[1]!.endpoints as Array<Record<string, unknown>>)[0]!;
+    expect(second.entity).toEqual({ type: "transfer", action: "read", keyPathParam: "id" });
+  });
+
   it("removing an entity clears endpoint bindings", async () => {
     const putBodies = stubDraft({
       schemaVersion: "0.3",
