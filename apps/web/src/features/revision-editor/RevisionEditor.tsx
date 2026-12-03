@@ -907,6 +907,27 @@ function EndpointCard({
                 <FieldError field="entity/keyPathParam" index={index} errorFor={errorFor} />
               </div>
             )}
+            {binding?.action === "create" && (
+              <div className="space-y-1">
+                <Label htmlFor={`ep-${index}-entity-idempotency`}>Idempotency-Key</Label>
+                <Select
+                  id={`ep-${index}-entity-idempotency`}
+                  value={binding.idempotencyKey ?? "optional"}
+                  onChange={(e) =>
+                    onChange({
+                      entity: { ...binding, idempotencyKey: e.target.value as "optional" | "required" },
+                    })
+                  }
+                  className="w-36"
+                  aria-invalid={errorFor["entity/idempotencyKey"] != null}
+                  aria-describedby={describedBy("entity/idempotencyKey")}
+                >
+                  <option value="optional">Optional</option>
+                  <option value="required">Required</option>
+                </Select>
+                <FieldError field="entity/idempotencyKey" index={index} errorFor={errorFor} />
+              </div>
+            )}
             <FieldError field="entity" index={index} errorFor={errorFor} />
           </div>
         )}

@@ -57,7 +57,9 @@ export type EntityTransition = { from: string; to: string; afterMs: number };
 
 export type EntityDef = { type: string; states: string[]; initialState: string; transitions?: EntityTransition[] };
 
-export type EndpointEntity = { type: string; action: "create" | "read"; keyPathParam?: string };
+export type EndpointEntity = { type: string; action: "create" | "read"; keyPathParam?: string;
+  idempotencyKey?: "optional" | "required";
+};
 
 export type EndpointDef = {
   id?: string;

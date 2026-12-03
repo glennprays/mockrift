@@ -286,6 +286,10 @@ public class DefinitionValidator {
       errors.add(new ValidationError(pointer + "/entity/type", "UNKNOWN_ENTITY_TYPE",
           "entity type '" + type + "' is not declared in entities"));
     }
+    if ("read".equals(action) && entity.has("idempotencyKey")) {
+      errors.add(new ValidationError(pointer + "/entity/idempotencyKey", "IDEMPOTENCY_KEY_NOT_ALLOWED",
+          "only create endpoints accept an Idempotency-Key"));
+    }
     if ("read".equals(action)) {
       if (keyParam == null) {
         errors.add(new ValidationError(keyPointer, "KEY_PARAM_REQUIRED",

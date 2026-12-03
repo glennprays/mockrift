@@ -21,7 +21,7 @@ public final class EntityPlan {
    * and chain (from, to, afterMs) for create. Null when the endpoint has no
    * entity binding. The definition has passed validation, so the entity exists.
    */
-  public static Map<String, Object> forEndpoint(JsonNode definition, JsonNode endpoint, UUID runId) {
+  public static Map<String, Object> forEndpoint(JsonNode definition, JsonNode endpoint, UUID runId, String endpointRef) {
     JsonNode binding = endpoint.get("entity");
     if (binding == null || !binding.isObject()) {
       return null;
@@ -40,6 +40,8 @@ public final class EntityPlan {
 
     JsonNode entity = findEntity(definition, type);
     String initialState = entity.path("initialState").asText();
+    plan.put("endpointRef", endpointRef == null ? "" : endpointRef);
+    plan.put("idempotencyKey", binding.path("idempotencyKey").asText("optional"));
     plan.put("initialState", initialState);
     plan.put("chain", chain(entity, initialState));
     return plan;

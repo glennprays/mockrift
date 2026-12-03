@@ -27,7 +27,7 @@ Request:
 ```json
 {"referenceId":"ORDER-1001","amount":150000,"currency":"IDR","destinationAccount":"SYNTHETIC-123"}
 ```
-Header `Idempotency-Key: example-key-001` recommended and required in idempotency scenario.
+Header `Idempotency-Key: example-key-001` is optional on create endpoints unless the endpoint declares `idempotencyKey: required` (then missing → 400). Same key + same request replays the first response with `Idempotent-Replayed: true`; same key + different request → 422; same key while the first is in flight → 409 with `Retry-After` (ADR-0007).
 HTTP `202` response:
 ```json
 {"transferId":"TRF-0001","referenceId":"ORDER-1001","status":"PROCESSING","amount":150000,"currency":"IDR"}
@@ -45,7 +45,7 @@ Event name `transfer.completed`, `eventId` stable across redelivery, `attemptId`
 ```json
 {"error":{"code":"VALIDATION_ERROR","message":"amount must be greater than zero","requestId":"req_...","details":[]}}
 ```
-Never return stack traces or secret values to clients. API must distinguish invalid contract (422), malformed JSON (400), not found (404), idempotency conflict (409), failed dependency (503).
+Never return stack traces or secret values to clients. API must distinguish invalid contract (422), malformed JSON (400), not found (404), idempotency key reused with a different request (422), idempotency key in progress (409), failed dependency (503).
 
 ## Versioning rules
 Sandbox definitions are typed, versioned JSON with semantic schema validation. OpenAPI import preserves unsupported constructs as warnings; do not imply imported contract has full behavioral fidelity. Public management API backward compatibility and migration policy need ADR before stable v1.
