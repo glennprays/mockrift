@@ -1,83 +1,47 @@
-export type Health = {
-  status: string;
-};
+import type { components, paths } from "./api-schema";
+
+type Schemas = components["schemas"];
+
+/** Expands a contract path template; a path missing from the contract is a compile error. */
+function url<P extends keyof paths>(template: P, params: Record<string, string | number> = {}): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(String(params[key])));
+}
+
+export type Health = Schemas["Health"];
 
 export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
-  const res = await fetch("/api/v1/health", { signal });
+  const res = await fetch(url("/api/v1/health"), { signal });
   if (!res.ok) {
     throw new Error(`health endpoint returned ${res.status}`);
   }
   return (await res.json()) as Health;
 }
 
-// --- management API types ---
+// --- management API types (generated from contracts/management-openapi.yaml) ---
 
-export type Sandbox = {
-  id: string;
-  slug: string;
-  name: string;
-  status: "ACTIVE" | "ARCHIVED";
-  createdAt: string;
-  updatedAt: string;
-};
+export type Sandbox = Schemas["Sandbox"];
 
-export type SandboxList = { items: Sandbox[]; total: number };
+export type SandboxList = Schemas["SandboxList"];
 
-export type Revision = {
-  sandboxId: string;
-  revision: number;
-  status: "DRAFT" | "PUBLISHED";
-  schemaVersion: string;
-  checksum: string;
-  definition: unknown;
-  publishedAt: string | null;
-  updatedAt: string;
-};
+export type Revision = Schemas["Revision"];
+
+export type RevisionList = Schemas["RevisionList"];
 
 export type RevisionResponse = Revision & { _etag?: string };
 
-export type ValidationError = {
-  pointer?: string;
-  code: string;
-  message: string;
-};
+export type ValidationError = Schemas["ValidationError"];
 
-export type ValidateResponse = {
-  valid: boolean;
-  errors: ValidationError[];
-  warnings: string[];
-};
+export type ValidateResponse = Schemas["ValidateResponse"];
 
-export type ApiErrorBody = {
-  error: {
-    code: string;
-    message: string;
-    requestId: string;
-    details: Array<{ pointer?: string; code: string; message: string }>;
-  };
-};
+export type ApiErrorBody = Schemas["ApiErrorBody"];
 
-export type RequestLogItem = {
-  id: number;
-  matched: boolean;
-  endpointRef: string | null;
-  method: string;
-  url: string;
-  status: number;
-  latencyMs: number;
-  occurredAt: string;
-  request: { headers: Record<string, string>; bodySnippet: string; truncated: boolean };
-  response: { headers: Record<string, string>; bodySnippet: string; truncated: boolean };
-};
+export type RequestLogItem = Schemas["RequestLogItem"];
 
-export type RequestLogList = { items: RequestLogItem[]; total: number };
+export type RequestLogList = Schemas["RequestLogList"];
 
-export type PlaygroundResult = {
-  status: number;
-  headers: Record<string, string>;
-  bodySnippet: string;
-  latencyMs: number;
-};
+export type PlaygroundResult = Schemas["PlaygroundResult"];
+
+// --- scenario definition types (contracts/scenario-schema.json) ---
 
 export type MatchRules = {
   query?: Record<string, string>;
@@ -143,7 +107,7 @@ async function sendJson<T>(method: string, path: string, body?: unknown, headers
 // --- sandboxes ---
 
 export function createSandbox(name: string, slug: string) {
-  return sendJson<Sandbox>("POST", "/api/v1/sandboxes", { name, slug });
+  return sendJson<Sandbox>("POST", url("/api/v1/sandboxes"), { name, slug });
 }
 
 export function fetchSandboxes(
@@ -158,45 +122,47 @@ export function fetchSandboxes(
   }
   params.set("page", String(page));
   params.set("size", String(size));
-  return getJson<SandboxList>(`/api/v1/sandboxes?${params}`, signal);
+  return getJson<SandboxList>(`${url("/api/v1/sandboxes")}?${params}`, signal);
 }
 
 export function fetchSandbox(id: string, signal?: AbortSignal): Promise<Sandbox> {
-  return getJson<Sandbox>(`/api/v1/sandboxes/${id}`, signal);
+  return getJson<Sandbox>(url("/api/v1/sandboxes/{id}", { id }), signal);
 }
 
 export function archiveSandbox(id: string) {
-  return sendJson<Sandbox>("POST", `/api/v1/sandboxes/${id}/archive`);
+  return sendJson<Sandbox>("POST", url("/api/v1/sandboxes/{id}/archive", { id }));
 }
 
 // --- revisions / drafts ---
 
 export function createDraft(id: string, fromRevision?: number) {
-  return sendJson<Revision>("POST", `/api/v1/sandboxes/${id}/drafts`, fromRevision ? { fromRevision } : {});
+  return sendJson<Revision>("POST", url("/api/v1/sandboxes/{id}/drafts", { id }), fromRevision ? { fromRevision } : {});
 }
 
 export async function fetchRevision(id: string, revision: number, signal?: AbortSignal): Promise<RevisionResponse> {
-  const res = await fetch(`/api/v1/sandboxes/${id}/revisions/${revision}`, { signal });
+  const res = await fetch(url("/api/v1/sandboxes/{id}/revisions/{revision}", { id, revision }), { signal });
   if (!res.ok) throw await apiError(res);
   const etag = res.headers.get("ETag") ?? undefined;
   const value = (await res.json()) as Revision;
   return { ...value, _etag: etag };
 }
 
-export function fetchRevisions(id: string, signal?: AbortSignal): Promise<{ items: Revision[]; total: number }> {
-  return getJson<{ items: Revision[]; total: number }>(`/api/v1/sandboxes/${id}/revisions`, signal);
+export function fetchRevisions(id: string, signal?: AbortSignal): Promise<RevisionList> {
+  return getJson<RevisionList>(url("/api/v1/sandboxes/{id}/revisions", { id }), signal);
 }
 
 export function updateDraft(id: string, revision: number, ifMatch: string, definition: Definition) {
-  return sendJson<Revision>("PUT", `/api/v1/sandboxes/${id}/drafts/${revision}`, definition, { "If-Match": ifMatch });
+  return sendJson<Revision>("PUT", url("/api/v1/sandboxes/{id}/drafts/{revision}", { id, revision }), definition, {
+    "If-Match": ifMatch,
+  });
 }
 
 export function validateDraft(id: string, revision: number): Promise<ValidateResponse> {
-  return sendJson<ValidateResponse>("POST", `/api/v1/sandboxes/${id}/drafts/${revision}/validate`);
+  return sendJson<ValidateResponse>("POST", url("/api/v1/sandboxes/{id}/drafts/{revision}/validate", { id, revision }));
 }
 
 export function publishDraft(id: string, revision: number) {
-  return sendJson<Revision>("POST", `/api/v1/sandboxes/${id}/drafts/${revision}/publish`);
+  return sendJson<Revision>("POST", url("/api/v1/sandboxes/{id}/drafts/{revision}/publish", { id, revision }));
 }
 
 // --- request log ---
@@ -214,13 +180,13 @@ export function fetchRequests(
   }
   params.set("page", String(page));
   params.set("size", String(size));
-  return getJson<RequestLogList>(`/api/v1/sandboxes/${id}/requests?${params}`, signal);
+  return getJson<RequestLogList>(`${url("/api/v1/sandboxes/{id}/requests", { id })}?${params}`, signal);
 }
 
 // --- playground ---
 
 export function runPlayground(id: string, method: string, path: string, headers: Record<string, string>, body?: string) {
-  return sendJson<PlaygroundResult>("POST", `/api/v1/sandboxes/${id}/playground`, {
+  return sendJson<PlaygroundResult>("POST", url("/api/v1/sandboxes/{id}/playground", { id }), {
     method,
     path,
     headers,
