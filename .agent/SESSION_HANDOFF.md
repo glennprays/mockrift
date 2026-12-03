@@ -36,7 +36,8 @@ Land PRs #9/#10, then deliver P2-01: entities with timed transitions, per-reques
 - Found and fixed: full-suite slowdown (classes 30+ s) from cached contexts' callback scheduler polling stopped containers -> worker disabled in the other Spring tests; chunked request bodies unreadable by Python http.server -> fixed Content-Length.
 - Gates after last code change: `./mvnw verify` 102/102 BUILD SUCCESS; `make test-web` lint 0 errors (2 pre-existing warnings), 46/46, build OK.
 - Manual e2e on `make up` with a host receiver verifying HMAC: T1 delivered (sig_ok true); T2 created, app stopped before T2 due, started 14 s later -> T2 delivered once (sig_ok true), both DONE attempts 1; deliveries API does not contain the secret; a webhook to 169.254.169.254 -> DEAD BLOCKED after 1 attempt.
-- Not built: web UI for deliveries / secret.
+- PR #15 merged on request (ef01fcc).
+- Deliveries UI (`feat/111-p2-deliveries-ui`): Deliveries tab + signing-secret card, 6 tests; `make test-web` lint 0 errors (2 pre-existing warnings), 52/52, build OK. Browser check on `make up` with an HMAC-verifying receiver: a transfer before any secret showed "Not sent: set a signing secret above (SIGNING_SECRET_MISSING)"; secret saved through the form (field cleared, secret absent from page text) -> row became Delivered, 3/5 attempts, receiver signature valid; Tab moves from the field to Save, Enter submits. First render clipped two columns at 1365 px; columns folded, table scrollWidth == clientWidth after.
 
 ## Not done here (explicit)
 - Browser-check screenshots were taken but not attached to #12 (`gh` cannot upload images).
