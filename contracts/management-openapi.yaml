@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.1.0
+  version: 0.2.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -272,6 +272,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RequestLogList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/instances:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    get:
+      summary: List simulation instances of the run serving the published revision, newest first
+      operationId: listInstances
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page of instances; run is null when no published revision is served
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceList'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -590,4 +610,62 @@ components:
         bodySnippet:
           type: string
         latencyMs:
+          type: integer
+    SimulationRun:
+      type: object
+      required: [id, revision, startedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          description: Published revision this run serves
+        startedAt:
+          type: string
+    NextTransition:
+      type: object
+      required: [targetState, dueAt]
+      properties:
+        targetState:
+          type: string
+        dueAt:
+          type: string
+    Instance:
+      type: object
+      required: [entityType, key, state, version, createdAt, updatedAt, nextTransition]
+      properties:
+        entityType:
+          type: string
+        key:
+          type: string
+        state:
+          type: string
+        version:
+          type: integer
+          format: int64
+          description: Increments on every committed state change
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        nextTransition:
+          nullable: true
+          description: The pending transition; null when the instance has none
+          allOf:
+            - $ref: '#/components/schemas/NextTransition'
+    InstanceList:
+      type: object
+      required: [run, items, total]
+      properties:
+        run:
+          nullable: true
+          description: The ACTIVE run; null when no published revision is being served
+          allOf:
+            - $ref: '#/components/schemas/SimulationRun'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Instance'
+        total:
           type: integer

@@ -3,10 +3,10 @@
 ## Proposed relational tables
 - `sandboxes(id, slug unique, name, status, created_at, updated_at)`
 - `sandbox_revisions(id, sandbox_id, revision, definition_jsonb, schema_version, status[DRAFT|PUBLISHED], checksum, published_at)` unique `(sandbox_id, revision)`.
-- `simulation_runs(id, sandbox_id, revision_id, seed, clock_mode, started_at, ended_at, status)`.
-- `simulation_instances(id, run_id, entity_type, entity_key, state, version bigint, created_at, updated_at)` unique `(run_id, entity_type, entity_key)`.
+- `simulation_runs(id, sandbox_id, revision_id, status[ACTIVE|ENDED], instance_count, started_at, ended_at)`, at most one ACTIVE run per sandbox (partial unique index); `instance_count` enforces the per-run instance limit; `seed` and `clock_mode` are deferred to P2-03 (implemented in V3).
+- `simulation_instances(id, run_id, entity_type, entity_key, state, version bigint, created_at, updated_at)` unique `(run_id, entity_type, entity_key)` (implemented in V3).
 - `idempotency_records(id, sandbox_id, idempotency_key, request_hash, transfer_id, response_snapshot, expires_at)` unique `(sandbox_id,idempotency_key)`.
-- `scheduled_transitions(id, instance_id, expected_state, target_state, due_at, status, attempt_count, lease_owner, lease_until)`.
+- `scheduled_transitions(id, instance_id, seq, expected_state, target_state, due_at, status[WAITING|PENDING|DONE|SKIPPED|CANCELLED], completed_at)` unique `(instance_id, seq)`, partial index on `(due_at, id)` where PENDING. No `lease_owner` / `lease_until` / `attempt_count`: a transition is claimed (`FOR UPDATE SKIP LOCKED`) and committed in one transaction with no network I/O, so the row lock is the lease (implemented in V3).
 - `webhook_events(id, run_id, instance_id, event_id unique, type, payload_redacted_ref, occurred_at)`.
 - `delivery_jobs(id, event_id, destination_ref, status, due_at, lease_owner, lease_until, attempts, max_attempts, last_error_code)`.
 - `delivery_attempts(id, job_id, attempt_id unique, started_at, finished_at, outcome, response_code, duration_ms)`.

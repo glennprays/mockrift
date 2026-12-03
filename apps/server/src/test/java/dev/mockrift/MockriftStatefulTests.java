@@ -374,4 +374,43 @@ class MockriftStatefulTests {
     assertThat(log.get("total").asInt()).isEqualTo(1);
     assertThat(log.get("items").get(0).get("status").asInt()).isEqualTo(202);
   }
+
+  @Test
+  void instancesEndpointListsTheActiveRun() throws Exception {
+    String id = json(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"st-list\"}").body())
+        .get("id").asText();
+    JsonNode empty = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/instances", null).body());
+    assertThat(empty.get("run").isNull()).isTrue();
+    assertThat(empty.get("total").asLong()).isZero();
+
+    mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/1", STATEFUL, "If-Match", etag).statusCode())
+        .isEqualTo(200);
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null).statusCode()).isEqualTo(200);
+    create("st-list");
+    create("st-list");
+
+    JsonNode listed = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/instances", null).body());
+    assertThat(listed.get("total").asLong()).isEqualTo(2);
+    assertThat(listed.get("run").get("revision").asInt()).isEqualTo(1);
+    for (JsonNode item : listed.get("items")) {
+      assertThat(item.get("entityType").asText()).isEqualTo("transfer");
+      assertThat(item.get("state").asText()).isEqualTo("PROCESSING");
+      assertThat(item.get("version").asLong()).isZero();
+      assertThat(item.get("nextTransition").get("targetState").asText()).isEqualTo("SETTLING");
+    }
+
+    clock.advance(Duration.ofSeconds(12));
+    assertThat(worker.runOnce()).isEqualTo(2);
+    assertThat(worker.runOnce()).isEqualTo(2);
+
+    JsonNode done = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/instances", null).body());
+    for (JsonNode item : done.get("items")) {
+      assertThat(item.get("state").asText()).isEqualTo("SUCCESS");
+      assertThat(item.get("nextTransition").isNull()).isTrue();
+    }
+    assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/instances?size=101", null).statusCode()).isEqualTo(400);
+  }
 }
