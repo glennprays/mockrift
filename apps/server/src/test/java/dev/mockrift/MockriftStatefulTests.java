@@ -55,6 +55,7 @@ class MockriftStatefulTests {
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add("mockrift.mock-listener.port", () -> 0);
+    registry.add("mockrift.callbacks.worker.enabled", () -> "false");
     registry.add("mockrift.simulation.worker.enabled", () -> "false");
     registry.add("mockrift.simulation.max-instances-per-run", () -> 3);
   }

@@ -42,3 +42,10 @@ mockrift:
       ttl: 24h
       max-snapshot-bytes: 65536
       purge-interval-ms: 60000
+  callbacks:
+    allowed-hosts: ""
+    worker:
+      enabled: true
+      poll-interval-ms: 500
+      batch-size: 10
+      lease-ms: 60000
