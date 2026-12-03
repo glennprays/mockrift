@@ -1,8 +1,6 @@
 package dev.mockrift.simulation.delivery;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -18,15 +16,13 @@ import org.springframework.stereotype.Component;
 public class CallbackSigner {
 
   private final SandboxSecretRepository secrets;
-  private final Clock clock;
 
-  public CallbackSigner(SandboxSecretRepository secrets, Clock clock) {
+  public CallbackSigner(SandboxSecretRepository secrets) {
     this.secrets = secrets;
-    this.clock = clock;
   }
 
-  public String sign(UUID sandboxId, String timestamp, String body) {
-    return compute(secrets.getOrCreate(sandboxId, OffsetDateTime.now(clock)), timestamp, body);
+  public java.util.Optional<String> sign(UUID sandboxId, String timestamp, String body) {
+    return secrets.find(sandboxId).map(secret -> compute(secret, timestamp, body));
   }
 
   /** The signature for a known secret; also what a receiver computes to verify. */

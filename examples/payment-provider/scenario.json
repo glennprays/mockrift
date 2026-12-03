@@ -4,13 +4,20 @@
   "entities": [
     {
       "type": "transfer",
-      "states": ["PROCESSING", "SUCCESS"],
+      "states": [
+        "PROCESSING",
+        "SUCCESS"
+      ],
       "initialState": "PROCESSING",
       "transitions": [
         {
           "from": "PROCESSING",
           "to": "SUCCESS",
-          "afterMs": 10000
+          "afterMs": 10000,
+          "emits": {
+            "webhook": "merchant",
+            "eventType": "transfer.completed"
+          }
         }
       ]
     }
@@ -51,9 +58,21 @@
     }
   ],
   "scenarios": [
-    { "name": "Delayed success", "initialState": "PROCESSING", "transitionAfterMs": 10000 },
-    { "name": "Timeout after commit", "initialState": "PROCESSING", "transitionAfterMs": 10000 },
-    { "name": "Duplicate completion webhook", "initialState": "PROCESSING", "transitionAfterMs": 10000 }
+    {
+      "name": "Delayed success",
+      "initialState": "PROCESSING",
+      "transitionAfterMs": 10000
+    },
+    {
+      "name": "Timeout after commit",
+      "initialState": "PROCESSING",
+      "transitionAfterMs": 10000
+    },
+    {
+      "name": "Duplicate completion webhook",
+      "initialState": "PROCESSING",
+      "transitionAfterMs": 10000
+    }
   ],
   "assumptions": [
     "5s client timeout for timeout scenario",
@@ -61,6 +80,18 @@
     "HMAC-signed webhook configured by developer"
   ],
   "warnings": [
-    "Webhook, timeout and duplicate scenarios are recorded but not executed until P2-02 and P2-03"
+    "Timeout and duplicate-callback scenarios are recorded but not executed until P2-03"
+  ],
+  "webhooks": [
+    {
+      "name": "merchant",
+      "url": "http://localhost:9000/webhooks/transfers",
+      "retry": {
+        "maxAttempts": 5,
+        "initialDelayMs": 1000,
+        "maxDelayMs": 30000,
+        "timeoutMs": 5000
+      }
+    }
   ]
 }

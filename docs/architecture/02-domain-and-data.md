@@ -10,7 +10,7 @@
 - `webhook_events(id, run_id, instance_id, transition_seq, event_id unique, webhook_name, event_type, payload, occurred_at)` unique `(run_id, instance_id, transition_seq)` (V5; ADR-0008).
 - `delivery_jobs(id, event_id, url, status[PENDING|LEASED|DONE|DEAD|CANCELLED], due_at, lease_owner, lease_until, attempts, max_attempts, initial_delay_ms, max_delay_ms, timeout_ms, last_error_code)` (V5). The destination URL and retry policy are copied from the revision at emit time.
 - `delivery_attempts(id, job_id, attempt_id unique, started_at, finished_at, outcome, response_code, duration_ms)` (V5).
-- `sandbox_secrets(sandbox_id, secret, created_at)`: per-sandbox callback signing secret, never returned by an API (V5).
+- `sandbox_secrets(sandbox_id, secret, created_at)`: operator-supplied per-sandbox callback signing secret (write-only API), never returned (V5).
 - `execution_events(id, run_id, correlation_id, instance_id nullable, kind, occurred_at, redacted_data_jsonb, definition_revision_id)`.
 
 Migration via Flyway; constraints and indexes are required, not optional. Index due jobs `(status, due_at)`, lease recovery `(lease_until)`, trace `(run_id, occurred_at)` and instance lookup.

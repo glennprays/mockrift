@@ -1,6 +1,6 @@
 # Open Decisions — Must Confirm Before Treating as Locked
 
-Resolved decisions (D-001, D-002, D-003, D-004, D-005, D-007, D-009) are recorded in ADRs and excluded from the open table below; see `ADR-0003-phase-0-version-matrix.md` (D-001, D-004), `ADR-0004-license-apache-2.md` (D-002), `ADR-0005-local-only-defaults.md` (D-003, D-007), `ADR-0006-simulated-clock-semantics.md` (D-005), `ADR-0008-callback-outbox.md` (D-009), `ADR-0008-callback-outbox.md` (D-009).
+Resolved decisions (D-001, D-002, D-003, D-004, D-005, D-007, D-009) are recorded in ADRs and excluded from the open table below; see `ADR-0003-phase-0-version-matrix.md` (D-001, D-004), `ADR-0004-license-apache-2.md` (D-002), `ADR-0005-local-only-defaults.md` (D-003, D-007), `ADR-0006-simulated-clock-semantics.md` (D-005), `ADR-0008-callback-outbox.md` (D-009).
 
 | ID | Question | Recommended default | Importance |
 |---|---|---|---|

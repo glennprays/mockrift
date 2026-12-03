@@ -206,6 +206,8 @@ class MockriftCallbackTests {
   private UUID publish(String slug, String definition) throws Exception {
     String id = json(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"" + slug + "\"}").body())
         .get("id").asText();
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/callback-signing-secret",
+        "{\"secret\":\"test-signing-secret\"}").statusCode()).isEqualTo(204);
     mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
     String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null)
         .headers().firstValue("ETag").orElseThrow().replace("\"", "");
@@ -270,6 +272,35 @@ class MockriftCallbackTests {
     assertThat(payload.get("key").asText()).isEqualTo(key);
     assertThat(payload.get("status").asText()).isEqualTo("SUCCESS");
     assertThat(job("/emit")).containsEntry("status", "PENDING").containsEntry("attempts", 0);
+  }
+
+  @Test
+  void deliveriesEndpointShowsStateWithoutTheSecret() throws Exception {
+    UUID id = publish("cb-api", definition(hook("/api"), 3));
+    assertThat(json(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries", null).body()).get("total").asInt()).isZero();
+    script.put("/api", new ConcurrentLinkedQueue<>(List.of(503)));
+    completeOneTransfer("cb-api");
+    deliveryWorker.runOnce();
+
+    HttpResponse<String> res = mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries", null);
+    JsonNode list = json(res.body());
+    assertThat(list.get("total").asInt()).isEqualTo(1);
+    JsonNode d = list.get("items").get(0);
+    assertThat(d.get("status").asText()).isEqualTo("PENDING");
+    assertThat(d.get("attempts").asInt()).isEqualTo(1);
+    assertThat(d.get("lastErrorCode").asText()).isEqualTo("HTTP_503");
+    assertThat(d.get("lastResponseCode").asInt()).isEqualTo(503);
+    assertThat(d.get("nextAttemptAt").isNull()).isFalse();
+    String secret = jdbc.queryForObject("SELECT secret FROM sandbox_secrets WHERE sandbox_id = ?", String.class, id);
+    assertThat(res.body()).doesNotContain(secret);
+    assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries?size=0", null).statusCode()).isEqualTo(400);
+    assertThat(mgmt("GET", "/api/v1/sandboxes/" + UUID.randomUUID() + "/deliveries", null).statusCode()).isEqualTo(404);
+
+    clock.advance(Duration.ofSeconds(1));
+    deliveryWorker.runOnce();
+    JsonNode done = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries", null).body()).get("items").get(0);
+    assertThat(done.get("status").asText()).isEqualTo("DONE");
+    assertThat(done.get("nextAttemptAt").isNull()).isTrue();
   }
 
   @Test

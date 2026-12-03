@@ -90,9 +90,14 @@ public class DeliveryWorker {
     headers.put("Mockrift-Event-Id", job.eventId());
     headers.put("Mockrift-Attempt-Id", attemptId);
     headers.put("Mockrift-Timestamp", timestamp);
-    headers.put("Mockrift-Signature", signer.sign(job.sandboxId(), timestamp, job.payload()));
-
-    SendResult result = client.send(job.url(), headers, job.payload(), job.timeoutMs());
+    var signature = signer.sign(job.sandboxId(), timestamp, job.payload());
+    SendResult result;
+    if (signature.isEmpty()) {
+      result = new SendResult(SendResult.Kind.RETRYABLE, null, "SIGNING_SECRET_MISSING");
+    } else {
+      headers.put("Mockrift-Signature", signature.get());
+      result = client.send(job.url(), headers, job.payload(), job.timeoutMs());
+    }
     long durationMs = (System.nanoTime() - t0) / 1_000_000;
 
     tx.executeWithoutResult(status -> {

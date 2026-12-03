@@ -67,6 +67,33 @@ public class DeliveryRepository {
         status, dueAt, errorCode, jobId, workerId) == 1;
   }
 
+  /** Events of a run, newest first, each with its job and latest attempt. */
+  public List<DeliveryView> list(UUID runId, int page, int size) {
+    return jdbc.query(
+        "SELECT e.event_id, e.event_type, e.webhook_name, e.occurred_at, i.entity_type, i.entity_key, "
+            + "j.url, j.status, j.attempts, j.max_attempts, j.due_at, j.last_error_code, "
+            + "(SELECT a.outcome FROM delivery_attempts a WHERE a.job_id = j.id ORDER BY a.started_at DESC LIMIT 1) AS last_outcome, "
+            + "(SELECT a.response_code FROM delivery_attempts a WHERE a.job_id = j.id ORDER BY a.started_at DESC LIMIT 1) AS last_code "
+            + "FROM webhook_events e JOIN simulation_instances i ON i.id = e.instance_id "
+            + "JOIN delivery_jobs j ON j.event_id = e.id WHERE e.run_id = ? "
+            + "ORDER BY e.occurred_at DESC, e.id OFFSET ? LIMIT ?",
+        (rs, n) -> {
+          int code = rs.getInt("last_code");
+          Integer lastCode = rs.wasNull() ? null : code;
+          return new DeliveryView(rs.getString("event_id"), rs.getString("event_type"),
+              rs.getString("webhook_name"), rs.getString("entity_type"), rs.getString("entity_key"),
+              rs.getString("url"), rs.getString("status"), rs.getInt("attempts"), rs.getInt("max_attempts"),
+              rs.getObject("occurred_at", OffsetDateTime.class), rs.getObject("due_at", OffsetDateTime.class),
+              rs.getString("last_error_code"), rs.getString("last_outcome"), lastCode);
+        },
+        runId, (long) page * size, size);
+  }
+
+  public long count(UUID runId) {
+    Long n = jdbc.queryForObject("SELECT count(*) FROM webhook_events WHERE run_id = ?", Long.class, runId);
+    return n == null ? 0 : n;
+  }
+
   /** Records an attempt that happened on the wire, whether or not its result could be applied to the job. */
   public void insertAttempt(UUID jobId, String attemptId, OffsetDateTime startedAt, OffsetDateTime finishedAt,
       String outcome, Integer responseCode, long durationMs) {

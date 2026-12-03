@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.2.0
+  version: 0.3.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -292,6 +292,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InstanceList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    get:
+      summary: List callback events of the run serving the published revision, newest first, with delivery state
+      operationId: listDeliveries
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: One page of callback events; run is null when no published revision is served
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/callback-signing-secret:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    put:
+      summary: Set or rotate the write-only callback signing secret
+      operationId: setCallbackSigningSecret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secret]
+              properties:
+                secret:
+                  type: string
+                  writeOnly: true
+                  minLength: 1
+                  maxLength: 128
+      responses:
+        '204':
+          description: Secret stored; not returned
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -654,6 +700,62 @@ components:
           description: The pending transition; null when the instance has none
           allOf:
             - $ref: '#/components/schemas/NextTransition'
+    Delivery:
+      type: object
+      required: [eventId, eventType, webhook, entityType, entityKey, url, status, attempts, maxAttempts, occurredAt, nextAttemptAt, lastErrorCode, lastOutcome, lastResponseCode]
+      properties:
+        eventId:
+          type: string
+          description: Stable across redelivery; receivers deduplicate on it
+        eventType:
+          type: string
+        webhook:
+          type: string
+        entityType:
+          type: string
+        entityKey:
+          type: string
+        url:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, LEASED, DONE, DEAD, CANCELLED]
+        attempts:
+          type: integer
+        maxAttempts:
+          type: integer
+        occurredAt:
+          type: string
+        nextAttemptAt:
+          type: string
+          nullable: true
+          description: Set while the job waits for its next attempt
+        lastErrorCode:
+          type: string
+          nullable: true
+          description: HTTP_<status>, TIMEOUT, CONNECT_FAILED, BLOCKED, REDIRECT_NOT_FOLLOWED, RESPONSE_TOO_LARGE or LEASE_EXPIRED
+        lastOutcome:
+          type: string
+          nullable: true
+          description: SUCCESS, RETRYABLE, TERMINAL or BLOCKED
+        lastResponseCode:
+          type: integer
+          nullable: true
+    DeliveryList:
+      type: object
+      required: [run, items, total]
+      properties:
+        run:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SimulationRun'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Delivery'
+        total:
+          type: integer
+          format: int64
     InstanceList:
       type: object
       required: [run, items, total]
