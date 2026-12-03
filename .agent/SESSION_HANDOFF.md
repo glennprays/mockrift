@@ -1,7 +1,7 @@
 # Session Handoff — overwrite only after completing a session
 
 ## Session
-Date: 2026-12-03. Agent: Main (omp). Plan: "P2-01: per-instance state machine" (Step 0 merges → PR A server → PR B web).
+Date: 2026-12-03. Agent: Main (omp). Plan: "P2-01: per-instance state machine" (Step 0 merges → PR #11 server → PR #12 web).
 
 ## Objective and scope
 Land PRs #9/#10, then deliver P2-01: entities with timed transitions, per-request instances on the listener, background worker, instances API; editor + Instances tab in PR B. Idempotency-Key handling is out of scope (follow-up plan).
@@ -16,8 +16,14 @@ Land PRs #9/#10, then deliver P2-01: entities with timed transitions, per-reques
 4. Gates after the last PR A code change: `cd apps/server && ./mvnw verify` → **Tests run: 61, Failures: 0, Errors: 0**, BUILD SUCCESS; `make test-web` → check:api 0, lint 0 errors (2 pre-existing warnings), typecheck 0, **36/36**, build exit 0.
 5. Manual e2e on `make up` with `examples/payment-provider/scenario.json` (slug `pay-e2e`): POST → PROCESSING; +11 s → SUCCESS; 8081 `/__admin/mappings` → 401; T2 created, `make down`, 12 s, `make up` → T1 and T2 both SUCCESS, `/instances` total 2, run.revision 1; T2 `updatedAt` (07:28:33.858Z) is after the app start (07:28:33Z), so the overdue transition committed after restart.
 
+6. PR #12 `feat/107-p2-state-ui` → `feat/106-p2-instance-state` (stacked; open, not merged), commits B1–B3:
+   - B1 test-first: `preserves entities, schema version and unknown fields on save` red (`expected '0.2' to be '0.3'`) before the editor change, green after.
+   - B2: EntitiesEditor + endpoint State binding; 4 tests. B3: Instances tab; 4 tests.
+   - `make test-web` after each commit: 37 → 41 → **45/45**, check:api 0, lint 0 errors (2 pre-existing warnings), typecheck 0, build exit 0.
+7. Browser check (headless Chromium against `make up` with the rebuilt image; the first `make up` built the image but left the old container running, so `docker compose up -d --force-recreate mockrift` was needed): new sandbox `ui-state-check`, Add entity, POST /transfers = Create instance, GET /transfers/{id} = Read instance, Validate → "Definition is valid.", Publish → "Revision published.", Playground POST → 202 PROCESSING, Instances tab PROCESSING with "SUCCESS at …" → SUCCESS / version 1 / "none" 11.9 s later without reload. Keyboard: Tab order reaches every new control; selects operate by arrows/typeahead; Enter/Space activate add/remove buttons.
+
 ## Not done here (explicit)
-- PR #11 not merged (left for review).
+- PRs #11 and #12 not merged (left for review). Screenshots of the browser check were taken but not attached to #12 (`gh` cannot upload images).
 - Idempotency-Key handling (next plan), P2-02, P2-03.
 - No CI workflows (P0-04 deferred to Phase 4).
 
