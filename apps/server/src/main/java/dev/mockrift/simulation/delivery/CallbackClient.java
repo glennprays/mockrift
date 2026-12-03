@@ -55,11 +55,14 @@ public class CallbackClient {
         .doOnChannelInit((observer, channel, remote) -> channel.pipeline().addFirst("callback-guard", new Guard(policy)))
         .headers(h -> headers.forEach(h::set));
 
+    byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    // A fixed Content-Length instead of chunked encoding: many receivers reject chunked request bodies.
+    client = client.headers(h -> h.set("Content-Length", bytes.length));
     AtomicLong total = new AtomicLong();
     try {
       Integer status = client.post()
           .uri(uri)
-          .send(ByteBufFlux.fromString(Mono.just(body)))
+          .send(ByteBufFlux.fromInbound(Mono.just(bytes)))
           .response((response, content) -> content
               .map(buf -> total.addAndGet(buf.readableBytes()))
               .takeWhile(read -> read <= MAX_RESPONSE_BYTES)

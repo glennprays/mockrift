@@ -321,6 +321,8 @@ class MockriftCallbackTests {
     String secret = jdbc.queryForObject("SELECT secret FROM sandbox_secrets WHERE sandbox_id = ?", String.class, id);
     assertThat(r.headers().get("mockrift-signature")).isEqualTo(CallbackSigner.compute(secret, timestamp, r.body()));
     assertThat(r.headers().get("mockrift-signature")).startsWith("v1=");
+    assertThat(r.headers()).doesNotContainKey("transfer-encoding");
+    assertThat(r.headers().get("content-length")).isEqualTo(Integer.toString(r.body().getBytes(StandardCharsets.UTF_8).length));
     assertThat(job("/signed")).containsEntry("status", "DONE").containsEntry("attempts", 1);
     assertThat(count("SELECT count(*) FROM delivery_attempts a JOIN delivery_jobs j ON j.id = a.job_id WHERE j.url = ?",
         hook("/signed"))).isEqualTo(1);
