@@ -155,6 +155,11 @@ public class RequestLogCapture {
     boolean truncated = body.length() > MAX_BODY;
     view.put("bodySnippet", truncated ? body.substring(0, MAX_BODY) : body);
     view.put("truncated", truncated);
+    for (com.github.tomakehurst.wiremock.stubbing.SubEvent sub : serveEvent.getSubEvents()) {
+      if (dev.mockrift.simulation.state.FaultExtension.SUB_EVENT.equals(sub.getType())) {
+        view.put("fault", sub.getData().get("kind"));
+      }
+    }
     return view;
   }
 

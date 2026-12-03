@@ -49,6 +49,10 @@ export type Delivery = Schemas["Delivery"];
 
 export type DeliveryList = Schemas["DeliveryList"];
 
+export type ActiveRun = Schemas["ActiveRun"];
+
+export type ImportResponse = Schemas["ImportResponse"];
+
 // --- scenario definition types (contracts/scenario-schema.json) ---
 
 export type MatchRules = {
@@ -57,7 +61,30 @@ export type MatchRules = {
   bodyJsonPath?: Record<string, string>;
 };
 
-export type EntityTransition = { from: string; to: string; afterMs: number };
+export type TransitionEmits = { webhook: string; eventType: string };
+
+export type EntityTransition = { from: string; to: string; afterMs: number; emits?: TransitionEmits };
+
+export type WebhookDef = {
+  name: string;
+  url: string;
+  duplicates?: number;
+  retry?: { maxAttempts?: number; initialDelayMs?: number; maxDelayMs?: number; timeoutMs?: number };
+};
+
+export const FAULT_KINDS = ["none", "status", "delay", "timeout", "connection_reset", "empty_response", "malformed_response"] as const;
+export type FaultKind = (typeof FAULT_KINDS)[number];
+
+export type FaultStep = {
+  kind: FaultKind;
+  status?: number;
+  retryAfterSeconds?: number;
+  delayMs?: number;
+  commit?: boolean;
+  weight?: number;
+};
+
+export type FaultProfile = { mode: "sequence" | "probability"; repeat?: boolean; steps: FaultStep[] };
 
 export type EntityDef = { type: string; states: string[]; initialState: string; transitions?: EntityTransition[] };
 
@@ -70,6 +97,7 @@ export type EndpointDef = {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   entity?: EndpointEntity;
+  faults?: FaultProfile;
   match?: MatchRules;
   response: {
     status: number;
@@ -84,6 +112,7 @@ export type Definition = {
   schemaVersion: "0.2" | "0.3";
   name: string;
   entities?: EntityDef[];
+  webhooks?: WebhookDef[];
   endpoints: EndpointDef[];
   scenarios?: unknown[];
   assumptions?: string[];
@@ -183,6 +212,36 @@ export function validateDraft(id: string, revision: number): Promise<ValidateRes
 
 export function publishDraft(id: string, revision: number) {
   return sendJson<Revision>("POST", url("/api/v1/sandboxes/{id}/drafts/{revision}/publish", { id, revision }));
+}
+
+export async function importIntoDraft(
+  id: string,
+  revision: number,
+  ifMatch: string,
+  content: string,
+  format: "auto" | "mockrift" | "openapi",
+) {
+  return sendJson<ImportResponse>(
+    "POST",
+    url("/api/v1/sandboxes/{id}/drafts/{revision}/import", { id, revision }),
+    { content, format },
+    { "If-Match": ifMatch },
+  );
+}
+
+/** Download link for a revision's definition. */
+export function exportUrl(id: string, revision: number, format: "json" | "yaml"): string {
+  return `${url("/api/v1/sandboxes/{id}/revisions/{revision}/export", { id, revision })}?format=${format}`;
+}
+
+// --- runs ---
+
+export function fetchActiveRun(id: string, signal?: AbortSignal): Promise<ActiveRun> {
+  return getJson<ActiveRun>(url("/api/v1/sandboxes/{id}/runs/active", { id }), signal);
+}
+
+export function resetRun(id: string, seed?: number) {
+  return sendJson<ActiveRun>("POST", url("/api/v1/sandboxes/{id}/runs/reset", { id }), seed === undefined ? {} : { seed });
 }
 
 // --- request log ---

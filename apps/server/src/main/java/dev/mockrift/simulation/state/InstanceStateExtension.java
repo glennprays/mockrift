@@ -104,6 +104,12 @@ public class InstanceStateExtension
   }
 
   private ResponseDefinition create(ServeEvent event, Map<String, Object> plan, UUID runId, String entityType) {
+    for (SubEvent sub : event.getSubEvents()) {
+      if (FaultExtension.SKIP_CREATE_EVENT.equals(sub.getType())) {
+        // A fault profile says this request fails without committing: create nothing.
+        return event.getResponseDefinition();
+      }
+    }
     String initialState = (String) plan.get("initialState");
     List<TransitionStep> steps = new ArrayList<>();
     for (Object o : (List<?>) plan.get("chain")) {
@@ -112,7 +118,8 @@ public class InstanceStateExtension
       if (m.get("emit") instanceof Map<?, ?> e) {
         emit = new TransitionEmit((String) e.get("webhook"), (String) e.get("eventType"), (String) e.get("url"),
             ((Number) e.get("maxAttempts")).intValue(), ((Number) e.get("initialDelayMs")).intValue(),
-            ((Number) e.get("maxDelayMs")).intValue(), ((Number) e.get("timeoutMs")).intValue());
+            ((Number) e.get("maxDelayMs")).intValue(), ((Number) e.get("timeoutMs")).intValue(),
+            e.get("duplicates") instanceof Number d ? d.intValue() : 0);
       }
       steps.add(new TransitionStep((String) m.get("from"), (String) m.get("to"),
           ((Number) m.get("afterMs")).longValue(), emit));

@@ -25,6 +25,12 @@ public class GlobalExceptionHandler {
         .body(Map.of("error", new ApiError("VALIDATION_ERROR", "definition failed validation",
             java.util.UUID.randomUUID().toString(), List.copyOf(e.errors))));
   }
+  @ExceptionHandler(dev.mockrift.sandboxes.importing.ImportException.class)
+  public ResponseEntity<Map<String, ApiError>> handleImport(dev.mockrift.sandboxes.importing.ImportException e) {
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        .body(Map.of("error", ApiError.of(e.code(), e.getMessage())));
+  }
+
   @ExceptionHandler(NoResourceFoundException.class)
   public ResponseEntity<Map<String, ApiError>> handleNoResource(NoResourceFoundException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.3.0
+  version: 0.4.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -251,6 +251,119 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /api/v1/sandboxes/{id}/runs/active:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    get:
+      summary: The run serving the sandbox's published revision, with its seed
+      operationId: getActiveRun
+      responses:
+        '200':
+          description: The active run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveRun'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/runs/reset:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    post:
+      summary: End the active run and start a clean run on the same revision
+      operationId: resetRun
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seed:
+                  type: integer
+                  format: int64
+                  minimum: 0
+      responses:
+        '200':
+          description: The new active run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/sandboxes/{id}/drafts/{revision}/import:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/RevisionNumber'
+    post:
+      summary: Replace a draft's definition with an imported Mockrift or OpenAPI 3 document (JSON or YAML text)
+      operationId: importIntoDraft
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportRequest'
+      responses:
+        '200':
+          description: The updated draft with import warnings and validation errors
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/sandboxes/{id}/revisions/{revision}/export:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/RevisionNumber'
+    get:
+      summary: Download a revision's definition as JSON or YAML
+      operationId: exportRevision
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, yaml]
+            default: json
+      responses:
+        '200':
+          description: The definition
+          content:
+            application/json:
+              schema:
+                type: string
+            application/yaml:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/sandboxes/{id}/requests:
     parameters:
       - $ref: '#/components/parameters/SandboxId'
@@ -700,9 +813,55 @@ components:
           description: The pending transition; null when the instance has none
           allOf:
             - $ref: '#/components/schemas/NextTransition'
+    ActiveRun:
+      type: object
+      required: [id, revision, seed, startedAt, resetFrom]
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+        seed:
+          type: integer
+          format: int64
+        startedAt:
+          type: string
+        resetFrom:
+          type: string
+          format: uuid
+          nullable: true
+    ImportRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          description: JSON or YAML text, at most 1 MiB
+        format:
+          type: string
+          enum: [auto, mockrift, openapi]
+          default: auto
+    ImportResponse:
+      type: object
+      required: [revision, detectedFormat, warnings, errors]
+      properties:
+        revision:
+          $ref: '#/components/schemas/Revision'
+        detectedFormat:
+          type: string
+          enum: [mockrift, openapi]
+        warnings:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
     Delivery:
       type: object
-      required: [eventId, eventType, webhook, entityType, entityKey, url, status, attempts, maxAttempts, occurredAt, nextAttemptAt, lastErrorCode, lastOutcome, lastResponseCode]
+      required: [duplicates, duplicatesSent, eventId, eventType, webhook, entityType, entityKey, url, status, attempts, maxAttempts, occurredAt, nextAttemptAt, lastErrorCode, lastOutcome, lastResponseCode]
       properties:
         eventId:
           type: string
@@ -720,6 +879,10 @@ components:
         status:
           type: string
           enum: [PENDING, LEASED, DONE, DEAD, CANCELLED]
+        duplicates:
+          type: integer
+        duplicatesSent:
+          type: integer
         attempts:
           type: integer
         maxAttempts:

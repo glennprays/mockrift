@@ -12,10 +12,12 @@ Version control: REST management API `/api/v1`. Contract-first docs in `contract
 | PUT | `/api/v1/sandboxes/{id}/drafts/{revision}` | Edit draft with ETag/concurrency check |
 | POST | `/api/v1/sandboxes/{id}/drafts/{revision}/validate` | Validate without publishing |
 | POST | `/api/v1/sandboxes/{id}/drafts/{revision}/publish` | Activate immutable revision |
-| POST | `/api/v1/sandboxes/{id}/runs` | New run, scenario profile and seed |
-| POST | `/api/v1/runs/{id}/reset` | New run based on original config |
-| GET | `/api/v1/runs/{id}/events` | Paginated correlated actual events |
-| GET | `/api/v1/runs/{id}/planned-events` | Planned scenario timeline |
+| POST | `/api/v1/sandboxes/{id}/runs/reset` | New run on the same revision, optional seed (implemented) |
+| GET | `/api/v1/sandboxes/{id}/runs/active` | Active run with seed (implemented) |
+| POST | `/api/v1/sandboxes/{id}/drafts/{revision}/import` | Import Mockrift/OpenAPI JSON or YAML text into a draft (implemented) |
+| GET | `/api/v1/sandboxes/{id}/revisions/{revision}/export` | Export a revision as JSON or YAML (implemented) |
+| GET | `/api/v1/runs/{id}/events` | Paginated correlated actual events (proposed, event timeline task) |
+| GET | `/api/v1/runs/{id}/planned-events` | Planned scenario timeline (proposed, event timeline task) |
 | POST | `/api/v1/ai/drafts` | Generate typed draft, no publish |
 | GET | `/api/v1/health` | Health/readiness as configured |
 

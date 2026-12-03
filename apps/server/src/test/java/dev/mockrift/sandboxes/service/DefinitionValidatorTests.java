@@ -174,6 +174,63 @@ class DefinitionValidatorTests {
         .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/webhooks"));
   }
 
+  private static String faultEndpoint(String faults) {
+    return "{\"schemaVersion\":\"0.3\",\"name\":\"f\",\"endpoints\":[{\"method\":\"GET\",\"path\":\"/x\","
+        + "\"faults\":" + faults + ",\"response\":{\"status\":200}}]}";
+  }
+
+  static Stream<Arguments> faultRules() {
+    return Stream.of(
+        Arguments.of(faultEndpoint("{\"mode\":\"sequence\",\"steps\":[{\"kind\":\"status\"}]}"),
+            "FAULT_STATUS_REQUIRED", "/endpoints/0/faults/steps/0/status"),
+        Arguments.of(faultEndpoint("{\"mode\":\"sequence\",\"steps\":[{\"kind\":\"delay\"}]}"),
+            "FAULT_DELAY_REQUIRED", "/endpoints/0/faults/steps/0/delayMs"),
+        Arguments.of(faultEndpoint("{\"mode\":\"sequence\",\"steps\":[{\"kind\":\"delay\",\"delayMs\":5,\"status\":500}]}"),
+            "FAULT_FIELD_NOT_ALLOWED", "/endpoints/0/faults/steps/0/status"),
+        Arguments.of(faultEndpoint("{\"mode\":\"sequence\",\"steps\":[{\"kind\":\"empty_response\",\"delayMs\":5}]}"),
+            "FAULT_FIELD_NOT_ALLOWED", "/endpoints/0/faults/steps/0/delayMs"),
+        Arguments.of(faultEndpoint("{\"mode\":\"sequence\",\"steps\":[{\"kind\":\"timeout\",\"commit\":true}]}"),
+            "FAULT_FIELD_NOT_ALLOWED", "/endpoints/0/faults/steps/0/commit"),
+        Arguments.of(faultEndpoint("{\"mode\":\"probability\",\"steps\":[{\"kind\":\"none\"}]}"),
+            "FAULT_WEIGHT_REQUIRED", "/endpoints/0/faults/steps/0/weight"),
+        Arguments.of(faultEndpoint("{\"mode\":\"sequence\",\"steps\":[{\"kind\":\"none\",\"weight\":2}]}"),
+            "FAULT_WEIGHT_NOT_ALLOWED", "/endpoints/0/faults/steps/0/weight"),
+        Arguments.of(faultEndpoint("{\"mode\":\"probability\",\"repeat\":true,\"steps\":[{\"kind\":\"none\",\"weight\":1}]}"),
+            "FAULT_REPEAT_NOT_ALLOWED", "/endpoints/0/faults/repeat"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("faultRules")
+  void faultRulesReportCodeAndPointer(String definition, String code, String pointer) throws Exception {
+    var result = validate(definition);
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(code, pointer));
+  }
+
+  @Test
+  void validFaultDefinitionPasses() throws Exception {
+    assertThat(validate("""
+        {"schemaVersion":"0.3","name":"f","endpoints":[
+          {"method":"GET","path":"/a","response":{"status":200},
+           "faults":{"mode":"sequence","repeat":true,"steps":[{"kind":"status","status":503,"retryAfterSeconds":1},{"kind":"none"}]}},
+          {"method":"GET","path":"/b","response":{"status":200},
+           "faults":{"mode":"probability","steps":[{"kind":"none","weight":9},{"kind":"delay","delayMs":2000,"weight":1}]}}]}
+        """).valid()).isTrue();
+  }
+
+  @Test
+  void rejectsFaultsOnSchema02() throws Exception {
+    var result = validate("""
+        {"schemaVersion":"0.2","name":"old","endpoints":[
+          {"method":"GET","path":"/x","response":{"status":200},
+           "faults":{"mode":"sequence","steps":[{"kind":"none"}]}}]}
+        """);
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/endpoints/0/faults"));
+  }
+
   private static final String ENTITY = """
       {"type":"transfer","states":["PROCESSING","SUCCESS"],"initialState":"PROCESSING",
        "transitions":[{"from":"PROCESSING","to":"SUCCESS","afterMs":1000}]}""";

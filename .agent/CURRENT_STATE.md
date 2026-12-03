@@ -3,8 +3,8 @@
 Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10). P2-01 merged into `dev` (PR #11 server, PR #12 web). Phase 0 done except P0-04 (CI deferred to Phase 4 by decision; local documented gates are the replacement).
 
 ## Branch/release
-- `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ ed2da8f (merge of PR #12; PR #11 merged as d2ed28b).
-- PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc). Open: deliveries UI PR from `feat/111-p2-deliveries-ui`.
+- `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ c6a9805 (PR #16 merge; PR #11 merged as d2ed28b).
+- PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc), PR #16 (deliveries UI) merged (c6a9805). P2-03 in progress on `feat/112-p2-faults-reset-import`.
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
 - Latest tagged release: none. Current phase: Phase 2 (P2-01 done; P2-02 next after the idempotency plan).
 
@@ -41,6 +41,11 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Web: Deliveries tab (`/sandboxes/$sandboxId/deliveries`, polls 2 s): text status Delivered/Waiting/Sending/Failed/Cancelled plus raw status, attempts, plain-language last result with the raw code; signing-secret card (password field, cleared on save, never displayed).
 - `GET /api/v1/sandboxes/{id}/deliveries`; contract 0.3.0 (17 operations). Callback worker `mockrift.callbacks.worker.*` (500 ms, batch 10, lease 60 s); Spring tests other than `MockriftCallbackTests` disable it.
 
+## P2-03 faults, seeds, reset, import/export (ADR-0009; branch `feat/112-p2-faults-reset-import`)
+- Schema 0.3: endpoint `faults` (sequence/probability), webhook `duplicates`; V6 adds run `seed`/`reset_from`, `fault_counters`, duplicate columns. `FaultExtension` runs before `InstanceStateExtension`.
+- `POST /runs/reset`, `GET /runs/active`; import (`/drafts/{rev}/import`, file/text/URL fetched by the browser) and export (`/revisions/{rev}/export`, json|yaml). Server `./mvnw verify` 131/131; web 64/64.
+- Manual e2e on `make up` (2026-12-03): YAML example imports with no errors; POST /transfers 503 + Retry-After then 202; reset with seed 42 then 777 via UI (resetFrom chain, counters restarted); YAML export. Browser: OpenAPI paste import lists warnings with pointers; Petstore URL fetched in-browser (17106 chars) and imported; example.com shows the CORS hint and keeps Import disabled; fault editor shows only valid fields per kind and saves/validates; Reset reachable by keyboard focus. Not exercised: file-chooser upload in a real browser (covered by unit test), duplicate-callback delivery on the live stack (covered by `MockriftFaultTests`). Run event timeline is a separate task.
+
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources), openapi-typescript 7.13.0 (dev; generates `src/lib/api-schema.ts`).
@@ -55,7 +60,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. Review and merge the deliveries UI PR, then P2-03 (fault profiles and reset).
+1. Finish P2-03 (fault profiles, reset, import/export) and open the PR to `dev`.
 2. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
 3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 

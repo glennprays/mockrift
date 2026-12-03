@@ -41,7 +41,29 @@ public class SimulationRunService {
         return current;
       }
       endRun(sandboxId, now);
-      runs.insert(UUID.randomUUID(), sandboxId, revisionId, now);
+      runs.insert(UUID.randomUUID(), sandboxId, revisionId, randomSeed(), null, now);
+      return runs.findActive(sandboxId).orElseThrow();
+    });
+  }
+
+  private static long randomSeed() {
+    return new java.security.SecureRandom().nextLong() & Long.MAX_VALUE;
+  }
+
+  /**
+   * Ends the active run and starts a new one on the same revision with the
+   * given seed (random when null). Old rows stay for audit; the caller must
+   * reinstall the sandbox's stubs because the run id is compiled into them.
+   */
+  public SimulationRun reset(UUID sandboxId, Long seed) {
+    return tx.execute(status -> {
+      OffsetDateTime now = OffsetDateTime.now(clock);
+      runs.lockSandbox(sandboxId);
+      SimulationRun current = runs.findActive(sandboxId).orElseThrow(() ->
+          dev.mockrift.shared.api.ApiException.conflict("NO_ACTIVE_RUN", "no published revision is being served"));
+      endRun(sandboxId, now);
+      runs.insert(UUID.randomUUID(), sandboxId, current.revisionId(), seed != null ? seed : randomSeed(),
+          current.id(), now);
       return runs.findActive(sandboxId).orElseThrow();
     });
   }
