@@ -234,6 +234,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        /** List callback events of the run serving the published revision, newest first, with delivery state */
+        get: operations["listDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/callback-signing-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or rotate the write-only callback signing secret */
+        put: operations["setCallbackSigningSecret"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{id}/playground": {
         parameters: {
             query?: never;
@@ -391,6 +429,33 @@ export interface components {
             updatedAt: string;
             /** @description The pending transition; null when the instance has none */
             nextTransition: components["schemas"]["NextTransition"] | null;
+        };
+        Delivery: {
+            /** @description Stable across redelivery; receivers deduplicate on it */
+            eventId: string;
+            eventType: string;
+            webhook: string;
+            entityType: string;
+            entityKey: string;
+            url: string;
+            /** @enum {string} */
+            status: "PENDING" | "LEASED" | "DONE" | "DEAD" | "CANCELLED";
+            attempts: number;
+            maxAttempts: number;
+            occurredAt: string;
+            /** @description Set while the job waits for its next attempt */
+            nextAttemptAt: string | null;
+            /** @description HTTP_<status>, TIMEOUT, CONNECT_FAILED, BLOCKED, REDIRECT_NOT_FOLLOWED, RESPONSE_TOO_LARGE or LEASE_EXPIRED */
+            lastErrorCode: string | null;
+            /** @description SUCCESS, RETRYABLE, TERMINAL or BLOCKED */
+            lastOutcome: string | null;
+            lastResponseCode: number | null;
+        };
+        DeliveryList: {
+            run: components["schemas"]["SimulationRun"] | null;
+            items: components["schemas"]["Delivery"][];
+            /** Format: int64 */
+            total: number;
         };
         InstanceList: {
             /** @description The ACTIVE run; null when no published revision is being served */
@@ -831,6 +896,61 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InstanceList"];
                 };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDeliveries: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of callback events; run is null when no published revision is served */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setCallbackSigningSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    secret: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Secret stored; not returned */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
