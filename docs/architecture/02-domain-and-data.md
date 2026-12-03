@@ -38,7 +38,7 @@ RETURNING d.*;
 Use DB transaction and validated parameters; define lease renew/timeout policy. Never hold transaction open while sending a webhook. A lease is not a guarantee of exactly-once delivery.
 
 ## Time semantics
-Use UTC instants, monotonic measurements for local duration, and an injectable clock for deterministic test logic. At `t >= created_at + 10s`, the state becomes logically eligible for SUCCESS, but scheduled worker execution may lag; document whether GET materializes due transitions or returns last committed state. **Proposed MVP default:** GET returns committed state; background worker transitions promptly, test with controllable fake clock and eventual assertions. Pending decision in OPEN_DECISIONS.
+Use UTC instants, monotonic measurements for local duration, and an injectable clock for deterministic test logic. At `t >= created_at + 10s`, the state becomes logically eligible for SUCCESS, but scheduled worker execution may lag; document whether GET materializes due transitions or returns last committed state. **Decided (ADR-0006):** GET returns committed state; the background worker transitions promptly; tests use a controllable fake clock and eventual assertions.
 
 ## Reset/replay
 Reset creates a NEW run with fresh instance state and optionally fixed seed; it never destructively erases historical runs. Published revisions immutable. Replay identifies exact schema, revision, seed, test inputs and clock mode.
