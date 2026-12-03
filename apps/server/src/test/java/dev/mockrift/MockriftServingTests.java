@@ -112,13 +112,24 @@ class MockriftServingTests {
     assertThat(body.get("got").asText()).isEqualTo("hi");
     assertThat(body.get("transferId").asText()).isNotBlank();
 
-    // unmatched path -> NO_MATCH envelope
+    // unmatched path -> NO_MATCH envelope with a fresh requestId per response
     HttpResponse<String> miss = mock(HttpRequest.newBuilder(
         URI.create("http://127.0.0.1:" + listenerPort() + "/s/serving-basic/nope")).GET().build());
     assertThat(miss.statusCode()).isEqualTo(404);
     JsonNode missBody = json(miss.body());
     assertThat(missBody.get("error").get("code").asText()).isEqualTo("NO_MATCH");
-    assertThat(missBody.get("error").get("requestId").asText()).isNotBlank();
+    String firstRequestId = missBody.get("error").get("requestId").asText();
+
+    HttpResponse<String> missAgain = mock(HttpRequest.newBuilder(
+        URI.create("http://127.0.0.1:" + listenerPort() + "/s/serving-basic/nope")).GET().build());
+    assertThat(missAgain.statusCode()).isEqualTo(404);
+    JsonNode missAgainBody = json(missAgain.body());
+    assertThat(missAgainBody.get("error").get("code").asText()).isEqualTo("NO_MATCH");
+    String secondRequestId = missAgainBody.get("error").get("requestId").asText();
+
+    assertThat(java.util.UUID.fromString(firstRequestId)).isNotNull();
+    assertThat(java.util.UUID.fromString(secondRequestId)).isNotNull();
+    assertThat(secondRequestId).isNotEqualTo(firstRequestId);
   }
 
   @Test
@@ -237,14 +248,14 @@ class MockriftServingTests {
     assertThat(archived.statusCode()).isEqualTo(404);
     assertThat(json(archived.body()).get("error").get("code").asText()).isEqualTo("NO_MATCH");
 
-    // archive must remove ALL sandbox stubs, including fallbacks (metadata key
-    // consistency: fallback stubs are tagged with the sandbox UUID, not slug)
+    // archive must remove ALL sandbox stubs (metadata key consistency: endpoint
+    // stubs are tagged with the sandbox UUID, not slug)
     long remaining = servingService.allSandboxStubs(java.util.UUID.fromString(id)).size();
     assertThat(remaining).as("stubs remaining after archive").isZero();
   }
 
   @Test
-  void republishDoesNotAccumulateFallbackStubs() throws Exception {
+  void republishDoesNotAccumulateStubs() throws Exception {
     String id = publishDefinition("serving-accum", """
         {"schemaVersion":"0.2","name":"accum","endpoints":[
           {"method":"GET","path":"/one","response":{"status":200,"body":"1"}}
@@ -255,8 +266,8 @@ class MockriftServingTests {
     assertThat(draft2.statusCode()).isEqualTo(201);
     assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
 
-    // exactly one endpoint stub + one fallback stub, not two fallbacks
-    assertThat(servingService.allSandboxStubs(java.util.UUID.fromString(id))).hasSize(2);
+    // exactly one endpoint stub
+    assertThat(servingService.allSandboxStubs(java.util.UUID.fromString(id))).hasSize(1);
   }
 
   @Test

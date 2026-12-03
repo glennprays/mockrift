@@ -44,7 +44,7 @@ public class MockListenerConfiguration {
             .withBody("{\"listener\":\"mockrift\"}")));
     // Listener-level NO_MATCH envelope (lowest priority): every /s/* path that
     // no sandbox stub matched — including unknown slugs and archived sandboxes
-    // — gets the documented 404 envelope. Sandbox stubs carry priority <=10000
+    // — gets the documented 404 envelope. Sandbox endpoint stubs carry priorities far below 20000
     // and always win; this catch-all lets archive remove every sandbox-tagged
     // stub (consistent UUID metadata) without losing the envelope. The stub is
     // metadata-tagged fallback=true so RequestLogCapture classifies its hits as

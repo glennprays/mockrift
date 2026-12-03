@@ -23,7 +23,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.request;
-import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathTemplate;
 
@@ -32,18 +31,18 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathTemplate;
  * Translates PUBLISHED definitions into WireMock stubs and installs them
  * atomically-ish: remove by metadata, then re-add the full set.
  * NOTE: WireMock remove+add is not transactional — a sub-second window exists
- * between removal and re-add where unmatched requests hit the 404 fallback.
+ * between removal and re-add where unmatched requests hit the 404 fallback
+ * (the listener-level NO_MATCH catch-all in MockListenerConfiguration).
  * Accepted for P1 single-node serving (P2 leasing revisits this).
  *
  * Precedence: priority = 1 + (maxMatchConditions - endpointMatchConditions) * 10
  * + declarationIndex. More conditions -> smaller priority -> wins; ties break
- * by declaration order. NO_MATCH fallback stub sits at priority 10000.
+ * by declaration order.
  */
 @Service
 public class ServingService {
 
   private static final Logger log = LoggerFactory.getLogger(ServingService.class);
-  private static final int FALLBACK_PRIORITY = 10000;
   private static final String METADATA_SANDBOX = "mockriftSandboxId";
   private static final String METADATA_REVISION = "revision";
 
@@ -80,7 +79,7 @@ public class ServingService {
     listener.removeStubMappingsByMetadata(metadataPattern(sandboxId));
   }
 
-  /** All stubs currently registered for a sandbox (endpoint + fallback); test/ops visibility. */
+  /** All endpoint stubs currently registered for a sandbox; test/ops visibility. */
   public java.util.List<com.github.tomakehurst.wiremock.stubbing.StubMapping> allSandboxStubs(UUID sandboxId) {
     String id = sandboxId.toString();
     return listener.getStubMappings().stream()
@@ -130,9 +129,6 @@ public class ServingService {
       String endpointRef = ep.path("id").isTextual() ? ep.path("id").asText() : null;
       stubs.add(endpointStub(sandbox.getSlug(), ep, maxMatch, declarationIndex++, revision.getRevision(), sandbox.getId(), endpointRef));
     }
-
-    // fallback: NO_MATCH envelope for any other path under /s/{slug}
-    stubs.add(fallbackStub(sandbox.getSlug(), sandbox.getId()));
     return stubs;
   }
 
@@ -240,22 +236,6 @@ public class ServingService {
       meta.put("endpointRef", endpointRef);
     }
     stub.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(meta));
-    return stub;
-  }
-
-  private StubMapping fallbackStub(String slug, UUID sandboxId) {
-    StubMapping stub = com.github.tomakehurst.wiremock.client.WireMock
-        .request("ANY", urlMatching(java.util.regex.Pattern.quote("/s/" + slug) + "(/.*)?"))
-        .atPriority(FALLBACK_PRIORITY)
-        .willReturn(aResponse()
-            .withStatus(404)
-            .withHeader("Content-Type", "application/json")
-            .withBody("{\"error\":{\"code\":\"NO_MATCH\",\"message\":\"no endpoint matched\",\"requestId\":\""
-                + UUID.randomUUID() + "\"}}"))
-        .build();
-    // Metadata key must match endpoint stubs: removal by sandbox UUID relies on it.
-    stub.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(
-        Map.of(METADATA_SANDBOX, sandboxId.toString(), "fallback", true)));
     return stub;
   }
 }

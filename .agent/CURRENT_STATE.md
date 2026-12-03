@@ -1,12 +1,12 @@
 # Current State — update every session
 
-Last verified: 2026-11-16. Phase 1 complete (PRs #5–#8 merged or open; memory PR pending). Phase 0 done except P0-04 (CI deferred to Phase 4 by decision; local documented gates are the replacement).
+Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#8). Phase 1 close-out PR (`fix/104-p1-closeout`) open. Phase 0 done except P0-04 (CI deferred to Phase 4 by decision; local documented gates are the replacement).
 
 ## Branch/release
-- `main` @ b1791e0 (untouched — dev→main promotion is the Phase 4 release flow), `dev` integration @ 4a403a0 (merge of PR #7).
-- Open PR: **#8** `feat/103-p1-ui-editor` → `dev` (Phase 1 UI + contract fixes); merge completes Phase 1 alongside the memory PR.
+- `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ 541cf20 (merge of PR #8).
+- No open Phase 1 feature PR. Open: **#9** `fix/104-p1-closeout` → `dev` (fresh NO_MATCH requestId, slug lookup in request-log capture, payment example on schema 0.2, ADR-0006 for D-005).
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
-- Latest tagged release: none. Current phase: Phase 1 done pending PR #8 merge; Phase 2 next.
+- Latest tagged release: none. Current phase: Phase 1 done; Phase 2 next (P2-01 unblocked by ADR-0006).
 
 ## Phase 1 delivered (PRs #5–#8)
 - PR #5: sandbox CRUD + draft/published revisions, Flyway V1, Spring Data JDBC, shared `DefinitionValidator` (JSON Schema 0.2 + semantic rules), ETag If-Match on drafts, 422 publish validation. json-schema-validator = `com.networknt:json-schema-validator` 1.5.6 (ADR contingency option used; see PR body).
@@ -19,20 +19,23 @@ Last verified: 2026-11-16. Phase 1 complete (PRs #5–#8 merged or open; memory 
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources).
 
 ## Verified artifacts
-- `apps/server`: `./mvnw verify` → **Tests run: 25, Failures: 0** BUILD SUCCESS (2026-11-16; adds catch-all capture classification, invalid-slug 400, JSON content-type and fallback-metadata regressions).
-- `apps/web`: `bun run lint && typecheck && test && build` all green — **36/36 tests** (2026-11-16; includes blur-commit key/value editing, /name + method error anchoring, navigation-race identity guards with held-request regressions).
-- Listener envelope semantics: the 404 NO_MATCH envelope comes from a metadata-tagged, response-templated catch-all (fresh UUID requestId per response); archived/unpublished no-match hits log as `matched=false`.
+- `apps/server`: `./mvnw verify` → **Tests run: 27, Failures: 0** BUILD SUCCESS (2026-12-03, `fix/104-p1-closeout`; adds distinct-requestId NO_MATCH assertion, payment example schema validation, classpath-schema = contract-schema equality).
+- `apps/web`: `bun run lint && typecheck && test && build` all green — **36/36 tests**, lint 0 errors / 2 pre-existing warnings (2026-12-03).
+- Listener envelope semantics: the 404 NO_MATCH envelope comes only from the metadata-tagged, response-templated listener catch-all (priority 20000, fresh UUID requestId per response); no per-sandbox fallback stub exists. Unmatched hits on published, archived or unpublished sandboxes log as `matched=false`.
+- `examples/payment-provider/scenario.json` validates against schema 0.2 (stateless subset; state transitions need Phase 2).
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. Merge PR #8 into `dev` after review; merge memory PR (`chore/100-p1-memory`).
-2. Phase 2 kickoff: per-instance state machine (P2-01) — design state table + deterministic transitions before code.
-3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
+1. Merge PR #9 (`fix/104-p1-closeout`) after review.
+2. PR B `feat/105-management-contract`: management OpenAPI contract = implemented API, generated web types (`openapi-typescript`), client bound to contract paths.
+3. P2-01 plan (schema 0.3 states/transitions, simulation tables, `Clock` bean per ADR-0006) before code.
+4. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 
 ## Known risks
 - `typescript-eslint` blocks TS 7 — web TS pinned to 5.9 until support lands.
 - WireMock standalone shades its own Jetty; new dependencies could reintroduce classpath friction (P0-01 test fails fast if so).
 - ADR-0005 WARN listener reads `server.address` from config (Boot 4 removed `WebServer.getAddress()`); container deployments bind `0.0.0.0` intentionally behind loopback-only host port mappings.
-- WireMock republish is remove+add (sub-second window where no stub matches) — accepted single-node Phase 1; per-sandbox serialization planned if flapping observed. Fallback stubs are UUID-tagged and archive removes all sandbox stubs; the 404 NO_MATCH envelope now comes from a listener-level catch-all (priority 20000), not per-sandbox stubs.
+- WireMock republish is remove+add (sub-second window where no endpoint stub matches and the listener catch-all answers NO_MATCH) — accepted single-node Phase 1; per-sandbox serialization planned if flapping observed. Endpoint stubs are UUID-tagged and archive removes all of them.
+- ADR-0006 (GET returns committed state) is unproven until P2-01 tests exercise the fake clock and due boundary.
 - SPA fallback forwards only `/sandboxes/**`; adding new top-level client routes requires extending `SpaFallbackConfig`. Packaged jars contain exactly one `index.html` (Vite build); the test-classpath shell is test-scope only.
 - Editor preserves but does not edit `scenarios`/`assumptions`/`warnings` (schema-supported; engine is Phase 2).

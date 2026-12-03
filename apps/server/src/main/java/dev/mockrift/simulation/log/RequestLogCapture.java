@@ -129,12 +129,7 @@ public class RequestLogCapture {
     if (slug.isEmpty() || "__health".equals(slug)) {
       return null;
     }
-    for (Sandbox s : sandboxes.findAll()) {
-      if (slug.equals(s.getSlug())) {
-        return s.getId();
-      }
-    }
-    return null;
+    return sandboxes.findBySlug(slug).map(Sandbox::getId).orElse(null);
   }
 
   Map<String, Object> requestView(ServeEvent serveEvent) {
