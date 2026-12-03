@@ -49,7 +49,8 @@ public class SandboxRevision implements Persistable<UUID> {
   @Transient
   private boolean isNew;
 
-  public static SandboxRevision newDraft(UUID sandboxId, int nextRevision, Map<String, Object> definition, String checksum) {
+  public static SandboxRevision newDraft(UUID sandboxId, int nextRevision, Map<String, Object> definition, String checksum,
+      OffsetDateTime now) {
     SandboxRevision r = new SandboxRevision();
     r.id = UUID.randomUUID();
     r.sandboxId = sandboxId;
@@ -58,7 +59,7 @@ public class SandboxRevision implements Persistable<UUID> {
     r.schemaVersion = "0.2";
     r.status = STATUS_DRAFT;
     r.checksum = checksum;
-    r.createdAt = OffsetDateTime.now();
+    r.createdAt = now;
     r.updatedAt = r.createdAt;
     r.isNew = true;
     return r;
@@ -68,16 +69,16 @@ public class SandboxRevision implements Persistable<UUID> {
 
   public boolean isPublished() { return STATUS_PUBLISHED.equals(status); }
 
-  public void publish() {
+  public void publish(OffsetDateTime now) {
     this.status = STATUS_PUBLISHED;
-    this.publishedAt = OffsetDateTime.now();
+    this.publishedAt = now;
     this.updatedAt = this.publishedAt;
   }
 
-  public void applyDefinition(Map<String, Object> definition, String checksum) {
+  public void applyDefinition(Map<String, Object> definition, String checksum, OffsetDateTime now) {
     this.definition = writeJson(definition);
     this.checksum = checksum;
-    this.updatedAt = OffsetDateTime.now();
+    this.updatedAt = now;
   }
 
   /** Deserialized view of the stored definition JSON. */

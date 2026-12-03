@@ -24,13 +24,13 @@ public class Sandbox implements org.springframework.data.domain.Persistable<UUID
   @org.springframework.data.annotation.Transient
   private boolean isNew;
 
-  public static Sandbox create(String slug, String name) {
+  public static Sandbox create(String slug, String name, OffsetDateTime now) {
     Sandbox s = new Sandbox();
     s.id = UUID.randomUUID();
     s.slug = slug;
     s.name = name;
     s.status = "ACTIVE";
-    s.createdAt = OffsetDateTime.now();
+    s.createdAt = now;
     s.updatedAt = s.createdAt;
     s.isNew = true;
     return s;
@@ -48,9 +48,9 @@ public class Sandbox implements org.springframework.data.domain.Persistable<UUID
 
   public boolean isArchived() { return "ARCHIVED".equals(status); }
 
-  public void archive() {
+  public void archive(OffsetDateTime now) {
     this.status = "ARCHIVED";
-    this.updatedAt = OffsetDateTime.now();
+    this.updatedAt = now;
   }
 
   public OffsetDateTime getCreatedAt() { return createdAt; }

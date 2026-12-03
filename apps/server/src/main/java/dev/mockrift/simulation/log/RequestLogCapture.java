@@ -51,11 +51,14 @@ public class RequestLogCapture {
   private final SandboxRevisionRepository revisions;
   private final MockRequestLogRepository logs;
 
+  private final java.time.Clock clock;
+
   public RequestLogCapture(SandboxRepository sandboxes,
-      SandboxRevisionRepository revisions, MockRequestLogRepository logs) {
+      SandboxRevisionRepository revisions, MockRequestLogRepository logs, java.time.Clock clock) {
     this.sandboxes = sandboxes;
     this.revisions = revisions;
     this.logs = logs;
+    this.clock = clock;
   }
 
   /** Global WireMock extension instance (registered in MockListenerConfiguration). */
@@ -100,7 +103,7 @@ public class RequestLogCapture {
     entry.url = url;
     entry.status = serveEvent.getResponse() != null ? serveEvent.getResponse().getStatus() : 0;
     entry.latencyMs = (int) Math.min(serveEvent.getTiming().getServeTime(), Integer.MAX_VALUE);
-    entry.occurredAt = OffsetDateTime.now();
+    entry.occurredAt = OffsetDateTime.now(clock);
 
     if (meta != null && entry.matched) {
       entry.revision = meta.path("revision").isInt() ? meta.path("revision").asInt() : null;
