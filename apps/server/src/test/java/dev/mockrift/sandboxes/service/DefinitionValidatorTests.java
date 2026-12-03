@@ -8,7 +8,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class DefinitionValidatorTests {
 
@@ -115,6 +119,105 @@ class DefinitionValidatorTests {
     assertThat(result.errors())
         .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
         .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/schemaVersion"));
+  }
+
+  private static final String ENTITY = """
+      {"type":"transfer","states":["PROCESSING","SUCCESS"],"initialState":"PROCESSING",
+       "transitions":[{"from":"PROCESSING","to":"SUCCESS","afterMs":1000}]}""";
+
+  private static String withEntities(String entities) {
+    return "{\"schemaVersion\":\"0.3\",\"name\":\"s\",\"entities\":[" + entities + "],\"endpoints\":[]}";
+  }
+
+  private static String withEndpoint(String endpoint) {
+    return "{\"schemaVersion\":\"0.3\",\"name\":\"s\",\"entities\":[" + ENTITY + "],\"endpoints\":[" + endpoint + "]}";
+  }
+
+  static Stream<Arguments> entityRuleViolations() {
+    return Stream.of(
+        Arguments.of(withEntities(ENTITY + "," + ENTITY),
+            "DUPLICATE_ENTITY_TYPE", "/entities/1/type"),
+        Arguments.of(withEntities("{\"type\":\"t\",\"states\":[\"A\",\"B\"],\"initialState\":\"C\"}"),
+            "UNKNOWN_STATE", "/entities/0/initialState"),
+        Arguments.of(withEntities("{\"type\":\"t\",\"states\":[\"A\",\"B\"],\"initialState\":\"A\","
+                + "\"transitions\":[{\"from\":\"C\",\"to\":\"B\",\"afterMs\":1}]}"),
+            "UNKNOWN_STATE", "/entities/0/transitions/0/from"),
+        Arguments.of(withEntities("{\"type\":\"t\",\"states\":[\"A\",\"B\"],\"initialState\":\"A\","
+                + "\"transitions\":[{\"from\":\"A\",\"to\":\"C\",\"afterMs\":1}]}"),
+            "UNKNOWN_STATE", "/entities/0/transitions/0/to"),
+        Arguments.of(withEntities("{\"type\":\"t\",\"states\":[\"A\",\"B\"],\"initialState\":\"A\","
+                + "\"transitions\":[{\"from\":\"A\",\"to\":\"A\",\"afterMs\":1}]}"),
+            "SELF_TRANSITION", "/entities/0/transitions/0/to"),
+        Arguments.of(withEntities("{\"type\":\"t\",\"states\":[\"A\",\"B\",\"C\"],\"initialState\":\"A\","
+                + "\"transitions\":[{\"from\":\"A\",\"to\":\"B\",\"afterMs\":1},{\"from\":\"A\",\"to\":\"C\",\"afterMs\":1}]}"),
+            "AMBIGUOUS_TRANSITION", "/entities/0/transitions/1/from"),
+        Arguments.of(withEntities("{\"type\":\"t\",\"states\":[\"A\",\"B\"],\"initialState\":\"A\","
+                + "\"transitions\":[{\"from\":\"A\",\"to\":\"B\",\"afterMs\":1},{\"from\":\"B\",\"to\":\"A\",\"afterMs\":1}]}"),
+            "TRANSITION_CYCLE", "/entities/0/transitions"),
+        Arguments.of(withEndpoint("{\"method\":\"POST\",\"path\":\"/t\",\"entity\":{\"type\":\"payout\",\"action\":\"create\"},"
+                + "\"response\":{\"status\":202}}"),
+            "UNKNOWN_ENTITY_TYPE", "/endpoints/0/entity/type"),
+        Arguments.of(withEndpoint("{\"method\":\"GET\",\"path\":\"/t/{id}\",\"entity\":{\"type\":\"transfer\",\"action\":\"read\"},"
+                + "\"response\":{\"status\":200}}"),
+            "KEY_PARAM_REQUIRED", "/endpoints/0/entity/keyPathParam"),
+        Arguments.of(withEndpoint("{\"method\":\"GET\",\"path\":\"/t/{id}\","
+                + "\"entity\":{\"type\":\"transfer\",\"action\":\"read\",\"keyPathParam\":\"ref\"},"
+                + "\"response\":{\"status\":200}}"),
+            "KEY_PARAM_NOT_IN_PATH", "/endpoints/0/entity/keyPathParam"),
+        Arguments.of(withEndpoint("{\"method\":\"POST\",\"path\":\"/t\","
+                + "\"entity\":{\"type\":\"transfer\",\"action\":\"create\",\"keyPathParam\":\"id\"},"
+                + "\"response\":{\"status\":202}}"),
+            "KEY_PARAM_NOT_ALLOWED", "/endpoints/0/entity/keyPathParam"),
+        Arguments.of(withEndpoint("{\"method\":\"PUT\",\"path\":\"/t\",\"entity\":{\"type\":\"transfer\",\"action\":\"create\"},"
+                + "\"response\":{\"status\":202}}"),
+            "ENTITY_METHOD_NOT_ALLOWED", "/endpoints/0/method"),
+        Arguments.of(withEndpoint("{\"method\":\"POST\",\"path\":\"/t\",\"entity\":{\"type\":\"transfer\",\"action\":\"create\"},"
+                + "\"match\":{\"query\":{\"a\":\"1\"}},\"response\":{\"status\":202}}"),
+            "ENTITY_MATCH_NOT_ALLOWED", "/endpoints/0/match"));
+  }
+
+  @ParameterizedTest(name = "{1} at {2}")
+  @MethodSource("entityRuleViolations")
+  void entityRulesReportCodeAndPointer(String definition, String code, String pointer) throws Exception {
+    var result = validate(definition);
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(code, pointer));
+  }
+
+  @Test
+  void instanceTemplateRequiresEntityEndpoint() throws Exception {
+    var result = validate(withEndpoint(
+        "{\"method\":\"GET\",\"path\":\"/x\",\"response\":{\"status\":200,\"bodyJson\":{\"s\":\"{{instance.state}}\"}}}"));
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(
+            "INSTANCE_TEMPLATE_WITHOUT_ENTITY", "/endpoints/0/response/bodyJson/s"));
+
+    var unknownField = validate(withEndpoint(
+        "{\"method\":\"POST\",\"path\":\"/t\",\"entity\":{\"type\":\"transfer\",\"action\":\"create\"},"
+            + "\"response\":{\"status\":202,\"bodyJson\":{\"s\":\"{{instance.secret}}\"}}}"));
+    assertThat(unknownField.errors())
+        .extracting(DefinitionValidator.ValidationError::code)
+        .containsExactly("TEMPLATE_HELPER_NOT_ALLOWED");
+  }
+
+  @Test
+  void validStatefulDefinitionPasses() throws Exception {
+    var result = validate("""
+        {"schemaVersion":"0.3","name":"payments",
+         "entities":[{"type":"transfer","states":["PROCESSING","SETTLING","SUCCESS"],"initialState":"PROCESSING",
+           "transitions":[{"from":"PROCESSING","to":"SETTLING","afterMs":10000},
+                          {"from":"SETTLING","to":"SUCCESS","afterMs":2000}]}],
+         "endpoints":[
+           {"method":"POST","path":"/transfers","entity":{"type":"transfer","action":"create"},
+            "response":{"status":202,"bodyJson":{"transferId":"{{instance.key}}","status":"{{instance.state}}",
+              "referenceId":"{{jsonPath request.body '$.referenceId'}}"}}},
+           {"method":"GET","path":"/transfers/{id}","entity":{"type":"transfer","action":"read","keyPathParam":"id"},
+            "response":{"status":200,"bodyJson":{"transferId":"{{instance.key}}","status":"{{instance.state}}",
+              "updatedAt":"{{instance.updatedAt}}"}}}]}
+        """);
+    assertThat(result.valid()).as("validation errors: %s", result.errors()).isTrue();
   }
 
   private static DefinitionValidator.ValidationResult validate(String json) throws Exception {
