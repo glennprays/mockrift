@@ -22,9 +22,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * P1-02 acceptance: published definitions serve on the embedded listener —
  * exact match with templated body, specificity precedence, declaration-order
  * tiebreak, NO_MATCH fallback, delay, republish swap, archive removal.
+ * P2-01: the real background transition worker commits a due transition.
+ *
+ * The worker polls the database, so this context is closed after the class
+ * (@DirtiesContext) instead of staying cached against a stopped container.
+ * @Testcontainers is declared first so its afterAll (container stop) runs
+ * after Spring's (context close).
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@org.springframework.test.annotation.DirtiesContext
 class MockriftServingTests {
 
   @Container
@@ -282,5 +289,31 @@ class MockriftServingTests {
     assertThat(hit.statusCode()).isEqualTo(200);
     JsonNode body = json(hit.body());
     assertThat(body.get("id").asText()).isEqualTo("abc");
+  }
+
+  @Test
+  void backgroundWorkerCommitsTransitions() throws Exception {
+    publishDefinition("serving-worker", """
+        {"schemaVersion":"0.3","name":"worker",
+         "entities":[{"type":"job","states":["QUEUED","DONE"],"initialState":"QUEUED",
+           "transitions":[{"from":"QUEUED","to":"DONE","afterMs":300}]}],
+         "endpoints":[
+           {"method":"POST","path":"/jobs","entity":{"type":"job","action":"create"},
+            "response":{"status":202,"bodyJson":{"id":"{{instance.key}}","state":"{{instance.state}}"}}},
+           {"method":"GET","path":"/jobs/{id}","entity":{"type":"job","action":"read","keyPathParam":"id"},
+            "response":{"status":200,"bodyJson":{"state":"{{instance.state}}"}}}]}
+        """);
+    HttpResponse<String> created = mock(HttpRequest.newBuilder(
+        URI.create("http://127.0.0.1:" + listenerPort() + "/s/serving-worker/jobs"))
+        .POST(HttpRequest.BodyPublishers.ofString("{}")).build());
+    assertThat(created.statusCode()).isEqualTo(202);
+    String id = json(created.body()).get("id").asText();
+
+    org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(() -> {
+      HttpResponse<String> read = mock(HttpRequest.newBuilder(
+          URI.create("http://127.0.0.1:" + listenerPort() + "/s/serving-worker/jobs/" + id)).GET().build());
+      assertThat(read.statusCode()).isEqualTo(200);
+      assertThat(json(read.body()).get("state").asText()).isEqualTo("DONE");
+    });
   }
 }

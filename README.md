@@ -21,6 +21,7 @@ Then:
 - App health: `curl http://localhost:8080/api/v1/health` → `{"status":"UP"}`
 - Deep health (includes DB): `curl http://localhost:8080/actuator/health` → contains `"db":{"status":"UP"}`
 - Mock listener: `curl http://localhost:8081/s/__health` → `{"listener":"mockrift"}` (unknown paths 404)
+- The mock listener serves only `/s/...`; WireMock's `/__admin` API is disabled (every `/__admin` route answers 401) and no request journal is kept.
 - Teardown (keeps the data volume): `make down`
 
 Ports bind to `127.0.0.1` only. To expose them (not recommended — no auth ships in Phase 0), edit the `ports:` mappings in `compose.yaml`; the app logs a WARN on non-loopback binds (ADR-0005).

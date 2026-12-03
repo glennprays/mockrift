@@ -9,7 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -34,15 +33,22 @@ public class ServingEventListener {
     this.revisions = revisions;
   }
 
+  /**
+   * Publish and archive both reinstall: installSandbox serves the latest
+   * published revision, or ends the run and removes the stubs once the sandbox
+   * is archived. SandboxService.publish/archive run without a transaction, so
+   * this executes via fallbackExecution and each run change commits on its own.
+   */
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
   public void onServingEvent(ServingEvent event) {
-    switch (event.type()) {
-      case PUBLISH -> serving.installSandbox(event.sandboxId());
-      case ARCHIVE -> serving.removeSandbox(event.sandboxId());
-    }
+    serving.installSandbox(event.sandboxId());
   }
 
-  @Transactional
+  /**
+   * Non-transactional on purpose: each sandbox binds its run in its own
+   * transaction, so one failing sandbox neither rolls back the others nor
+   * holds every sandbox row lock until the loop ends.
+   */
   public void reinstallAll() {
     for (var sandbox : sandboxes.findAll()) {
       try {

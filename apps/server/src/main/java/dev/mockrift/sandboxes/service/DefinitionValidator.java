@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 
 /**
  * Shared validator for scenario-definition drafts (validate + publish).
- * Pass 1: JSON Schema 0.2 (classpath copy of contracts/scenario-schema.json).
+ * Pass 1: JSON Schema 0.3 (accepts 0.2 and 0.3 definitions; classpath copy of contracts/scenario-schema.json).
  * Pass 2: semantic rules — path templates, duplicate endpoints, delay range,
  * hop-by-hop response headers, and the template-helper whitelist.
  */
@@ -54,6 +54,10 @@ public class DefinitionValidator {
 
   private static final Pattern ANY_TEMPLATE = Pattern.compile("\\{\\{.*?}}", Pattern.DOTALL);
 
+  // Instance state helpers, accepted only on endpoints with an entity binding.
+  private static final Pattern INSTANCE_HELPER = Pattern.compile(
+      "\\{\\{\\s*instance\\.(?:key|state|createdAt|updatedAt)\\s*}}");
+
   private static final Pattern PATH_PARAM = Pattern.compile("\\{([A-Za-z0-9_]+)\\}");
 
   private final JsonSchema schema;
@@ -82,7 +86,9 @@ public class DefinitionValidator {
           msg.getMessage()));
     }
 
-    // --- semantic pass: runs on endpoints whose shape permits it ---
+    // --- semantic pass: runs on entities and endpoints whose shape permits it ---
+
+    Map<String, JsonNode> entities = validateEntities(node, errors);
 
     Set<String> seenEndpoints = new HashSet<>();
     JsonNode endpoints = node.get("endpoints");
@@ -96,13 +102,108 @@ public class DefinitionValidator {
             || !ep.path("response").isObject()) {
           continue; // shape violations already reported by the schema pass
         }
-        validateEndpoint(ep, pointer, seenEndpoints, errors);
+        validateEndpoint(ep, pointer, seenEndpoints, entities, errors);
       }
     }
     return errors.isEmpty() ? ValidationResult.ok() : ValidationResult.fail(errors);
   }
 
-  private void validateEndpoint(JsonNode ep, String pointer, Set<String> seen, List<ValidationError> errors) {
+  /**
+   * State-machine rules per entity. Returns entity type -> entity node for
+   * every entity whose type and states have a valid shape (the first entity
+   * wins on a duplicate type); others were already reported by the schema pass.
+   */
+  private Map<String, JsonNode> validateEntities(JsonNode node, List<ValidationError> errors) {
+    Map<String, JsonNode> byType = new LinkedHashMap<>();
+    JsonNode entities = node.get("entities");
+    if (entities == null || !entities.isArray()) {
+      return byType;
+    }
+    for (int i = 0; i < entities.size(); i++) {
+      JsonNode entity = entities.get(i);
+      if (entity == null || !entity.path("type").isTextual() || !entity.path("states").isArray()) {
+        continue;
+      }
+      String pointer = "/entities/" + i;
+      String type = entity.get("type").asText();
+      if (byType.containsKey(type)) {
+        errors.add(new ValidationError(pointer + "/type", "DUPLICATE_ENTITY_TYPE",
+            "entity type '" + type + "' is already declared"));
+      } else {
+        byType.put(type, entity);
+      }
+
+      Set<String> states = new HashSet<>();
+      entity.get("states").forEach(s -> {
+        if (s.isTextual()) {
+          states.add(s.asText());
+        }
+      });
+
+      JsonNode initial = entity.path("initialState");
+      if (initial.isTextual() && !states.contains(initial.asText())) {
+        errors.add(new ValidationError(pointer + "/initialState", "UNKNOWN_STATE",
+            "initialState '" + initial.asText() + "' is not one of the entity's states"));
+      }
+
+      // from -> to of the first transition per source state; self transitions
+      // are reported on their own and excluded from the cycle walk.
+      Map<String, String> next = new LinkedHashMap<>();
+      JsonNode transitions = entity.path("transitions");
+      if (transitions.isArray()) {
+        Set<String> seenFrom = new HashSet<>();
+        for (int j = 0; j < transitions.size(); j++) {
+          JsonNode t = transitions.get(j);
+          if (!t.path("from").isTextual() || !t.path("to").isTextual()) {
+            continue;
+          }
+          String tp = pointer + "/transitions/" + j;
+          String from = t.get("from").asText();
+          String to = t.get("to").asText();
+          if (!states.contains(from)) {
+            errors.add(new ValidationError(tp + "/from", "UNKNOWN_STATE",
+                "transition source '" + from + "' is not one of the entity's states"));
+          }
+          if (!states.contains(to)) {
+            errors.add(new ValidationError(tp + "/to", "UNKNOWN_STATE",
+                "transition target '" + to + "' is not one of the entity's states"));
+          }
+          if (from.equals(to)) {
+            errors.add(new ValidationError(tp + "/to", "SELF_TRANSITION",
+                "a transition must move to a different state"));
+          }
+          if (!seenFrom.add(from)) {
+            errors.add(new ValidationError(tp + "/from", "AMBIGUOUS_TRANSITION",
+                "state '" + from + "' already has a transition; each state may have at most one"));
+          } else if (!from.equals(to)) {
+            next.put(from, to);
+          }
+        }
+      }
+
+      if (initial.isTextual()) {
+        Set<String> visited = new HashSet<>();
+        String current = initial.asText();
+        visited.add(current);
+        for (int step = 0; step < states.size(); step++) {
+          String target = next.get(current);
+          if (target == null) {
+            break;
+          }
+          if (!visited.add(target)) {
+            errors.add(new ValidationError(pointer + "/transitions", "TRANSITION_CYCLE",
+                "transitions starting at '" + initial.asText() + "' revisit state '" + target + "'"));
+            break;
+          }
+          current = target;
+        }
+      }
+    }
+    return byType;
+  }
+
+  private void validateEndpoint(JsonNode ep, String pointer, Set<String> seen, Map<String, JsonNode> entities,
+      List<ValidationError> errors) {
     String method = ep.get("method").asText().toUpperCase(Locale.ROOT);
     String path = ep.get("path").asText();
 
@@ -156,36 +257,102 @@ public class DefinitionValidator {
       });
     }
 
+    // entity binding: create starts an instance (POST), read returns one (GET)
+    JsonNode entity = ep.get("entity");
+    boolean bound = entity != null && entity.isObject();
+    if (bound && entity.path("type").isTextual() && entity.path("action").isTextual()) {
+      validateEntityBinding(ep, entity, pointer, method, path, entities, errors);
+    }
+
     // template whitelist on bodyJson / body string values
     JsonNode bodyJson = response.get("bodyJson");
     if (bodyJson != null) {
-      checkTemplates(bodyJson, pointer + "/response/bodyJson", errors);
+      checkTemplates(bodyJson, pointer + "/response/bodyJson", bound, errors);
     }
     JsonNode bodyText = response.get("body");
     if (bodyText != null && bodyText.isTextual()) {
-      checkTemplatesInString(bodyText.asText(), pointer + "/response/body", errors);
+      checkTemplatesInString(bodyText.asText(), pointer + "/response/body", bound, errors);
     }
   }
 
-  private void checkTemplates(JsonNode node, String pointer, List<ValidationError> errors) {
+  private void validateEntityBinding(JsonNode ep, JsonNode entity, String pointer, String method, String path,
+      Map<String, JsonNode> entities, List<ValidationError> errors) {
+    String type = entity.get("type").asText();
+    String action = entity.get("action").asText();
+    JsonNode keyParam = entity.get("keyPathParam");
+    String keyPointer = pointer + "/entity/keyPathParam";
+
+    if (!entities.containsKey(type)) {
+      errors.add(new ValidationError(pointer + "/entity/type", "UNKNOWN_ENTITY_TYPE",
+          "entity type '" + type + "' is not declared in entities"));
+    }
+    if ("read".equals(action)) {
+      if (keyParam == null) {
+        errors.add(new ValidationError(keyPointer, "KEY_PARAM_REQUIRED",
+            "a read endpoint must name the path parameter that carries the instance key"));
+      } else if (keyParam.isTextual()) {
+        Set<String> pathParams = new HashSet<>();
+        Matcher m = PATH_PARAM.matcher(path);
+        while (m.find()) {
+          pathParams.add(m.group(1));
+        }
+        if (!pathParams.contains(keyParam.asText())) {
+          errors.add(new ValidationError(keyPointer, "KEY_PARAM_NOT_IN_PATH",
+              "path has no {" + keyParam.asText() + "} segment"));
+        }
+      }
+      if (!"GET".equals(method)) {
+        errors.add(new ValidationError(pointer + "/method", "ENTITY_METHOD_NOT_ALLOWED",
+            "a read endpoint must use GET"));
+      }
+    } else if ("create".equals(action)) {
+      if (keyParam != null) {
+        errors.add(new ValidationError(keyPointer, "KEY_PARAM_NOT_ALLOWED",
+            "a create endpoint generates the instance key; keyPathParam is not allowed"));
+      }
+      if (!"POST".equals(method)) {
+        errors.add(new ValidationError(pointer + "/method", "ENTITY_METHOD_NOT_ALLOWED",
+            "a create endpoint must use POST"));
+      }
+    }
+    JsonNode match = ep.get("match");
+    if (match != null && match.isObject() && !match.isEmpty()) {
+      errors.add(new ValidationError(pointer + "/match", "ENTITY_MATCH_NOT_ALLOWED",
+          "an endpoint with an entity binding cannot declare match conditions"));
+    }
+  }
+
+  private void checkTemplates(JsonNode node, String pointer, boolean instanceAllowed, List<ValidationError> errors) {
     if (node.isTextual()) {
-      checkTemplatesInString(node.asText(), pointer, errors);
+      checkTemplatesInString(node.asText(), pointer, instanceAllowed, errors);
     } else if (node.isObject()) {
-      node.fields().forEachRemaining(e -> checkTemplates(e.getValue(), pointer + "/" + e.getKey(), errors));
+      node.fields().forEachRemaining(e -> checkTemplates(e.getValue(), pointer + "/" + e.getKey(), instanceAllowed, errors));
     } else if (node.isArray()) {
       for (int i = 0; i < node.size(); i++) {
-        checkTemplates(node.get(i), pointer + "/" + i, errors);
+        checkTemplates(node.get(i), pointer + "/" + i, instanceAllowed, errors);
       }
     }
   }
 
-  private void checkTemplatesInString(String s, String pointer, List<ValidationError> errors) {
+  private void checkTemplatesInString(String s, String pointer, boolean instanceAllowed, List<ValidationError> errors) {
     Matcher any = ANY_TEMPLATE.matcher(s);
     while (any.find()) {
-      if (!HELPER_WHITELIST.matcher(any.group()).matches()) {
+      String template = any.group();
+      if (HELPER_WHITELIST.matcher(template).matches()) {
+        continue;
+      }
+      boolean instanceHelper = INSTANCE_HELPER.matcher(template).matches();
+      if (instanceHelper && instanceAllowed) {
+        continue;
+      }
+      if (instanceHelper) {
+        errors.add(new ValidationError(pointer, "INSTANCE_TEMPLATE_WITHOUT_ENTITY",
+            "template '" + template + "' reads instance state; only endpoints with an entity binding can use instance.*"));
+      } else {
         errors.add(new ValidationError(pointer, "TEMPLATE_HELPER_NOT_ALLOWED",
-            "template '" + any.group() + "' uses a helper outside the whitelist "
-                + "(request.path.*, request.query.*, jsonPath request.body '…', request.body, randomValue, now, uuid)"));
+            "template '" + template + "' uses a helper outside the whitelist "
+                + "(request.path.*, request.query.*, jsonPath request.body '…', request.body, randomValue, now, uuid, "
+                + "instance.key|state|createdAt|updatedAt on entity endpoints)"));
       }
     }
   }

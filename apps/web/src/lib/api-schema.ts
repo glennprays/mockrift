@@ -215,6 +215,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{id}/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        /** List simulation instances of the run serving the published revision, newest first */
+        get: operations["listInstances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{id}/playground": {
         parameters: {
             query?: never;
@@ -347,6 +366,37 @@ export interface components {
             };
             bodySnippet: string;
             latencyMs: number;
+        };
+        SimulationRun: {
+            /** Format: uuid */
+            id: string;
+            /** @description Published revision this run serves */
+            revision: number;
+            startedAt: string;
+        };
+        NextTransition: {
+            targetState: string;
+            dueAt: string;
+        };
+        Instance: {
+            entityType: string;
+            key: string;
+            state: string;
+            /**
+             * Format: int64
+             * @description Increments on every committed state change
+             */
+            version: number;
+            createdAt: string;
+            updatedAt: string;
+            /** @description The pending transition; null when the instance has none */
+            nextTransition: components["schemas"]["NextTransition"] | null;
+        };
+        InstanceList: {
+            /** @description The ACTIVE run; null when no published revision is being served */
+            run: components["schemas"]["SimulationRun"] | null;
+            items: components["schemas"]["Instance"][];
+            total: number;
         };
     };
     responses: {
@@ -753,6 +803,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestLogList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listInstances: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of instances; run is null when no published revision is served */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceList"];
                 };
             };
             400: components["responses"]["BadRequest"];

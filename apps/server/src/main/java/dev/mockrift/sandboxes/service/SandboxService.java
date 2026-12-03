@@ -7,6 +7,8 @@ import dev.mockrift.sandboxes.domain.SandboxRevision;
 import dev.mockrift.sandboxes.domain.SandboxRevisionRepository;
 import dev.mockrift.sandboxes.domain.SandboxRepository;
 import dev.mockrift.shared.api.ApiException;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -28,15 +30,21 @@ public class SandboxService {
   private final TransactionTemplate tx;
   private final DefinitionValidator validator;
   private final org.springframework.context.ApplicationEventPublisher events;
+  private final Clock clock;
 
   public SandboxService(SandboxRepository sandboxes, SandboxRevisionRepository revisions,
       TransactionTemplate tx, DefinitionValidator validator,
-      org.springframework.context.ApplicationEventPublisher events) {
+      org.springframework.context.ApplicationEventPublisher events, Clock clock) {
     this.sandboxes = sandboxes;
     this.revisions = revisions;
     this.tx = tx;
     this.validator = validator;
     this.events = events;
+    this.clock = clock;
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock);
   }
 
   public Sandbox create(String slug, String name) {
@@ -45,7 +53,7 @@ public class SandboxService {
       throw ApiException.conflict("DUPLICATE_SLUG", "sandbox slug '" + slug + "' already exists");
     }
     return tx.execute(status -> {
-      Sandbox sandbox = Sandbox.create(slug, name);
+      Sandbox sandbox = Sandbox.create(slug, name, now());
       Sandbox saved = sandboxes.save(sandbox);
       saved.markNotNew();
       return saved;
@@ -98,7 +106,7 @@ public class SandboxService {
     if (s.isArchived()) {
       throw ApiException.conflict("SANDBOX_ARCHIVED", "sandbox is already archived");
     }
-    s.archive();
+    s.archive(now());
     Sandbox saved = sandboxes.save(s);
     events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(id,
         dev.mockrift.simulation.service.ServingEvent.Type.ARCHIVE));
@@ -127,7 +135,7 @@ public class SandboxService {
         .findFirst()
         .map(r -> r.getRevision() + 1)
         .orElse(1);
-    return revisions.save(SandboxRevision.newDraft(sandboxId, next, definition, JsonbConfig.checksum(definition)));
+    return revisions.save(SandboxRevision.newDraft(sandboxId, next, definition, JsonbConfig.checksum(definition), now()));
   }
 
   public List<SandboxRevision> revisions(UUID sandboxId) {
@@ -152,7 +160,7 @@ public class SandboxService {
       throw new ApiException(org.springframework.http.HttpStatus.PRECONDITION_FAILED, "PRECONDITION_FAILED",
           "stale draft: expected If-Match " + actual + " but got " + expectedUpdatedAtEpochMillis);
     }
-    r.applyDefinition(definition, checksum);
+    r.applyDefinition(definition, checksum, now());
     return revisions.save(r);
   }
 
@@ -166,7 +174,7 @@ public class SandboxService {
       throw new ValidationException(vr.errors());
     }
     assignEndpointIds(r);
-    r.publish();
+    r.publish(now());
     SandboxRevision saved = revisions.save(r);
     events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(sandboxId,
         dev.mockrift.simulation.service.ServingEvent.Type.PUBLISH));
@@ -192,7 +200,7 @@ public class SandboxService {
       }
     }
     def.put("endpoints", mutable);
-    r.applyDefinition(def, JsonbConfig.checksum(def));
+    r.applyDefinition(def, JsonbConfig.checksum(def), now());
   }
 
   public DefinitionValidator.ValidationResult validateRevision(UUID sandboxId, int revision) {

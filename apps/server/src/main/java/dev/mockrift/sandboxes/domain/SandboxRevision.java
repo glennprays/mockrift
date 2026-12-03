@@ -49,16 +49,17 @@ public class SandboxRevision implements Persistable<UUID> {
   @Transient
   private boolean isNew;
 
-  public static SandboxRevision newDraft(UUID sandboxId, int nextRevision, Map<String, Object> definition, String checksum) {
+  public static SandboxRevision newDraft(UUID sandboxId, int nextRevision, Map<String, Object> definition, String checksum,
+      OffsetDateTime now) {
     SandboxRevision r = new SandboxRevision();
     r.id = UUID.randomUUID();
     r.sandboxId = sandboxId;
     r.revision = nextRevision;
     r.definition = writeJson(definition);
-    r.schemaVersion = "0.2";
+    r.schemaVersion = declaredSchemaVersion(definition, "0.2");
     r.status = STATUS_DRAFT;
     r.checksum = checksum;
-    r.createdAt = OffsetDateTime.now();
+    r.createdAt = now;
     r.updatedAt = r.createdAt;
     r.isNew = true;
     return r;
@@ -68,16 +69,27 @@ public class SandboxRevision implements Persistable<UUID> {
 
   public boolean isPublished() { return STATUS_PUBLISHED.equals(status); }
 
-  public void publish() {
+  public void publish(OffsetDateTime now) {
     this.status = STATUS_PUBLISHED;
-    this.publishedAt = OffsetDateTime.now();
+    this.publishedAt = now;
     this.updatedAt = this.publishedAt;
   }
 
-  public void applyDefinition(Map<String, Object> definition, String checksum) {
+  public void applyDefinition(Map<String, Object> definition, String checksum, OffsetDateTime now) {
     this.definition = writeJson(definition);
+    this.schemaVersion = declaredSchemaVersion(definition, this.schemaVersion);
     this.checksum = checksum;
-    this.updatedAt = OffsetDateTime.now();
+    this.updatedAt = now;
+  }
+
+  /**
+   * The definition's own schemaVersion string, or the fallback when absent or
+   * not a string. Drafts are not validated on save, so values longer than the
+   * 16-character column are ignored rather than failing the write.
+   */
+  private static String declaredSchemaVersion(Map<String, Object> definition, String fallback) {
+    Object declared = definition.get("schemaVersion");
+    return declared instanceof String s && s.length() <= 16 ? s : fallback;
   }
 
   /** Deserialized view of the stored definition JSON. */

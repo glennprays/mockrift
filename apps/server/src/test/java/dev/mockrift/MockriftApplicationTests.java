@@ -51,6 +51,8 @@ class MockriftApplicationTests {
     registry.add("spring.datasource.password", postgres::getPassword);
     // Ephemeral mock-listener port: multiple cached Spring contexts coexist.
     registry.add("mockrift.mock-listener.port", () -> 0);
+    // Cached contexts outlive this class's container; no background DB polling.
+    registry.add("mockrift.simulation.worker.enabled", () -> "false");
   }
 
   @Autowired
@@ -107,6 +109,27 @@ class MockriftApplicationTests {
 
     HttpResponse<String> unknown = get(port, "/s/unknown");
     assertThat(unknown.statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void mockListenerRejectsWireMockAdminApi() throws Exception {
+    int port = listenerPortHolder.port();
+
+    assertThat(get(port, "/__admin/mappings").statusCode()).isEqualTo(401);
+    assertThat(get(port, "/__admin/requests").statusCode()).isEqualTo(401);
+    assertThat(post(port, "/__admin/mappings", "{}").statusCode()).isEqualTo(401);
+    assertThat(post(port, "/__admin/shutdown", "").statusCode()).isEqualTo(401);
+
+    assertThat(get(port, "/s/__health").statusCode()).isEqualTo(200);
+  }
+
+  private HttpResponse<String> post(int port, String path, String body) throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
   }
 
   @Test

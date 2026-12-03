@@ -1,31 +1,25 @@
 # Session Handoff — overwrite only after completing a session
 
 ## Session
-Date: 2026-12-03. Agent: Main (omp). Plan: "Next steps after Phase 1" (merge PR #8 → PR A close-out → PR B management contract).
+Date: 2026-12-03. Agent: Main (omp). Plan: "P2-01: per-instance state machine" (Step 0 merges → PR A server → PR B web).
 
 ## Objective and scope
-Land Phase 1 on `dev`, fix the four post-PR #8 defects, and resolve D-005 so P2-01 can be planned. No Phase 2 functionality.
+Land PRs #9/#10, then deliver P2-01: entities with timed transitions, per-request instances on the listener, background worker, instances API; editor + Instances tab in PR B. Idempotency-Key handling is out of scope (follow-up plan).
 
 ## Actions taken / evidence
-1. PR #8 merged: `gh pr view 8` → `MERGEABLE` / `CLEAN`; `gh pr merge 8 --merge --delete-branch` → `dev` @ 541cf20 (merge commit, same style as PRs #5–#7). `git pull --ff-only origin dev`.
-2. Baseline on 541cf20: `./mvnw verify` → Tests run: 25, Failures: 0, BUILD SUCCESS; `make test-web` → lint 0 errors (2 pre-existing warnings), typecheck 0, 36/36, build exit 0.
-3. Branch `fix/104-p1-closeout` from 541cf20, PR #9 → `dev` (open, not merged):
-   - `3d73ad9` fix(runtime): deleted `ServingService.fallbackStub` (its `requestId` was fixed at install time). The listener catch-all is the only NO_MATCH source. Test-first: added a second `/s/serving-basic/nope` GET to `exactMatchTemplatedBodyAndFallback` asserting distinct UUID `requestId`s; observed red (`not to be equal to`) before the fix, green after. `republishDoesNotAccumulateStubs` now expects exactly 1 endpoint stub.
-   - `2fe0653` perf(runtime): `SandboxRepository.findBySlug`; `RequestLogCapture.resolveSandboxId` no longer scans `findAll()`. `MockriftRequestLogTests` 4/4 green.
-   - `b69f438` fix(scenario): payment example on schema 0.2. New `DefinitionValidatorTests`: `paymentExampleValidatesAgainstCurrentSchema` (observed red against the old 0.1-draft file with 3 schema violations, green on the new file) and `classpathSchemaMatchesContractFile`.
-   - `f32aa27` docs(decisions): ADR-0006 (D-005 → GET returns committed state, injectable UTC Clock, fake clock + eventual assertions); OPEN_DECISIONS and `02-domain-and-data.md` updated.
-4. Gates after the last code change on `fix/104-p1-closeout`: `cd apps/server && ./mvnw verify` → **Tests run: 27, Failures: 0, Errors: 0**, BUILD SUCCESS; `make test-web` → lint 0 errors (2 warnings), typecheck 0, **36/36**, build exit 0.
-5. Branch `feat/105-management-contract` from `fix/104-p1-closeout` (PR #9 unmerged, so stacked per plan contingency), PR #10 → `fix/104-p1-closeout` (open, not merged):
-   - `6d9bbf6` docs(api): `contracts/management-openapi.yaml` 0.1.0 = the 14 implemented operations (shapes checked against controllers, DTOs, `GlobalExceptionHandler`, `ApiException` call sites); `/api/v1/ai/drafts` removed. New `MockriftApplicationTests#managementContractListsExactlyTheImplementedOperations` (handler mappings vs YAML paths; `getPatternValues()` works on Spring Framework 7.0.10). Negative proof: deleting `/archive` from the YAML failed with `could not find ... ["POST /api/v1/sandboxes/{id}/archive"]`; restored.
-   - `7e2b1b5` build(web): `bun add -d openapi-typescript@7.13.0`; `--check` exists in 7.13.0 (`bunx openapi-typescript --help`), so `check:api` uses it: exit 0 on fresh output, exit 1 "Generated types are not up-to-date!" after appending a line. `src/lib/api-schema.ts` committed; ignored by eslint and `.prettierignore` (new); `make test-web` runs `check:api` first.
-   - `2c5dfdc` refactor(web): `api.ts` types alias `components["schemas"]` (plus a `RevisionList` alias replacing the inline type); all 13 request functions use `url<keyof paths>()`. Typecheck clean with no casts added. Compile-time proof: `/api/v1/sandbox/{id}` → `TS2345 ... not assignable to parameter of type 'keyof paths'`; reverted.
-6. Gates after the last code change on `feat/105-management-contract`: `cd apps/server && ./mvnw verify` → **Tests run: 28, Failures: 0, Errors: 0**, BUILD SUCCESS; `make test-web` → check:api 0, lint 0 errors (2 warnings), typecheck 0, **36/36**, build exit 0.
+1. Docker Desktop backend was unresponsive (`docker version` timed out; `/_ping` on the socket timed out); with the user's approval the stale `com.docker.*` processes were killed and Docker restarted → `docker version` 28.3.0.
+2. Step 0: `gh pr merge 9 --merge` (3b77b96); `gh pr edit 10 --base dev` → MERGEABLE/CLEAN; `gh pr merge 10 --merge --delete-branch` (725e4bb); `fix/104-p1-closeout` deleted locally and on origin. Baseline on 725e4bb: `./mvnw verify` 28/28, `make test-web` 36/36.
+3. PR #11 `feat/106-p2-instance-state` → `dev` (open, not merged), commits A1–A9 (see PR body). Each step ended with `./mvnw verify` green: 29 → 29 → 33 → 48 → 48 → 48 → 48 → 60 → 61.
+   - A1 test-first: `mockListenerRejectsWireMockAdminApi` red (`expected: 401 but was: 200`) before the config change.
+   - A5: the V3 statements the plan had not run (`instance_count`, `reserveInstance`, `cancelForRun`, claim without run join) were executed on `postgres:18-alpine` before the repositories were written; all behaved as planned (fallback not needed).
+   - A8: first run was green but logged `transition worker tick failed` from cached contexts whose container had stopped; fixed by `@DirtiesContext` on `MockriftServingTests` (the only class running the real worker) and `mockrift.simulation.worker.enabled=false` in the other three cached contexts → 0 tick failures.
+4. Gates after the last PR A code change: `cd apps/server && ./mvnw verify` → **Tests run: 61, Failures: 0, Errors: 0**, BUILD SUCCESS; `make test-web` → check:api 0, lint 0 errors (2 pre-existing warnings), typecheck 0, **36/36**, build exit 0.
+5. Manual e2e on `make up` with `examples/payment-provider/scenario.json` (slug `pay-e2e`): POST → PROCESSING; +11 s → SUCCESS; 8081 `/__admin/mappings` → 401; T2 created, `make down`, 12 s, `make up` → T1 and T2 both SUCCESS, `/instances` total 2, run.revision 1; T2 `updatedAt` (07:28:33.858Z) is after the app start (07:28:33Z), so the overdue transition committed after restart.
 
 ## Not done here (explicit)
-- PRs #9 and #10 not merged (left for review). Merge #9 first, then retarget #10 to `dev`.
-- P2-01 plan not written (next session).
+- PR #11 not merged (left for review).
+- Idempotency-Key handling (next plan), P2-02, P2-03.
 - No CI workflows (P0-04 deferred to Phase 4).
-- `api.ts` was not prettier-clean before this session either; formatting was left untouched (the gate does not run prettier).
 
 ## Risks and unresolved questions
-See CURRENT_STATE "Known risks". ADR-0006 has no test evidence until P2-01.
+See CURRENT_STATE "Known risks".

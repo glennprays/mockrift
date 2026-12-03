@@ -1,16 +1,50 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mockrift.dev/scenario-schema/0.2",
-  "title": "Mockrift Scenario Definition 0.2",
+  "$id": "https://mockrift.dev/scenario-schema/0.3",
+  "title": "Mockrift Scenario Definition 0.3",
   "type": "object",
   "required": ["schemaVersion", "name", "endpoints"],
   "properties": {
     "schemaVersion": {
-      "const": "0.2"
+      "enum": ["0.2", "0.3"]
     },
     "name": {
       "type": "string",
       "minLength": 1
+    },
+    "entities": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "states", "initialState"],
+        "properties": {
+          "type": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+          "states": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,31}$" }
+          },
+          "initialState": { "type": "string" },
+          "transitions": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from", "to", "afterMs"],
+              "properties": {
+                "from": { "type": "string" },
+                "to": { "type": "string" },
+                "afterMs": { "type": "integer", "minimum": 0, "maximum": 3600000 }
+              }
+            }
+          }
+        }
+      }
     },
     "endpoints": {
       "type": "array",
@@ -28,6 +62,16 @@
           "path": {
             "type": "string",
             "pattern": "^/"
+          },
+          "entity": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "action"],
+            "properties": {
+              "type": { "type": "string" },
+              "action": { "enum": ["create", "read"] },
+              "keyPathParam": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" }
+            }
           },
           "match": {
             "type": "object",
@@ -97,5 +141,12 @@
       "items": { "type": "string" }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": { "properties": { "schemaVersion": { "const": "0.2" } } },
+  "then": {
+    "properties": {
+      "entities": false,
+      "endpoints": { "items": { "properties": { "entity": false } } }
+    }
+  }
 }

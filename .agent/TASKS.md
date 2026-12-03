@@ -11,7 +11,7 @@ Status values: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`. Update status only with
 | P1-01 | DONE | 1 | Sandbox CRUD and published revisions | Isolated sandboxes, immutable published revisions — `./mvnw verify` green (CRUD/ETag-412/publish-immutable/422-shape) 2026-11-15 | P0-03 | PR #5 |
 | P1-02 | DONE | 1 | Mock HTTP routing and response | method/path/headers/body match; status/header/body/delay; 404 fallback — boot tests curl 8081 (match, precedence, fallback, delay, republish, archive) 2026-11-15 | P1-01 | PR #6 |
 | P1-03 | DONE | 1 | Request execution event log | Redacted, correlated request+response events persist — Authorization-absence + truncation + filter tests green; UI log with pagination 2026-11-15/16 | P1-02 | PRs #7, #8 |
-| P2-01 | TODO | 2 | Per-instance state machine | Two distinct transfers never share state; deterministic transitions | P1-02 |
+| P2-01 | IN_PROGRESS | 2 | Per-instance state machine | Two distinct transfers never share state; deterministic transitions — server slice (schema 0.3, V3 tables, listener create/read, transition worker, instances API) `./mvnw verify` 61/61 2026-12-03; UI slice (PR B) pending | P1-02 | PR #11 |
 | P2-02 | TODO | 2 | Durable callback outbox & leasing | Callback survives restart; parallel workers avoid double claim | P2-01 |
 | P2-03 | TODO | 2 | Fault profiles and reset | timeout/503/duplicate callback replay with reproducible seed | P2-02 |
 | P3-01 | TODO | 3 | AI schema generation | Prompt -> typed draft -> validation -> human approval -> publish | P1-01 |
