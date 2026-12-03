@@ -11,12 +11,13 @@ import org.springframework.stereotype.Repository;
 public class IdempotencyRepository {
 
   private static final RowMapper<IdempotencyRecord> MAPPER = (rs, n) -> {
-    int status = rs.getInt("response_status");
+    int rawStatus = rs.getInt("response_status");
+    Integer status = rs.wasNull() ? null : rawStatus; // wasNull() refers to the column read just before
     return new IdempotencyRecord(
         rs.getObject("id", UUID.class),
         rs.getObject("instance_id", UUID.class),
         rs.getString("request_hash"),
-        rs.wasNull() ? null : status,
+        status,
         rs.getString("response_headers"),
         rs.getBytes("response_body"),
         rs.getObject("expires_at", OffsetDateTime.class));
