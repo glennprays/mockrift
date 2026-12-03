@@ -9,17 +9,28 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.yaml.snakeyaml.Yaml;
 
 /**
  * P0-01 acceptance evidence (ADR-0003): proves Spring Boot 4.1.2,
@@ -105,5 +116,37 @@ class MockriftApplicationTests {
     assertThat(cl.getResource("org/springframework/ai/chat/model/ChatModel.class")).isNotNull();
     // ...but no chat model bean is autoconfigured while spring.ai.model.chat=none.
     assertThat(context.getBeansOfType(ChatModel.class)).isEmpty();
+  }
+
+  @Autowired
+  @Qualifier("requestMappingHandlerMapping")
+  RequestMappingHandlerMapping handlerMapping;
+
+  private static final Set<String> HTTP_METHOD_KEYS = Set.of("get", "post", "put", "patch", "delete");
+
+  @Test
+  void managementContractListsExactlyTheImplementedOperations() throws Exception {
+    Set<String> implemented = new HashSet<>();
+    for (RequestMappingInfo info : handlerMapping.getHandlerMethods().keySet()) {
+      for (String pattern : info.getPatternValues()) {
+        if (!pattern.startsWith("/api/v1/")) {
+          continue;
+        }
+        for (RequestMethod method : info.getMethodsCondition().getMethods()) {
+          implemented.add(method.name() + " " + pattern);
+        }
+      }
+    }
+
+    Map<String, Object> contract = new Yaml().load(
+        Files.readString(Path.of("..", "..", "contracts", "management-openapi.yaml")));
+    @SuppressWarnings("unchecked")
+    Map<String, Map<String, Object>> paths = (Map<String, Map<String, Object>>) contract.get("paths");
+    Set<String> declared = new HashSet<>();
+    paths.forEach((path, item) -> item.keySet().stream()
+        .filter(HTTP_METHOD_KEYS::contains)
+        .forEach(method -> declared.add(method.toUpperCase(Locale.ROOT) + " " + path)));
+
+    assertThat(declared).containsExactlyInAnyOrderElementsOf(implemented);
   }
 }

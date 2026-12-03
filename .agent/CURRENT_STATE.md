@@ -1,10 +1,10 @@
 # Current State — update every session
 
-Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#8). Phase 1 close-out PR (`fix/104-p1-closeout`) open. Phase 0 done except P0-04 (CI deferred to Phase 4 by decision; local documented gates are the replacement).
+Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#8). Close-out PR #9 and management-contract PR #10 (stacked on #9) open. Phase 0 done except P0-04 (CI deferred to Phase 4 by decision; local documented gates are the replacement).
 
 ## Branch/release
 - `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ 541cf20 (merge of PR #8).
-- No open Phase 1 feature PR. Open: **#9** `fix/104-p1-closeout` → `dev` (fresh NO_MATCH requestId, slug lookup in request-log capture, payment example on schema 0.2, ADR-0006 for D-005).
+- No open Phase 1 feature PR. Open: **#9** `fix/104-p1-closeout` → `dev` (fresh NO_MATCH requestId, slug lookup in request-log capture, payment example on schema 0.2, ADR-0006 for D-005); **#10** `feat/105-management-contract` → `fix/104-p1-closeout` (stacked: retarget to `dev` once #9 merges).
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
 - Latest tagged release: none. Current phase: Phase 1 done; Phase 2 next (P2-01 unblocked by ADR-0006).
 
@@ -16,20 +16,21 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#8).
 
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
-- Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources).
+- Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources), openapi-typescript 7.13.0 (dev; generates `src/lib/api-schema.ts`).
 
 ## Verified artifacts
-- `apps/server`: `./mvnw verify` → **Tests run: 27, Failures: 0** BUILD SUCCESS (2026-12-03, `fix/104-p1-closeout`; adds distinct-requestId NO_MATCH assertion, payment example schema validation, classpath-schema = contract-schema equality).
-- `apps/web`: `bun run lint && typecheck && test && build` all green — **36/36 tests**, lint 0 errors / 2 pre-existing warnings (2026-12-03).
+- `apps/server`: `./mvnw verify` → **Tests run: 28, Failures: 0** BUILD SUCCESS (2026-12-03, `feat/105-management-contract`; 27 from #9 + `managementContractListsExactlyTheImplementedOperations`).
+- `apps/web`: `make test-web` (`check:api && lint && typecheck && test && build`) all green — **36/36 tests**, lint 0 errors / 2 pre-existing warnings (2026-12-03).
+- Management contract: `contracts/management-openapi.yaml` (0.1.0) lists exactly the 14 implemented `/api/v1` operations; the server test fails naming any operation missing on either side (proven by deleting `/archive`). `/api/v1/ai/drafts` removed until P3-01.
+- Web client: types in `src/lib/api.ts` alias the generated `components["schemas"]`; every request path goes through `url<keyof paths>()`, so a path outside the contract fails `tsc` (proven with `/api/v1/sandbox/{id}` → TS2345). Regenerate with `bun run gen:api` after editing the contract; `check:api` fails on stale output.
 - Listener envelope semantics: the 404 NO_MATCH envelope comes only from the metadata-tagged, response-templated listener catch-all (priority 20000, fresh UUID requestId per response); no per-sandbox fallback stub exists. Unmatched hits on published, archived or unpublished sandboxes log as `matched=false`.
 - `examples/payment-provider/scenario.json` validates against schema 0.2 (stateless subset; state transitions need Phase 2).
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. Merge PR #9 (`fix/104-p1-closeout`) after review.
-2. PR B `feat/105-management-contract`: management OpenAPI contract = implemented API, generated web types (`openapi-typescript`), client bound to contract paths.
-3. P2-01 plan (schema 0.3 states/transitions, simulation tables, `Clock` bean per ADR-0006) before code.
-4. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
+1. Merge PR #9 (`fix/104-p1-closeout`), then retarget PR #10 to `dev` and merge it.
+2. P2-01 plan (schema 0.3 states/transitions, simulation tables, `Clock` bean per ADR-0006) before code; extend the contract and regenerate types for any new management endpoints.
+3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 
 ## Known risks
 - `typescript-eslint` blocks TS 7 — web TS pinned to 5.9 until support lands.
