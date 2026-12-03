@@ -19,4 +19,4 @@ test-server:
 	cd apps/server && ./mvnw -q verify
 
 test-web:
-	cd apps/web && bun run lint && bun run typecheck && bun run test && bun run build
+	cd apps/web && bun run check:api && bun run lint && bun run typecheck && bun run test && bun run build
