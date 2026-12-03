@@ -114,13 +114,13 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
   const nextLoadedKey = draft.data ? `${draft.data.sandboxId}:${draft.data.revision}` : null;
   if (draft.data && nextLoadedKey !== loadedKey) {
     const loaded = (draft.data.definition ?? null) as Partial<Definition> | null;
+    // Keep every field the editor does not edit (entities, scenarios,
+    // extension keys, …) so a save never erases it.
     const normalized: Definition = {
-      schemaVersion: "0.2",
+      ...(loaded ?? {}),
+      schemaVersion: loaded?.schemaVersion === "0.3" ? "0.3" : "0.2",
       name: typeof loaded?.name === "string" ? loaded.name : "",
       endpoints: Array.isArray(loaded?.endpoints) ? loaded.endpoints : [],
-      scenarios: Array.isArray(loaded?.scenarios) ? loaded.scenarios : undefined,
-      assumptions: Array.isArray(loaded?.assumptions) ? loaded.assumptions : undefined,
-      warnings: Array.isArray(loaded?.warnings) ? loaded.warnings : undefined,
     };
     setLoadedKey(nextLoadedKey);
     setDefinition(normalized);
@@ -148,7 +148,6 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     }
     return {
       ...structuredClone(definition),
-      schemaVersion: "0.2",
       // Preserve the exact field value: an empty name must reach the server
       // validator (schema requires minLength 1) instead of being masked here.
       name: definition.name,

@@ -698,4 +698,56 @@ describe("RevisionEditor", () => {
     expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
   });
+
+  it("preserves entities, schema version and unknown fields on save", async () => {
+    const entities = [
+      {
+        type: "transfer",
+        states: ["PROCESSING", "SUCCESS"],
+        initialState: "PROCESSING",
+        transitions: [{ from: "PROCESSING", to: "SUCCESS", afterMs: 10000 }],
+      },
+    ];
+    const endpointEntity = { type: "transfer", action: "create" };
+    const definition = {
+      schemaVersion: "0.3",
+      name: "stateful",
+      "x-note": "keep",
+      entities,
+      endpoints: [{ method: "POST", path: "/transfers", entity: endpointEntity, response: { status: 202 } }],
+    };
+    const putBodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input.endsWith("/revisions")) {
+          return jsonResponse(revisionList("sb-1"));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse({ ...revisionBody("sb-1", "stateful"), schemaVersion: "0.3", definition }, 200, {
+            ETag: '"1"',
+          });
+        }
+        if (input.endsWith("/drafts/1") && init?.method === "PUT") {
+          const body = JSON.parse(init.body as string) as Record<string, unknown>;
+          putBodies.push(body);
+          return jsonResponse({ ...revisionBody("sb-1", "renamed"), definition: body }, 200, { ETag: '"2"' });
+        }
+        return jsonResponse({});
+      }),
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeInTheDocument());
+
+    fireEvent.change(screen.getByTestId("mock-name-input"), { target: { value: "renamed" } });
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+
+    const saved = putBodies[0]!;
+    expect(saved.schemaVersion).toBe("0.3");
+    expect(saved.name).toBe("renamed");
+    expect(saved.entities).toEqual(entities);
+    expect((saved.endpoints as Array<{ entity?: unknown }>)[0]?.entity).toEqual(endpointEntity);
+    expect(saved["x-note"]).toBe("keep");
+  });
 });
