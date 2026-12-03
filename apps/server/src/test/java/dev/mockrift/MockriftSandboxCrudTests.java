@@ -118,6 +118,12 @@ class MockriftSandboxCrudTests {
     HttpResponse<String> missing = send("GET", "/api/v1/sandboxes/" + java.util.UUID.randomUUID(), null);
     assertThat(missing.statusCode()).isEqualTo(404);
     assertThat(json(missing.body()).get("error").get("code").asText()).isEqualTo("NOT_FOUND");
+
+    // @Valid body violation -> canonical 400 (not 500 INTERNAL)
+    HttpResponse<String> invalid = send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"\",\"slug\":\"Bad_Slug!\"}");
+    assertThat(invalid.statusCode()).isEqualTo(400);
+    assertThat(json(invalid.body()).get("error").get("code").asText()).isEqualTo("BAD_REQUEST");
   }
 
   @Test
@@ -190,6 +196,10 @@ class MockriftSandboxCrudTests {
     JsonNode result = json(v.body());
     assertThat(result.get("valid").asBoolean()).isFalse();
     JsonNode errors = result.get("errors");
+    assertThat(errors.get(0).has("pointer")).isTrue();
+    assertThat(errors.get(0).get("pointer").asText()).startsWith("/");
+    assertThat(errors.get(0).has("code")).isTrue();
+    assertThat(errors.get(0).has("message")).isTrue();
     assertThat(errors.size()).isGreaterThanOrEqualTo(3);
     String allPointers = errors.toString();
     assertThat(allPointers).contains("delayMs");
@@ -217,6 +227,37 @@ class MockriftSandboxCrudTests {
 
     HttpResponse<String> draft = send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
     assertThat(draft.statusCode()).isEqualTo(409);
+  }
+
+  @Test
+  void listDefaultExcludesArchivedAndAllIsExplicit() throws Exception {
+    String active = json(send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"ActiveOne\",\"slug\":\"list-active\"}").body()).get("id").asText();
+    String archived = json(send("POST", "/api/v1/sandboxes",
+        "{\"name\":\"ArchivedOne\",\"slug\":\"list-archived\"}").body()).get("id").asText();
+    send("POST", "/api/v1/sandboxes/" + archived + "/archive", null);
+
+    // default (no status param): ACTIVE only
+    JsonNode def = json(send("GET", "/api/v1/sandboxes", null).body());
+    assertThat(def.get("items").toString()).contains("list-active").doesNotContain("list-archived");
+
+    // explicit ARCHIVED filter: only archived
+    JsonNode arch = json(send("GET", "/api/v1/sandboxes?status=ARCHIVED", null).body());
+    assertThat(arch.get("items").toString()).contains("list-archived").doesNotContain("list-active");
+
+    // explicit ALL: both
+    JsonNode all = json(send("GET", "/api/v1/sandboxes?status=ALL", null).body());
+    assertThat(all.get("items").toString()).contains("list-active").contains("list-archived");
+
+    assertThat(active).isNotBlank();
+  }
+
+  @Test
+  void spaDeepLinkFallsBackToIndexHtml() throws Exception {
+    HttpResponse<String> res = send("GET", "/sandboxes/deep-link-id/requests", null);
+    assertThat(res.statusCode()).isEqualTo(200);
+    assertThat(res.headers().firstValue("Content-Type").orElse("")).contains("text/html");
+    assertThat(res.body()).contains("<div id=\"root\">");
   }
 
   private String getDraftEtag(String id, int revision) throws Exception {

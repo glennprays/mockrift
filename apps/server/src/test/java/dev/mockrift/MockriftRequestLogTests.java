@@ -144,4 +144,44 @@ class MockriftRequestLogTests {
     assertThat(entry.get("request").get("truncated").asBoolean()).isTrue();
     assertThat(entry.get("request").get("bodySnippet").asText().length()).isLessThanOrEqualTo(16 * 1024);
   }
+
+  @Test
+  void catchAllHitsLogAsUnmatched() throws Exception {
+    String id = publishOneEndpoint("log-catchall");
+
+    // hit a path the sandbox does not cover -> listener catch-all serves it
+    HttpResponse<String> miss = http.send(HttpRequest.newBuilder(
+        URI.create("http://127.0.0.1:" + listenerPort() + "/s/log-catchall/ghost")).GET().build(),
+        HttpResponse.BodyHandlers.ofString());
+    assertThat(miss.statusCode()).isEqualTo(404);
+    assertThat(json(miss.body()).get("error").get("code").asText()).isEqualTo("NO_MATCH");
+
+    Thread.sleep(300);
+    HttpResponse<String> list = mgmt("GET", "/api/v1/sandboxes/" + id + "/requests?matched=false", null);
+    assertThat(list.statusCode()).isEqualTo(200);
+    JsonNode unmatched = json(list.body()).get("items");
+    assertThat(unmatched.size()).isGreaterThanOrEqualTo(1);
+    assertThat(unmatched.get(0).get("matched").asBoolean()).isFalse();
+    assertThat(unmatched.get(0).get("url").asText()).contains("/ghost");
+  }
+
+  @Test
+  void archivedSandboxHitsLogAsUnmatched() throws Exception {
+    String id = publishOneEndpoint("log-archived");
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/archive", null).statusCode()).isEqualTo(200);
+
+    HttpResponse<String> after = http.send(HttpRequest.newBuilder(
+        URI.create("http://127.0.0.1:" + listenerPort() + "/s/log-archived/echo"))
+        .POST(HttpRequest.BodyPublishers.ofString("{}")).build(),
+        HttpResponse.BodyHandlers.ofString());
+    assertThat(after.statusCode()).isEqualTo(404);
+    assertThat(json(after.body()).get("error").get("code").asText()).isEqualTo("NO_MATCH");
+
+    Thread.sleep(300);
+    HttpResponse<String> list = mgmt("GET", "/api/v1/sandboxes/" + id + "/requests", null);
+    assertThat(list.statusCode()).isEqualTo(200);
+    JsonNode items = json(list.body()).get("items");
+    assertThat(items.size()).isGreaterThanOrEqualTo(1);
+    assertThat(items.get(0).get("matched").asBoolean()).isFalse();
+  }
 }

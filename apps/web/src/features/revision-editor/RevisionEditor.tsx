@@ -1,0 +1,882 @@
+import * as React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import {
+  createDraft,
+  fetchRevisions,
+  fetchRevision,
+  publishDraft,
+  updateDraft,
+  validateDraft,
+  type ApiErrorBody,
+  type Definition,
+  type EndpointDef,
+  type ValidationError,
+} from "@/lib/api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+
+type ServerErrors = ApiErrorBody["error"]["details"];
+type MatchSection = "query" | "headers" | "bodyJsonPath";
+const MATCH_SECTIONS: Array<{ id: MatchSection; label: string; keyHint: string }> = [
+  { id: "query", label: "Query match", keyHint: "currency" },
+  { id: "headers", label: "Header match", keyHint: "X-Channel" },
+  { id: "bodyJsonPath", label: "Body JSONPath match", keyHint: "$.currency" },
+];
+
+function emptyEndpoint(): EndpointDef {
+  return { method: "GET", path: "/", response: { status: 200 } };
+}
+
+/** Normalizes a ValidationMessage detail into a field pointer. */
+function pointerOf(e: ValidationError): string {
+  return e.pointer ?? "";
+}
+
+/**
+ * Normalizes any thrown value into displayable errors. API failures carry the
+ * canonical {code,message,details} shape; network/unknown failures become a
+ * NETWORK_ERROR entry instead of crashing the handler.
+ */
+function toDisplayErrors(err: unknown): ServerErrors {
+  const e = err as Partial<ApiErrorBody["error"]> | null;
+  if (e && typeof e === "object" && typeof e.message === "string") {
+    const details = Array.isArray(e.details) ? e.details : [];
+    return details.length > 0
+      ? details
+      : [{ code: e.code ?? "ERROR", message: e.message }];
+  }
+  const message = err instanceof Error ? err.message : "request failed";
+  return [{ code: "NETWORK_ERROR", message }];
+}
+
+function errorSummary(err: unknown): string {
+  return toDisplayErrors(err)[0]?.message ?? "request failed";
+}
+
+export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
+  const queryClient = useQueryClient();
+  const revisions = useQuery({ queryKey: ["revisions", sandboxId], queryFn: ({ signal }) => fetchRevisions(sandboxId, signal) });
+
+  const openDraft = React.useMemo(
+    () => revisions.data?.items.find((r) => r.status === "DRAFT") ?? null,
+    [revisions.data],
+  );
+  const published = React.useMemo(
+    () => revisions.data?.items.find((r) => r.status === "PUBLISHED") ?? null,
+    [revisions.data],
+  );
+
+  const draft = useQuery({
+    queryKey: ["revision", sandboxId, openDraft?.revision],
+    queryFn: ({ signal }) => fetchRevision(sandboxId, openDraft!.revision, signal),
+    enabled: openDraft != null,
+  });
+
+  const [definition, setDefinition] = React.useState<Definition | null>(null);
+  const [etag, setEtag] = React.useState<string | null>(null);
+  const [dirty, setDirty] = React.useState(false);
+  const [errors, setErrors] = React.useState<ServerErrors>([]);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  // Loaded identity: sandboxId + revision. Guards against reusing editor state
+  // when navigating between sandboxes whose open drafts share a revision number.
+  const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
+  // Live identity for async guards: closures created in an earlier render
+  // would otherwise compare against a stale loadedKey snapshot.
+  const loadedKeyRef = React.useRef<string | null>(null);
+  // Stable per-endpoint client keys so React unmounts/remounts cards on
+  // add/remove instead of shifting local input state to the wrong endpoint.
+  // Key sequence lives in state (not a ref) so render-phase updates stay pure.
+  const [endpointKeys, setEndpointKeys] = React.useState<string[]>([]);
+  const [keySeq, setKeySeq] = React.useState(0);
+  const nextKeys = (count: number): { keys: string[]; seq: number } => {
+    const keys = Array.from({ length: count }, (_, i) => `ek-${keySeq + i + 1}`);
+    return { keys, seq: keySeq + count };
+  };
+  // Endpoint keys with invalid body JSON; blocks Save/Publish while non-empty.
+  const [invalidBodies, setInvalidBodies] = React.useState<React.Key[]>([]);
+
+  // Load draft content into editor state exactly once per sandbox+revision
+  // (render-phase derivation, no setState-in-effect).
+  const nextLoadedKey = draft.data ? `${draft.data.sandboxId}:${draft.data.revision}` : null;
+  if (draft.data && nextLoadedKey !== loadedKey) {
+    const loaded = (draft.data.definition ?? null) as Partial<Definition> | null;
+    const normalized: Definition = {
+      schemaVersion: "0.2",
+      name: typeof loaded?.name === "string" ? loaded.name : "",
+      endpoints: Array.isArray(loaded?.endpoints) ? loaded.endpoints : [],
+      scenarios: Array.isArray(loaded?.scenarios) ? loaded.scenarios : undefined,
+      assumptions: Array.isArray(loaded?.assumptions) ? loaded.assumptions : undefined,
+      warnings: Array.isArray(loaded?.warnings) ? loaded.warnings : undefined,
+    };
+    setLoadedKey(nextLoadedKey);
+    setDefinition(normalized);
+    setEtag(draft.data._etag ?? null);
+    setDirty(false);
+    setInvalidBodies([]);
+    const fresh = nextKeys(normalized.endpoints.length);
+    setEndpointKeys(fresh.keys);
+    setKeySeq(fresh.seq);
+  }
+  // Live identity for async guards, synced after commit (ref writes during
+  // render are forbidden). Route changes invalidate the ref BEFORE the new
+  // draft loads, so a stale in-flight response that resolves early in the new
+  // sandbox can never match and apply.
+  React.useEffect(() => {
+    loadedKeyRef.current = null;
+  }, [sandboxId, openDraft?.revision]);
+  React.useEffect(() => {
+    loadedKeyRef.current = nextLoadedKey;
+  }, [nextLoadedKey]);
+
+  function currentDraftDefinition(): Definition {
+    if (!definition) {
+      throw new Error("draft is still loading");
+    }
+    return {
+      ...structuredClone(definition),
+      schemaVersion: "0.2",
+      // Preserve the exact field value: an empty name must reach the server
+      // validator (schema requires minLength 1) instead of being masked here.
+      name: definition.name,
+      endpoints: definition.endpoints,
+    };
+  }
+
+  async function persistCurrentDraft(): Promise<{ applied: boolean }> {
+    if (!openDraft) {
+      throw new Error("draft is not open");
+    }
+    // Capture the request identity: if the user navigates to another sandbox
+    // or revision while the PUT is in flight, the stale response must not
+    // overwrite the newly loaded editor state. Compare against the LIVE
+    // identity (ref), not this closure's snapshot of loadedKey.
+    const data = await updateDraft(sandboxId, openDraft.revision, etag ?? "", currentDraftDefinition());
+    const applied = loadedKeyRef.current === `${sandboxId}:${openDraft.revision}`;
+    if (applied) {
+      setEtag(data._etag ?? null);
+      setDefinition(data.definition as Definition);
+      setDirty(false);
+    }
+    return { applied };
+  }
+
+  function mutate(fn: (def: Definition) => Definition) {
+    if (!definition) {
+      return;
+    }
+    const next = fn(structuredClone(definition));
+    setDefinition(next);
+    if (next.endpoints.length > endpointKeys.length) {
+      const added = nextKeys(next.endpoints.length - endpointKeys.length);
+      setEndpointKeys([...endpointKeys, ...added.keys]);
+      setKeySeq(added.seq);
+    }
+    setDirty(true);
+    setErrors([]);
+    setActionError(null);
+    setNotice(null);
+  }
+
+  function updateEndpoint(index: number, patch: Partial<EndpointDef>) {
+    mutate((d) => {
+      d.endpoints[index] = { ...d.endpoints[index], ...patch };
+      return d;
+    });
+  }
+
+  function removeEndpoint(index: number) {
+    mutate((d) => {
+      d.endpoints.splice(index, 1);
+      return d;
+    });
+    // Key removal must match the spliced position, not the tail, so the
+    // remaining cards keep their identity (and invalidBodies stays aligned).
+    setEndpointKeys(endpointKeys.filter((_, i) => i !== index));
+    setInvalidBodies((keys) => {
+      const dropped = endpointKeys[index];
+      return dropped == null ? keys : keys.filter((k) => k !== dropped);
+    });
+  }
+
+  function markBodyValidity(key: React.Key | null, valid: boolean) {
+    if (key == null) {
+      return;
+    }
+    setInvalidBodies((keys) => (valid ? keys.filter((k) => k !== key) : keys.includes(key) ? keys : [...keys, key]));
+  }
+
+  /** Wraps a draft-scoped mutation body so stale failures are recognizable. */
+  function withRequestKey<T>(key: string, run: () => Promise<T>): Promise<T> {
+    return run().catch((err: unknown) => {
+      const e = err as { requestKey?: string } | null;
+      if (e != null && typeof e === "object" && !("requestKey" in e)) {
+        Object.defineProperty(e, "requestKey", { value: key, enumerable: false });
+      }
+      throw err;
+    });
+  }
+
+  const onMutationError = (err: unknown) => {
+    // Stale failures (identity changed mid-flight) must not paint the new
+    // sandbox's UI. Persist wraps the request key into the error object.
+    const captured = (err as { requestKey?: string } | null)?.requestKey;
+    if (captured != null && captured !== loadedKeyRef.current) {
+      return;
+    }
+    setNotice(null);
+    const display = toDisplayErrors(err);
+    if (display.length > 1 || display[0]?.pointer != null) {
+      setErrors(display);
+      setActionError(null);
+    } else {
+      setErrors([]);
+      setActionError(`${display[0]?.code ?? "ERROR"}: ${display[0]?.message ?? "request failed"}`);
+    }
+  };
+
+  const save = useMutation({
+    mutationFn: () => withRequestKey(`${sandboxId}:${openDraft!.revision}`, persistCurrentDraft),
+    onSuccess: ({ applied }) => {
+      // A superseded save (identity changed mid-flight) must not announce on
+      // the newly loaded sandbox.
+      if (applied) {
+        setActionError(null);
+        setNotice("Draft saved.");
+      }
+    },
+    onError: onMutationError,
+  });
+
+  const validate = useMutation({
+    mutationFn: async () => {
+      const key = `${sandboxId}:${openDraft!.revision}`;
+      if (dirty) {
+        const { applied } = await withRequestKey(key, () => persistCurrentDraft());
+        if (!applied) {
+          return null; // superseded; onSuccess drops it
+        }
+      }
+      return withRequestKey(key, () => validateDraft(sandboxId, openDraft!.revision));
+    },
+    onSuccess: (res) => {
+      if (res == null) {
+        return;
+      }
+      // Superseded results (identity changed mid-flight) are dropped.
+      if (loadedKeyRef.current === null || loadedKeyRef.current !== `${sandboxId}:${openDraft?.revision}`) {
+        return;
+      }
+      setActionError(null);
+      setErrors(res.valid ? [] : res.errors);
+      setNotice(res.valid ? "Definition is valid." : null);
+    },
+    onError: onMutationError,
+  });
+
+  const publish = useMutation({
+    mutationFn: async () => {
+      const key = `${sandboxId}:${openDraft!.revision}`;
+      if (dirty) {
+        const { applied } = await withRequestKey(key, () => persistCurrentDraft());
+        if (!applied) {
+          return null; // superseded; onSuccess drops it
+        }
+      }
+      await withRequestKey(key, () => publishDraft(sandboxId, openDraft!.revision));
+      return key;
+    },
+    onSuccess: (key) => {
+      if (key !== loadedKeyRef.current) {
+        return;
+      }
+      setActionError(null);
+      setNotice("Revision published.");
+      return queryClient.invalidateQueries({ queryKey: ["revisions", sandboxId] });
+    },
+    onError: onMutationError,
+  });
+  const newDraft = useMutation({
+    mutationFn: () => createDraft(sandboxId, published?.revision),
+    onSuccess: () => {
+      setActionError(null);
+      return queryClient.invalidateQueries({ queryKey: ["revisions", sandboxId] });
+    },
+    onError: onMutationError,
+  });
+
+  // Identity gate: actions and editor are inert until the loaded editor state
+  // matches the currently open draft of this sandbox (prevents stale
+  // definition/ETag from the previous sandbox or revision being saved).
+  const identityReady = openDraft != null && loadedKey === `${sandboxId}:${openDraft.revision}`;
+  // While a save/validate/publish round-trip is in flight the editor inputs
+  // are disabled: a local edit made after the request snapshot would be
+  // clobbered by the response handler (setDefinition + setDirty(false)).
+  const saving = save.isPending || validate.isPending || publish.isPending;
+  const inputsDisabled = !identityReady || saving;
+
+  const actionButtons = openDraft ? (
+    <div className="flex gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => validate.mutate()}
+        disabled={!identityReady || saving || invalidBodies.length > 0}
+      >
+        {validate.isPending ? "Validating…" : "Validate"}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => save.mutate()}
+        disabled={!identityReady || saving || invalidBodies.length > 0}
+      >
+        {save.isPending ? "Saving…" : "Save draft"}
+      </Button>
+      <Button
+        size="sm"
+        onClick={() => {
+          if (window.confirm("Publish freezes this revision and installs it on the mock listener.")) {
+            publish.mutate();
+          }
+        }}
+        disabled={!identityReady || saving || invalidBodies.length > 0}
+      >
+        {publish.isPending ? "Publishing…" : "Publish"}
+      </Button>
+    </div>
+  ) : (
+    <Button onClick={() => newDraft.mutate()} disabled={newDraft.isPending}>
+      {newDraft.isPending ? "Opening…" : "New draft"}
+    </Button>
+  );
+
+  if (revisions.isPending) {
+    return (
+      <section className="space-y-4" data-testid="revision-editor">
+        <p className="text-sm text-muted-foreground">Loading revisions…</p>
+      </section>
+    );
+  }
+  if (revisions.isError) {
+    return (
+      <section className="space-y-4" data-testid="revision-editor">
+        <p role="alert" className="text-sm text-destructive">{errorSummary(revisions.error)}</p>
+      </section>
+    );
+  }
+
+  // JSON preview of the current editor state
+  const preview = definition ? JSON.stringify(definition, null, 2) : "";
+  // Root-level /name errors anchor on the mock name input.
+  const nameError = errors.find((e) => pointerOf(e) === "/name")?.message ?? null;
+
+  return (
+    <section className="space-y-4" data-testid="revision-editor">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          {revisions.data.items.slice(0, 5).map((r) => (
+            <Badge key={r.revision} variant={r.status === "PUBLISHED" ? "success" : "secondary"}>
+              rev {r.revision} · {r.status}
+            </Badge>
+          ))}
+        </div>
+        {actionButtons}
+      </div>
+
+      {notice && <p className="text-sm text-emerald-600" data-testid="editor-notice">{notice}</p>}
+      {actionError && (
+        <p role="alert" className="text-sm text-destructive" data-testid="mutation-error">
+          {actionError}
+        </p>
+      )}
+      {errors.length > 0 && (
+        <Card className="border-destructive" data-testid="validation-errors">
+          <CardHeader>
+            <CardTitle className="text-destructive">Validation failed</CardTitle>
+            <CardDescription>{errors.length} problem{errors.length === 1 ? "" : "s"} found.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {errors.map((e, i) => (
+              <p key={i} className="text-sm text-destructive" role="alert">
+                <span className="font-mono text-xs">{e.pointer ?? "(definition)"}</span> — {e.code}: {e.message}
+              </p>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {openDraft == null ? (
+        <Card>
+          <CardContent className="pt-6">
+            <p className="text-sm text-muted-foreground" data-testid="no-open-draft">
+              No open draft.{" "}
+              {published
+                ? `Latest published revision is ${published.revision} — open a new draft to iterate.`
+                : "Create the first draft to define endpoints."}
+            </p>
+          </CardContent>
+        </Card>
+      ) : draft.isError ? (
+        <p role="alert" className="text-sm text-destructive" data-testid="draft-error">
+          {errorSummary(draft.error)}
+        </p>
+      ) : identityReady && definition ? (
+        <fieldset disabled={inputsDisabled} className="min-w-0">
+          <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="mock-name">Mock name</Label>
+              <Input
+                id="mock-name"
+                data-testid="mock-name-input"
+                value={definition.name}
+                onChange={(e) => mutate((d) => ({ ...d, name: e.target.value }))}
+                className="max-w-sm"
+                aria-invalid={nameError != null}
+                aria-describedby={nameError != null ? "mock-name-error" : undefined}
+              />
+              {nameError && (
+                <p id="mock-name-error" className="text-xs text-destructive">
+                  {nameError}
+                </p>
+              )}
+            </div>
+
+            {definition.endpoints.map((ep, i) => (
+              <EndpointCard
+                key={endpointKeys[i] ?? i}
+                index={i}
+                endpoint={ep}
+                onChange={(patch) => updateEndpoint(i, patch)}
+                onRemove={() => removeEndpoint(i)}
+                onBodyValidityChange={(valid) => markBodyValidity(endpointKeys[i] ?? null, valid)}
+                errorFor={fieldPointer(i, errors)}
+              />
+            ))}
+
+            <Button
+              variant="secondary"
+              onClick={() =>
+                mutate((d) => {
+                  d.endpoints.push(emptyEndpoint());
+                  return d;
+                })
+              }
+            >
+              Add endpoint
+            </Button>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Definition preview</CardTitle>
+              <CardDescription className="text-xs">Read-only; saved server-side on publish.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs" data-testid="definition-preview">
+                {preview}
+              </pre>
+            </CardContent>
+          </Card>
+          </div>
+        </fieldset>
+      ) : (
+        <p className="text-sm text-muted-foreground">Loading draft…</p>
+      )}
+    </section>
+  );
+}
+
+/** Collects server errors for one endpoint into a subfield -> message record. */
+function fieldPointer(index: number, errors: ServerErrors): Record<string, string> {
+  const out: Record<string, string> = {};
+  const prefix = `/endpoints/${index}`;
+  for (const e of errors) {
+    const p = pointerOf(e);
+    if (p === prefix) {
+      out["_self"] = `${e.code}: ${e.message}`;
+    } else if (p.startsWith(prefix + "/")) {
+      out[p.slice(prefix.length + 1)] = `${e.code}: ${e.message}`;
+    }
+  }
+  return out;
+}
+
+/** Renders one field-anchored validation message with an id for aria-describedby. */
+function FieldError({ field, index, errorFor }: { field: string; index: number; errorFor: Record<string, string> }) {
+  const message = errorFor[field];
+  if (!message) {
+    return null;
+  }
+  const id = `ep-${index}-${field.replace(/[^a-zA-Z0-9-]/g, "-")}-error`;
+  return (
+    <p id={id} className="text-xs text-destructive">
+      {message}
+    </p>
+  );
+}
+
+/** Editable key/value rows plus an add row; commits are atomic. */
+function KeyValueEditor({
+  section,
+  entries,
+  onCommit,
+  fieldBase,
+  index,
+  errorFor,
+}: {
+  section: string;
+  entries: Array<[string, string]>;
+  onCommit: (from: string, to: string, value: string, remove: boolean) => void;
+  fieldBase: string;
+  index: number;
+  errorFor: Record<string, string>;
+}) {
+  const [addKey, setAddKey] = React.useState("");
+  const [addValue, setAddValue] = React.useState("");
+
+  function add() {
+    const key = addKey.trim();
+    if (key) {
+      // Add inserts even with an empty value; removal uses the × button.
+      onCommit(key, key, addValue, false);
+      setAddKey("");
+      setAddValue("");
+    }
+  }
+
+  function errorIdFor(field: string): string | undefined {
+    return errorFor[`${fieldBase}/${field}`] != null
+      ? `ep-${index}-${`${fieldBase}/${field}`.replace(/[^a-zA-Z0-9-]/g, "-")}-error`
+      : undefined;
+  }
+
+  return (
+    <div className="space-y-1">
+      {entries.map(([k, v]) => (
+        <div key={k} className="flex items-center gap-2">
+          <Input
+            defaultValue={k}
+            placeholder="key"
+            className="w-40 font-mono text-xs"
+            onBlur={(e) => {
+              const newKey = e.target.value.trim();
+              if (!newKey) {
+                e.target.value = k; // empty edit reverts
+              } else if (newKey !== k) {
+                onCommit(k, newKey, v, false);
+              }
+            }}
+            aria-label={`${section} key`}
+            aria-invalid={errorFor[`${fieldBase}/${k}`] != null}
+            aria-describedby={errorIdFor(k)}
+          />
+          <Input
+            defaultValue={v}
+            className="flex-1 font-mono text-xs"
+            // Local draft semantics: clearing/replacing is transient until blur,
+            // so an empty intermediate value never deletes the row mid-edit.
+            // Deletion is only via the × button.
+            onBlur={(e) => {
+              const next = e.target.value;
+              if (next !== v) {
+                onCommit(k, k, next, false);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+            aria-label={`${section} value`}
+            aria-invalid={errorFor[`${fieldBase}/${k}`] != null}
+            aria-describedby={errorIdFor(k)}
+          />
+          <Button variant="ghost" size="icon" aria-label={`Remove ${section} ${k}`} onClick={() => onCommit(k, k, "", true)}>
+            ×
+          </Button>
+          <FieldError field={`${fieldBase}/${k}`} index={index} errorFor={errorFor} />
+        </div>
+      ))}
+      <div className="flex items-center gap-2">
+        <Input
+          value={addKey}
+          onChange={(e) => setAddKey(e.target.value)}
+          placeholder={`+ ${section} key`}
+          className="w-40 font-mono text-xs"
+          aria-label={`Add ${section} key`}
+        />
+        <Input
+          value={addValue}
+          onChange={(e) => setAddValue(e.target.value)}
+          placeholder="value"
+          className="flex-1 font-mono text-xs"
+          aria-label={`Add ${section} value`}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              add();
+            }
+          }}
+        />
+        <Button variant="outline" size="sm" type="button" onClick={add} aria-label={`Add ${section}`}>
+          Add
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function EndpointCard({
+  index,
+  endpoint,
+  onChange,
+  onRemove,
+  onBodyValidityChange,
+  errorFor,
+}: {
+  index: number;
+  endpoint: EndpointDef;
+  onChange: (patch: Partial<EndpointDef>) => void;
+  onRemove: () => void;
+  onBodyValidityChange: (valid: boolean) => void;
+  errorFor: Record<string, string>;
+}) {
+  const res = endpoint.response;
+  const bodyText = res.bodyJson === undefined ? "" : JSON.stringify(res.bodyJson, null, 2);
+  const [bodyDraft, setBodyDraft] = React.useState(bodyText);
+  const [bodyInvalid, setBodyInvalid] = React.useState(false);
+  const validityCallback = React.useRef(onBodyValidityChange);
+
+  // Keep the callback ref current without writing during render.
+  React.useEffect(() => {
+    validityCallback.current = onBodyValidityChange;
+  }, [onBodyValidityChange]);
+
+  // Report validity flips only.
+  React.useEffect(() => {
+    validityCallback.current(!bodyInvalid);
+  }, [bodyInvalid]);
+
+  function applyBody(text: string) {
+    setBodyDraft(text);
+    if (text.trim() === "") {
+      setBodyInvalid(false);
+      onChange({ response: { ...res, bodyJson: undefined } });
+      return;
+    }
+    try {
+      onChange({ response: { ...res, bodyJson: JSON.parse(text) } });
+      setBodyInvalid(false);
+    } catch {
+      setBodyInvalid(true);
+    }
+  }
+
+  /** Atomic insert/rename/remove so two updates never race on one snapshot. */
+  function commitMatchEntry(section: MatchSection, from: string, to: string, value: string, remove: boolean) {
+    const match = { ...(endpoint.match ?? {}) };
+    const current = { ...(match[section] ?? {}) };
+    if (from !== to) {
+      delete current[from];
+    }
+    if (remove) {
+      delete current[to];
+    } else {
+      current[to] = value;
+    }
+    if (Object.keys(current).length === 0) {
+      delete match[section];
+    } else {
+      match[section] = current;
+    }
+    onChange({ match: Object.keys(match).length === 0 ? undefined : match });
+  }
+
+  function commitResponseHeader(from: string, to: string, value: string, remove: boolean) {
+    const headers = { ...(res.headers ?? {}) };
+    if (from !== to) {
+      delete headers[from];
+    }
+    if (remove) {
+      delete headers[to];
+    } else {
+      headers[to] = value;
+    }
+    onChange({ response: { ...res, headers: Object.keys(headers).length === 0 ? undefined : headers } });
+  }
+
+  function describedBy(...fields: string[]): string | undefined {
+    const ids = fields
+      .filter((f) => errorFor[f] != null)
+      .map((f) => `ep-${index}-${f.replace(/[^a-zA-Z0-9-]/g, "-")}-error`);
+    // Errors nested under bodyJson (e.g. response/bodyJson/amount) aggregate
+    // onto the body textarea's own error element.
+    if (ids.length === 0 && fields.includes("response/bodyJson")) {
+      const nested = Object.keys(errorFor).filter((k) => k.startsWith("response/bodyJson/"));
+      if (nested.length > 0) {
+        return `ep-${index}-response-bodyJson-error`;
+      }
+    }
+    return ids.length > 0 ? ids.join(" ") : undefined;
+  }
+
+  return (
+    <Card data-testid={`endpoint-card-${index}`}>
+      <CardHeader className="flex-row items-center justify-between space-y-0">
+        <CardTitle className="text-sm">
+          Endpoint {endpoint.id ? <span className="font-mono text-muted-foreground">{endpoint.id}</span> : `#${index + 1}`}
+        </CardTitle>
+        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove endpoint ${index + 1}`}>
+          Remove
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex gap-2">
+          <div className="space-y-1">
+            <Label htmlFor={`ep-${index}-method`}>Method</Label>
+            <Select
+              id={`ep-${index}-method`}
+              value={endpoint.method}
+              onChange={(e) => onChange({ method: e.target.value as EndpointDef["method"] })}
+              className="w-24"
+              aria-invalid={errorFor["method"] != null}
+              aria-describedby={describedBy("method")}
+            >
+              {METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </Select>
+            <FieldError field="method" index={index} errorFor={errorFor} />
+          </div>
+          <div className="flex-1 space-y-1">
+            <Label htmlFor={`ep-${index}-path`}>Path</Label>
+            <Input
+              id={`ep-${index}-path`}
+              value={endpoint.path}
+              onChange={(e) => onChange({ path: e.target.value })}
+              placeholder="/transfers/{id}"
+              className="font-mono"
+              aria-invalid={errorFor["path"] != null}
+              aria-describedby={describedBy("path", "_self")}
+            />
+            <FieldError field="path" index={index} errorFor={errorFor} />
+            <FieldError field="_self" index={index} errorFor={errorFor} />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          {MATCH_SECTIONS.map((s) => {
+            const entries = Object.entries(endpoint.match?.[s.id] ?? {});
+            return (
+              <div key={s.id} className="space-y-1">
+                <Label>{s.label}</Label>
+                <KeyValueEditor
+                  section={s.label}
+                  entries={entries}
+                  onCommit={(from, to, value, remove) => commitMatchEntry(s.id, from, to, value, remove)}
+                  fieldBase={`match/${s.id}`}
+                  index={index}
+                  errorFor={errorFor}
+                />
+                <FieldError field={`match/${s.id}`} index={index} errorFor={errorFor} />
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor={`ep-${index}-res-headers-add-key`}>Response headers</Label>
+          <KeyValueEditor
+            section="Response header"
+            entries={Object.entries(res.headers ?? {})}
+            onCommit={(from, to, value, remove) => commitResponseHeader(from, to, value, remove)}
+            fieldBase="response/headers"
+            index={index}
+            errorFor={errorFor}
+          />
+        </div>
+
+        <div className="flex gap-2">
+          <div className="space-y-1">
+            <Label htmlFor={`ep-${index}-status`}>Response status</Label>
+            <Input
+              id={`ep-${index}-status`}
+              type="number"
+              value={res.status}
+              onChange={(e) => onChange({ response: { ...res, status: Number(e.target.value) } })}
+              className="w-24"
+              aria-invalid={errorFor["response/status"] != null}
+              aria-describedby={describedBy("response/status")}
+            />
+            <FieldError field="response/status" index={index} errorFor={errorFor} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={`ep-${index}-delay`}>Delay (ms)</Label>
+            <Input
+              id={`ep-${index}-delay`}
+              type="number"
+              value={res.delayMs ?? 0}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                onChange({ response: { ...res, delayMs: v === 0 ? undefined : v } });
+              }}
+              className="w-28"
+              aria-invalid={errorFor["response/delayMs"] != null}
+              aria-describedby={describedBy("response/delayMs")}
+            />
+            <FieldError field="response/delayMs" index={index} errorFor={errorFor} />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor={`ep-${index}-body`}>Response body JSON</Label>
+          <textarea
+            id={`ep-${index}-body`}
+            value={bodyDraft}
+            onChange={(e) => applyBody(e.target.value)}
+            rows={4}
+            className="flex w-full rounded-md border bg-transparent p-3 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            aria-invalid={
+              bodyInvalid ||
+              errorFor["response/bodyJson"] != null ||
+              Object.keys(errorFor).some((k) => k.startsWith("response/bodyJson/"))
+            }
+            aria-describedby={describedBy("response/bodyJson", "response/body")}
+            placeholder={'{"transferId":"{{randomValue type=\'UUID\'}}"}'}
+          />
+          {bodyInvalid && (
+            <p className="text-xs text-destructive" data-testid="body-json-invalid">
+              Body is not valid JSON. Fix it before saving or publishing.
+            </p>
+          )}
+          <FieldError field="response/bodyJson" index={index} errorFor={errorFor} />
+          {Object.keys(errorFor).some((k) => k.startsWith("response/bodyJson/")) && (
+            <p id={`ep-${index}-response-bodyJson-error`} className="text-xs text-destructive">
+              {Object.entries(errorFor)
+                .filter(([k]) => k.startsWith("response/bodyJson/"))
+                .map(([, message]) => message)
+                .join(" ")}
+            </p>
+          )}
+          <FieldError field="response/body" index={index} errorFor={errorFor} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

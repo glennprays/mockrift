@@ -49,6 +49,7 @@ public class DefinitionValidator {
           + "|request\\.body"
           + "|randomValue\\s+(?:type='(?:UUID|ALPHABETIC|NUMERIC|ALPHANUMERIC)'(?:\\s+length=[0-9]+)?|length=[0-9]+(?:\\s+type='(?:ALPHABETIC|NUMERIC|ALPHANUMERIC)')?)"
           + "|now"
+          + "|uuid"
           + ")\\s*}}");
 
   private static final Pattern ANY_TEMPLATE = Pattern.compile("\\{\\{.*?}}", Pattern.DOTALL);
@@ -76,10 +77,11 @@ public class DefinitionValidator {
     Set<ValidationMessage> schemaErrors = schema.validate(node);
     for (ValidationMessage msg : schemaErrors) {
       errors.add(new ValidationError(
-          msg.getInstanceLocation().toString(),
+          toJsonPointer(msg.getInstanceLocation().toString()),
           "SCHEMA_VIOLATION",
           msg.getMessage()));
     }
+
     // --- semantic pass: runs on endpoints whose shape permits it ---
 
     Set<String> seenEndpoints = new HashSet<>();
@@ -215,5 +217,42 @@ public class DefinitionValidator {
     return sb.isEmpty() ? "-" : sb.toString();
   }
 
+  /** Converts networknt's $.items[0].field location into an RFC 6901 pointer. */
+  static String toJsonPointer(String location) {
+    if (location == null || location.isEmpty() || "$".equals(location)) {
+      return "";
+    }
+    StringBuilder pointer = new StringBuilder();
+    int i = location.charAt(0) == '$' ? 1 : 0;
+    while (i < location.length()) {
+      if (location.charAt(i) == '.') {
+        i++;
+        int start = i;
+        while (i < location.length() && location.charAt(i) != '.' && location.charAt(i) != '[') {
+          i++;
+        }
+        appendPointerSegment(pointer, location.substring(start, i));
+      } else if (location.charAt(i) == '[') {
+        int end = location.indexOf(']', i);
+        if (end < 0) {
+          appendPointerSegment(pointer, location.substring(i + 1));
+          break;
+        }
+        appendPointerSegment(pointer, location.substring(i + 1, end));
+        i = end + 1;
+      } else {
+        int start = i;
+        while (i < location.length() && location.charAt(i) != '.' && location.charAt(i) != '[') {
+          i++;
+        }
+        appendPointerSegment(pointer, location.substring(start, i));
+      }
+    }
+    return pointer.toString();
+  }
+
+  private static void appendPointerSegment(StringBuilder pointer, String segment) {
+    pointer.append('/').append(segment.replace("~", "~0").replace("/", "~1"));
+  }
   private static final ObjectMapper MAPPER = new ObjectMapper();
 }

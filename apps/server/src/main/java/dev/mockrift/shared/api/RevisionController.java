@@ -41,7 +41,7 @@ public class RevisionController {
     }
   }
 
-  public record ValidateResponse(boolean valid, List<ApiError> errors, List<String> warnings) {}
+  public record ValidateResponse(boolean valid, List<DefinitionValidator.ValidationError> errors, List<String> warnings) {}
 
   @PostMapping("/drafts")
   public ResponseEntity<RevisionDto> createDraft(@PathVariable UUID id,
@@ -87,10 +87,7 @@ public class RevisionController {
   @PostMapping("/drafts/{revision}/validate")
   public ValidateResponse validate(@PathVariable UUID id, @PathVariable int revision) {
     DefinitionValidator.ValidationResult result = service.validateRevision(id, revision);
-    List<ApiError> errorBodies = result.errors().stream()
-        .map(e -> new ApiError(e.code(), e.pointer() + ": " + e.message(), java.util.UUID.randomUUID().toString(), List.of()))
-        .toList();
-    return new ValidateResponse(result.valid(), errorBodies, result.warnings());
+    return new ValidateResponse(result.valid(), result.errors(), result.warnings());
   }
 
   @PostMapping("/drafts/{revision}/publish")

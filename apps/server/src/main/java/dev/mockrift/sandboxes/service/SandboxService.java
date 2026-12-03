@@ -67,8 +67,12 @@ public class SandboxService {
   private java.util.stream.Stream<Sandbox> streamAll(String status) {
     java.lang.Iterable<Sandbox> all = sandboxes.findAll();
     java.util.Spliterator<Sandbox> it = all.spliterator();
+    // Default (no param) lists ACTIVE only; ALL is explicit (plan PR-A §4).
+    boolean unfiltered = status != null && "ALL".equalsIgnoreCase(status);
+    boolean defaultActive = status == null || status.isBlank();
     return java.util.stream.StreamSupport.stream(it, false)
-        .filter(s -> status == null || status.isBlank() || "ALL".equalsIgnoreCase(status) || s.getStatus().equalsIgnoreCase(status));
+        .filter(s -> unfiltered
+            || (defaultActive ? "ACTIVE".equalsIgnoreCase(s.getStatus()) : s.getStatus().equalsIgnoreCase(status)));
   }
 
   public Sandbox get(UUID id) {

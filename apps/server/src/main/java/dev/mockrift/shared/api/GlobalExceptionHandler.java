@@ -37,6 +37,25 @@ public class GlobalExceptionHandler {
         .body(Map.of("error", ApiError.of("BAD_REQUEST", "invalid parameter: " + e.getName())));
   }
 
+  /** @Valid body violations -> canonical 400, not the generic 500 fallback. */
+  @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
+  public ResponseEntity<Map<String, ApiError>> handleBodyValidation(org.springframework.web.bind.MethodArgumentNotValidException e) {
+    String detail = e.getBindingResult().getFieldErrors().stream()
+        .map(f -> f.getField() + ": " + f.getDefaultMessage())
+        .sorted()
+        .findFirst()
+        .orElse("invalid request body");
+    return ResponseEntity.badRequest()
+        .body(Map.of("error", ApiError.of("BAD_REQUEST", detail)));
+  }
+
+  /** @RequestParam/@PathVariable constraint violations -> canonical 400. */
+  @ExceptionHandler(org.springframework.web.method.annotation.HandlerMethodValidationException.class)
+  public ResponseEntity<Map<String, ApiError>> handleMethodValidation(org.springframework.web.method.annotation.HandlerMethodValidationException e) {
+    return ResponseEntity.badRequest()
+        .body(Map.of("error", ApiError.of("BAD_REQUEST", "invalid request parameter")));
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, ApiError>> handleUnhandled(Exception e) {
     org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);

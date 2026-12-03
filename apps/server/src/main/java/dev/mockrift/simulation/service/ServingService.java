@@ -80,6 +80,26 @@ public class ServingService {
     listener.removeStubMappingsByMetadata(metadataPattern(sandboxId));
   }
 
+  /** All stubs currently registered for a sandbox (endpoint + fallback); test/ops visibility. */
+  public java.util.List<com.github.tomakehurst.wiremock.stubbing.StubMapping> allSandboxStubs(UUID sandboxId) {
+    String id = sandboxId.toString();
+    return listener.getStubMappings().stream()
+        .filter(s -> {
+          Object v = s.getMetadata() == null ? null : stubMetadata(s).get(METADATA_SANDBOX);
+          return id.equals(String.valueOf(v));
+        })
+        .toList();
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> stubMetadata(com.github.tomakehurst.wiremock.stubbing.StubMapping stub) {
+    Object meta = stub.getMetadata();
+    if (meta instanceof Map<?, ?> m) {
+      return (Map<String, Object>) m;
+    }
+    return Map.of();
+  }
+
   private void replaceStubs(Sandbox sandbox, SandboxRevision revision) {
     List<StubMapping> stubs = translate(sandbox, revision);
     // remove+add window: see class javadoc.
@@ -112,7 +132,7 @@ public class ServingService {
     }
 
     // fallback: NO_MATCH envelope for any other path under /s/{slug}
-    stubs.add(fallbackStub(sandbox.getSlug()));
+    stubs.add(fallbackStub(sandbox.getSlug(), sandbox.getId()));
     return stubs;
   }
 
@@ -188,7 +208,20 @@ public class ServingService {
     }
     JsonNode bodyJson = resp.path("bodyJson");
     if (bodyJson.isObject()) {
-      response.withBody(bodyJson.toString());
+      // JSON body with explicit Content-Type; Handlebars templating stays
+      // enabled via globalTemplating(true). Serialize with the app mapper,
+      // then parse into the shaded standalone Jackson node (cross-mapper node
+      // types are incompatible).
+      response.withHeader("Content-Type", "application/json");
+      try {
+        response.withBody(
+            com.github.tomakehurst.wiremock.common.Json.write(
+                com.github.tomakehurst.wiremock.common.Json.read(
+                    mapper.writeValueAsString(bodyJson),
+                    wiremock.com.fasterxml.jackson.databind.JsonNode.class)));
+      } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        throw new IllegalStateException("failed to serialize bodyJson", e);
+      }
     }
     JsonNode body = resp.path("body");
     if (body.isTextual()) {
@@ -210,7 +243,7 @@ public class ServingService {
     return stub;
   }
 
-  private StubMapping fallbackStub(String slug) {
+  private StubMapping fallbackStub(String slug, UUID sandboxId) {
     StubMapping stub = com.github.tomakehurst.wiremock.client.WireMock
         .request("ANY", urlMatching(java.util.regex.Pattern.quote("/s/" + slug) + "(/.*)?"))
         .atPriority(FALLBACK_PRIORITY)
@@ -220,8 +253,9 @@ public class ServingService {
             .withBody("{\"error\":{\"code\":\"NO_MATCH\",\"message\":\"no endpoint matched\",\"requestId\":\""
                 + UUID.randomUUID() + "\"}}"))
         .build();
+    // Metadata key must match endpoint stubs: removal by sandbox UUID relies on it.
     stub.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(
-        Map.of(METADATA_SANDBOX, slug, "fallback", true)));
+        Map.of(METADATA_SANDBOX, sandboxId.toString(), "fallback", true)));
     return stub;
   }
 }

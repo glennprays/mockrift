@@ -42,6 +42,26 @@ public class MockListenerConfiguration {
             .withStatus(200)
             .withHeader("Content-Type", "application/json")
             .withBody("{\"listener\":\"mockrift\"}")));
+    // Listener-level NO_MATCH envelope (lowest priority): every /s/* path that
+    // no sandbox stub matched — including unknown slugs and archived sandboxes
+    // — gets the documented 404 envelope. Sandbox stubs carry priority <=10000
+    // and always win; this catch-all lets archive remove every sandbox-tagged
+    // stub (consistent UUID metadata) without losing the envelope. The stub is
+    // metadata-tagged fallback=true so RequestLogCapture classifies its hits as
+    // unmatched, and the response-templating transformer generates a fresh
+    // UUID requestId per response (matching the documented envelope contract).
+    var catchAll = com.github.tomakehurst.wiremock.client.WireMock.request("ANY",
+            com.github.tomakehurst.wiremock.client.WireMock.urlMatching("/s/.*"))
+        .atPriority(20000)
+        .willReturn(aResponse()
+            .withStatus(404)
+            .withHeader("Content-Type", "application/json")
+            .withBody("{\"error\":{\"code\":\"NO_MATCH\",\"message\":\"no endpoint matched\",\"requestId\":\"{{randomValue type='UUID'}}\"}}")
+            .withTransformers("response-template"))
+        .build();
+    catchAll.setMetadata(com.github.tomakehurst.wiremock.common.Metadata.from(
+        java.util.Map.of("fallback", true)));
+    server.addStubMapping(catchAll);
     return server;
   }
 
