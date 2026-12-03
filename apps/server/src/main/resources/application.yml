@@ -32,3 +32,9 @@ mockrift:
   mock-listener:
     port: 8081
     bind-address: 127.0.0.1
+  simulation:
+    max-instances-per-run: 10000
+    worker:
+      enabled: true
+      poll-interval-ms: 250
+      batch-size: 100

@@ -10,6 +10,7 @@ import dev.mockrift.sandboxes.domain.SandboxRevision;
 import dev.mockrift.sandboxes.domain.SandboxRevisionRepository;
 import dev.mockrift.sandboxes.domain.SandboxRepository;
 import dev.mockrift.simulation.state.EntityPlan;
+import dev.mockrift.simulation.state.InstanceStateExtension;
 import dev.mockrift.simulation.state.SimulationRun;
 import dev.mockrift.simulation.state.SimulationRunService;
 import java.util.ArrayList;
@@ -244,7 +245,13 @@ public class ServingService {
       response.withFixedDelay(delay.asInt());
     }
 
+    // Entity endpoints carry their compiled plan (bound to this run) as a stub
+    // parameter; InstanceStateExtension runs only on stubs naming it.
     Map<String, Object> plan = EntityPlan.forEndpoint(definition, ep, runId);
+    if (plan != null) {
+      response.withTransformers(InstanceStateExtension.NAME)
+          .withTransformerParameter(InstanceStateExtension.PLAN_PARAM, plan);
+    }
 
     StubMapping stub = builder.willReturn(response).build();
     Map<String, Object> meta = new HashMap<>();

@@ -28,7 +28,8 @@ public class MockListenerConfiguration {
   public WireMockServer mockListener(
       @Value("${mockrift.mock-listener.port:8081}") int port,
       @Value("${mockrift.mock-listener.bind-address:127.0.0.1}") String bindAddress,
-      dev.mockrift.simulation.log.RequestLogCapture capture) {
+      dev.mockrift.simulation.log.RequestLogCapture capture,
+      dev.mockrift.simulation.state.InstanceStateExtension instanceState) {
     WireMockServer server = new WireMockServer(wireMockConfig()
         .port(port)
         .bindAddress(bindAddress)
@@ -39,9 +40,12 @@ public class MockListenerConfiguration {
         // Stubs are managed in process through the WireMockServer API.
         .disableRequestJournal()
         .adminAuthenticator(request -> false)
-        // Global post-serve capture for the request log (P1-03). Capture has no
-        // listener dependency, so construction order is capture -> listener.
-        .extensions(capture.action()));
+        // Global post-serve capture for the request log (P1-03) and the
+        // per-stub instance-state transformer (P2-01). Extensions passed here
+        // run before the built-in response-template transformer, so instance
+        // data is available to body templates. Neither depends on the
+        // listener: construction order is capture, instance state, listener.
+        .extensions(capture.action(), instanceState));
     server.stubFor(get(urlEqualTo("/s/__health"))
         .willReturn(aResponse()
             .withStatus(200)
