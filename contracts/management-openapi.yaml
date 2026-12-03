@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.5.0
+  version: 0.6.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -559,6 +559,31 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '502':
           $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/ai/enrichments:
+    post:
+      summary: Propose AI improvements to an existing draft definition (nothing is persisted)
+      operationId: enrichAiDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiEnrichRequest'
+      responses:
+        '200':
+          description: A proposal; may be invalid, see errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProposal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
 components:
   parameters:
     SandboxId:
@@ -1075,6 +1100,16 @@ components:
       required: [prompt]
       properties:
         prompt:
+          type: string
+          maxLength: 8000
+    AiEnrichRequest:
+      type: object
+      required: [definition]
+      properties:
+        definition:
+          type: object
+          additionalProperties: true
+        instructions:
           type: string
           maxLength: 8000
     AiProposal:
