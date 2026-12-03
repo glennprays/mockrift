@@ -3,8 +3,8 @@
 Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10). P2-01 merged into `dev` (PR #11 server, PR #12 web). Phase 0 done except P0-04 (CI deferred to Phase 4 by decision; local documented gates are the replacement).
 
 ## Branch/release
-- `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ ed2da8f (merge of PR #12; PR #11 merged as d2ed28b).
-- PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc). Open: deliveries UI PR from `feat/111-p2-deliveries-ui`.
+- `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ c6a9805 (PR #16 merge; PR #11 merged as d2ed28b).
+- PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc), PR #16 (deliveries UI) merged (c6a9805). P2-03 in progress on `feat/112-p2-faults-reset-import`.
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
 - Latest tagged release: none. Current phase: Phase 2 (P2-01 done; P2-02 next after the idempotency plan).
 
@@ -55,7 +55,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. Review and merge the deliveries UI PR, then P2-03 (fault profiles and reset).
+1. Finish P2-03 (fault profiles, reset, import/export) and open the PR to `dev`.
 2. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
 3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 
