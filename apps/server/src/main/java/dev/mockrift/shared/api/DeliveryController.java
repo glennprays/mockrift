@@ -28,7 +28,7 @@ public class DeliveryController {
   public record DeliveryDto(
       String eventId, String eventType, String webhook, String entityType, String entityKey, String url,
       String status, int attempts, int maxAttempts, String occurredAt, String nextAttemptAt,
-      String lastErrorCode, String lastOutcome, Integer lastResponseCode) {}
+      String lastErrorCode, String lastOutcome, Integer lastResponseCode, int duplicates, int duplicatesSent) {}
 
   public record DeliveryListDto(InstanceController.RunDto run, List<DeliveryDto> items, long total) {}
   public record SigningSecretRequest(String secret) {}
@@ -80,6 +80,7 @@ public class DeliveryController {
     boolean waiting = "PENDING".equals(v.status());
     return new DeliveryDto(v.eventId(), v.eventType(), v.webhook(), v.entityType(), v.entityKey(), v.url(),
         v.status(), v.attempts(), v.maxAttempts(), v.occurredAt().toString(),
-        waiting ? v.dueAt().toString() : null, v.lastErrorCode(), v.lastOutcome(), v.lastResponseCode());
+        waiting ? v.dueAt().toString() : null, v.lastErrorCode(), v.lastOutcome(), v.lastResponseCode(),
+        v.duplicates(), v.duplicatesSent());
   }
 }

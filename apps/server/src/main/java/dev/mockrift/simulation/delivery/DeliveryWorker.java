@@ -10,7 +10,6 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -104,11 +103,23 @@ public class DeliveryWorker {
       OffsetDateTime finishedAt = OffsetDateTime.now(clock);
       jobs.insertAttempt(job.id(), attemptId, startedAt, finishedAt, result.kind().name(), result.httpStatus(),
           durationMs);
+      boolean success = result.kind() == SendResult.Kind.SUCCESS;
+      if (job.duplicatesSent() > 0 || (success && job.duplicates() > 0)) {
+        // The logical event was delivered by the first success; later attempts are duplicates (ADR-0009).
+        boolean sendAnother = success && job.duplicatesSent() < job.duplicates();
+        boolean ok = sendAnother
+            ? jobs.finishDuplicate(job.id(), workerId, finishedAt)
+            : jobs.finish(job.id(), workerId, "DONE", null, success ? null : result.errorCode());
+        if (!ok) {
+          log.info("delivery result for job {} dropped: lease no longer held", job.id());
+        }
+        return;
+      }
       boolean retry = result.kind() == SendResult.Kind.RETRYABLE && job.attempts() < job.maxAttempts();
       String next = result.kind() == SendResult.Kind.SUCCESS ? "DONE" : retry ? "PENDING" : "DEAD";
       OffsetDateTime dueAt = retry
           ? finishedAt.plus(Duration.ofMillis(backoffMillis(job.attempts(), job.initialDelayMs(), job.maxDelayMs(),
-              ThreadLocalRandom.current().nextDouble())))
+              new java.util.SplittableRandom(job.seed() ^ job.id().getMostSignificantBits() ^ job.attempts()).nextDouble())))
           : null;
       if (!jobs.finish(job.id(), workerId, next, dueAt, result.errorCode())) {
         log.info("delivery result for job {} dropped: lease no longer held", job.id());

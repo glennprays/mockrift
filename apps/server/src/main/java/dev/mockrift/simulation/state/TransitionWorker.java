@@ -90,6 +90,6 @@ public class TransitionWorker {
     outbox.insertEvent(eventRowId, d.runId(), d.instanceId(), d.seq(), eventId, e.webhook(), e.eventType(),
         payload, now);
     outbox.insertJob(UUID.randomUUID(), eventRowId, e.url(), now, e.maxAttempts(), e.initialDelayMs(),
-        e.maxDelayMs(), e.timeoutMs());
+        e.maxDelayMs(), e.timeoutMs(), e.duplicates());
   }
 }

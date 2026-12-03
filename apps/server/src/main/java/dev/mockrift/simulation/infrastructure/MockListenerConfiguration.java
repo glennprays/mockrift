@@ -29,6 +29,7 @@ public class MockListenerConfiguration {
       @Value("${mockrift.mock-listener.port:8081}") int port,
       @Value("${mockrift.mock-listener.bind-address:127.0.0.1}") String bindAddress,
       dev.mockrift.simulation.log.RequestLogCapture capture,
+      dev.mockrift.simulation.state.FaultExtension faults,
       dev.mockrift.simulation.state.InstanceStateExtension instanceState) {
     WireMockServer server = new WireMockServer(wireMockConfig()
         .port(port)
@@ -45,7 +46,7 @@ public class MockListenerConfiguration {
         // run before the built-in response-template transformer, so instance
         // data is available to body templates. Neither depends on the
         // listener: construction order is capture, instance state, listener.
-        .extensions(capture.action(), instanceState));
+        .extensions(capture.action(), faults, instanceState));
     server.stubFor(get(urlEqualTo("/s/__health"))
         .willReturn(aResponse()
             .withStatus(200)

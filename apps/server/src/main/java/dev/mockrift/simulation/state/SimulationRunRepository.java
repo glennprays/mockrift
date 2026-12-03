@@ -19,8 +19,10 @@ public class SimulationRunRepository {
       rs.getInt("revision"),
       rs.getString("status"),
       rs.getInt("instance_count"),
+      rs.getLong("seed"),
       rs.getObject("started_at", OffsetDateTime.class),
-      rs.getObject("ended_at", OffsetDateTime.class));
+      rs.getObject("ended_at", OffsetDateTime.class),
+      rs.getObject("reset_from", UUID.class));
 
   private final JdbcTemplate jdbc;
 
@@ -47,11 +49,11 @@ public class SimulationRunRepository {
         UUID.class, now, sandboxId);
   }
 
-  public void insert(UUID id, UUID sandboxId, UUID revisionId, OffsetDateTime now) {
+  public void insert(UUID id, UUID sandboxId, UUID revisionId, long seed, UUID resetFrom, OffsetDateTime now) {
     jdbc.update(
-        "INSERT INTO simulation_runs (id, sandbox_id, revision_id, status, instance_count, started_at) "
-            + "VALUES (?, ?, ?, 'ACTIVE', 0, ?)",
-        id, sandboxId, revisionId, now);
+        "INSERT INTO simulation_runs (id, sandbox_id, revision_id, status, instance_count, seed, reset_from, "
+            + "started_at) VALUES (?, ?, ?, 'ACTIVE', 0, ?, ?, ?)",
+        id, sandboxId, revisionId, seed, resetFrom, now);
   }
 
   /**

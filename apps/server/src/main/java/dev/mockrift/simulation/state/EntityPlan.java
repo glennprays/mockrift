@@ -74,6 +74,7 @@ public final class EntityPlan {
         emit.put("initialDelayMs", initial);
         emit.put("maxDelayMs", retry.path("maxDelayMs").asInt(Math.max(30000, initial)));
         emit.put("timeoutMs", retry.path("timeoutMs").asInt(5000));
+        emit.put("duplicates", hook.path("duplicates").asInt(0));
         return emit;
       }
     }

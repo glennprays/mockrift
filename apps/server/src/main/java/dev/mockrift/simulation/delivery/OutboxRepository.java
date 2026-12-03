@@ -28,11 +28,11 @@ public class OutboxRepository {
   }
 
   public void insertJob(UUID id, UUID eventRowId, String url, OffsetDateTime dueAt, int maxAttempts,
-      int initialDelayMs, int maxDelayMs, int timeoutMs) {
+      int initialDelayMs, int maxDelayMs, int timeoutMs, int duplicates) {
     jdbc.update(
         "INSERT INTO delivery_jobs (id, event_id, url, status, due_at, max_attempts, initial_delay_ms, "
-            + "max_delay_ms, timeout_ms) VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?)",
-        id, eventRowId, url, dueAt, maxAttempts, initialDelayMs, maxDelayMs, timeoutMs);
+            + "max_delay_ms, timeout_ms, duplicates) VALUES (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?)",
+        id, eventRowId, url, dueAt, maxAttempts, initialDelayMs, maxDelayMs, timeoutMs, duplicates);
   }
 
   /**

@@ -10,6 +10,8 @@ import dev.mockrift.sandboxes.domain.SandboxRevision;
 import dev.mockrift.sandboxes.domain.SandboxRevisionRepository;
 import dev.mockrift.sandboxes.domain.SandboxRepository;
 import dev.mockrift.simulation.state.EntityPlan;
+import dev.mockrift.simulation.state.FaultExtension;
+import dev.mockrift.simulation.state.FaultPlan;
 import dev.mockrift.simulation.state.InstanceStateExtension;
 import dev.mockrift.simulation.state.SimulationRun;
 import dev.mockrift.simulation.state.SimulationRunService;
@@ -58,10 +60,12 @@ public class ServingService {
   private final SandboxRepository sandboxes;
   private final SandboxRevisionRepository revisions;
   private final SimulationRunService runs;
+  private final dev.mockrift.simulation.state.SimulationRunRepository runRepository;
   private final ObjectMapper mapper = new ObjectMapper();
 
   public ServingService(WireMockServer listener, SandboxRepository sandboxes, SandboxRevisionRepository revisions,
-      SimulationRunService runs) {
+      SimulationRunService runs, dev.mockrift.simulation.state.SimulationRunRepository runRepository) {
+    this.runRepository = runRepository;
     this.listener = listener;
     this.sandboxes = sandboxes;
     this.revisions = revisions;
@@ -87,7 +91,22 @@ public class ServingService {
       return;
     }
     SimulationRun run = runs.ensureActiveRun(sandboxId, latest.getId());
-    replaceStubs(sandbox, latest, run.id());
+    replaceStubs(sandbox, latest, run);
+  }
+
+  /** Reinstalls the stubs for the sandbox's current run (after a reset); never creates or ends runs. */
+  public void reinstall(UUID sandboxId) {
+    Sandbox sandbox = sandboxes.findById(sandboxId).orElse(null);
+    if (sandbox == null || sandbox.isArchived()) {
+      return;
+    }
+    SandboxRevision latest = revisions.findBySandboxIdOrderByRevisionDesc(sandboxId).stream()
+        .filter(SandboxRevision::isPublished).findFirst().orElse(null);
+    SimulationRun run = runRepository.findActive(sandboxId).orElse(null);
+    if (latest == null || run == null) {
+      return;
+    }
+    replaceStubs(sandbox, latest, run);
   }
 
   public void removeSandbox(UUID sandboxId) {
@@ -114,8 +133,8 @@ public class ServingService {
     return Map.of();
   }
 
-  private void replaceStubs(Sandbox sandbox, SandboxRevision revision, UUID runId) {
-    List<StubMapping> stubs = translate(sandbox, revision, runId);
+  private void replaceStubs(Sandbox sandbox, SandboxRevision revision, SimulationRun run) {
+    List<StubMapping> stubs = translate(sandbox, revision, run);
     // remove+add window: see class javadoc.
     listener.removeStubMappingsByMetadata(metadataPattern(sandbox.getId()));
     stubs.forEach(listener::addStubMapping);
@@ -129,7 +148,7 @@ public class ServingService {
         com.github.tomakehurst.wiremock.client.WireMock.equalTo(sandboxId.toString()));
   }
 
-  List<StubMapping> translate(Sandbox sandbox, SandboxRevision revision, UUID runId) {
+  List<StubMapping> translate(Sandbox sandbox, SandboxRevision revision, SimulationRun run) {
     JsonNode definition = revision.definitionAsJson();
     List<StubMapping> stubs = new ArrayList<>();
 
@@ -143,7 +162,7 @@ public class ServingService {
     for (JsonNode ep : endpoints) {
       String endpointRef = ep.path("id").isTextual() ? ep.path("id").asText() : null;
       stubs.add(endpointStub(sandbox.getSlug(), ep, maxMatch, declarationIndex++, revision.getRevision(), sandbox.getId(),
-          endpointRef, definition, runId));
+          endpointRef, definition, run.id(), run.seed()));
     }
     return stubs;
   }
@@ -164,7 +183,7 @@ public class ServingService {
   }
 
   private StubMapping endpointStub(String slug, JsonNode ep, int maxMatch, int declarationIndex, int revision,
-      UUID sandboxId, String endpointRef, JsonNode definition, UUID runId) {
+      UUID sandboxId, String endpointRef, JsonNode definition, UUID runId, long seed) {
     int conditions = matchConditionCount(ep.path("match"));
     int priority = 1 + (maxMatch - conditions) * 10 + declarationIndex;
 
@@ -248,9 +267,19 @@ public class ServingService {
     // Entity endpoints carry their compiled plan (bound to this run) as a stub
     // parameter; InstanceStateExtension runs only on stubs naming it.
     Map<String, Object> plan = EntityPlan.forEndpoint(definition, ep, runId, endpointRef);
+    Map<String, Object> faultPlan = endpointRef == null ? null : FaultPlan.forEndpoint(ep, runId, seed, endpointRef);
+    // WireMock runs transformers in registration order (fault before instance state); names here only select them.
+    List<String> transformers = new ArrayList<>();
+    if (faultPlan != null) {
+      transformers.add(FaultExtension.NAME);
+      response.withTransformerParameter(FaultExtension.PLAN_PARAM, faultPlan);
+    }
     if (plan != null) {
-      response.withTransformers(InstanceStateExtension.NAME)
-          .withTransformerParameter(InstanceStateExtension.PLAN_PARAM, plan);
+      transformers.add(InstanceStateExtension.NAME);
+      response.withTransformerParameter(InstanceStateExtension.PLAN_PARAM, plan);
+    }
+    if (!transformers.isEmpty()) {
+      response.withTransformers(transformers.toArray(String[]::new));
     }
 
     StubMapping stub = builder.willReturn(response).build();
