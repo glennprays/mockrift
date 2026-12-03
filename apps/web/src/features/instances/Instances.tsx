@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 
 import { fetchInstances, type Instance } from "@/lib/api";
+import { RunPanel } from "@/features/runs/RunPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +22,8 @@ export function Instances({ sandboxId }: { sandboxId: string }) {
   const pageCount = Math.max(1, Math.ceil(total / 20));
 
   return (
+    <>
+    <RunPanel sandboxId={sandboxId} />
     <Card data-testid="instances">
       <CardHeader>
         <CardTitle>Instances</CardTitle>
@@ -92,6 +95,7 @@ export function Instances({ sandboxId }: { sandboxId: string }) {
         )}
       </CardContent>
     </Card>
+    </>
   );
 }
 

@@ -196,6 +196,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{id}/runs/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        /** The run serving the sandbox's published revision, with its seed */
+        get: operations["getActiveRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/runs/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End the active run and start a clean run on the same revision */
+        post: operations["resetRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/drafts/{revision}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace a draft's definition with an imported Mockrift or OpenAPI 3 document (JSON or YAML text) */
+        post: operations["importIntoDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/revisions/{revision}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        /** Download a revision's definition as JSON or YAML */
+        get: operations["exportRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{id}/requests": {
         parameters: {
             query?: never;
@@ -430,6 +508,32 @@ export interface components {
             /** @description The pending transition; null when the instance has none */
             nextTransition: components["schemas"]["NextTransition"] | null;
         };
+        ActiveRun: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            /** Format: int64 */
+            seed: number;
+            startedAt: string;
+            /** Format: uuid */
+            resetFrom: string | null;
+        };
+        ImportRequest: {
+            /** @description JSON or YAML text, at most 1 MiB */
+            content: string;
+            /**
+             * @default auto
+             * @enum {string}
+             */
+            format: "auto" | "mockrift" | "openapi";
+        };
+        ImportResponse: {
+            revision: components["schemas"]["Revision"];
+            /** @enum {string} */
+            detectedFormat: "mockrift" | "openapi";
+            warnings: string[];
+            errors: components["schemas"]["ValidationError"][];
+        };
         Delivery: {
             /** @description Stable across redelivery; receivers deduplicate on it */
             eventId: string;
@@ -440,6 +544,8 @@ export interface components {
             url: string;
             /** @enum {string} */
             status: "PENDING" | "LEASED" | "DONE" | "DEAD" | "CANCELLED";
+            duplicates: number;
+            duplicatesSent: number;
             attempts: number;
             maxAttempts: number;
             occurredAt: string;
@@ -844,6 +950,124 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getActiveRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveRun"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resetRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    seed?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The new active run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    importIntoDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated draft with import warnings and validation errors */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    exportRevision: {
+        parameters: {
+            query?: {
+                format?: "json" | "yaml";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                    "application/yaml": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     listRequests: {

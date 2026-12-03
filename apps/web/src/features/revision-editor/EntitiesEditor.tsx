@@ -48,10 +48,12 @@ export function EntitiesEditor({
   entities,
   onChange,
   errors,
+  webhookNames = [],
 }: {
   entities: EntityDef[];
   onChange: (next: EntityDef[]) => void;
   errors: ServerErrors;
+  webhookNames?: string[];
 }) {
   return (
     <Card data-testid="entities-editor">
@@ -73,6 +75,7 @@ export function EntitiesEditor({
               index={i}
               entity={entity}
               errorFor={entityPointer(i, errors)}
+              webhookNames={webhookNames}
               onChange={(patch) => onChange(entities.map((e, j) => (j === i ? { ...e, ...patch } : e)))}
               onRemove={() => onChange(entities.filter((_, j) => j !== i))}
             />
@@ -90,11 +93,13 @@ function EntitySection({
   index,
   entity,
   errorFor,
+  webhookNames,
   onChange,
   onRemove,
 }: {
   index: number;
   entity: EntityDef;
+  webhookNames: string[];
   errorFor: Record<string, string>;
   onChange: (patch: Partial<EntityDef>) => void;
   onRemove: () => void;
@@ -116,7 +121,7 @@ function EntitySection({
         field === "states" ||
         field.startsWith("states/") ||
         field === "initialState" ||
-        /^transitions\/\d+\/(from|to|afterMs)$/.test(field)
+        /^transitions\/\d+\/(from|to|afterMs|emits(\/.*)?)$/.test(field)
       ),
   );
   const statesError = errorFor["states"] ?? Object.entries(errorFor).find(([f]) => f.startsWith("states/"))?.[1];
@@ -238,6 +243,7 @@ function EntitySection({
             index={j}
             transition={t}
             states={entity.states}
+            webhookNames={webhookNames}
             errorFor={errorFor}
             onChange={(patch) => setTransitions(transitions.map((u, k) => (k === j ? { ...u, ...patch } : u)))}
             onRemove={() => setTransitions(transitions.filter((_, k) => k !== j))}
@@ -260,7 +266,7 @@ function EntitySection({
   );
 }
 
-const TRANSITION_FIELDS: Array<{ key: keyof EntityTransition; label: string }> = [
+const TRANSITION_FIELDS: Array<{ key: "from" | "to" | "afterMs"; label: string }> = [
   { key: "from", label: "From" },
   { key: "to", label: "To" },
   { key: "afterMs", label: "After (ms)" },
@@ -271,6 +277,7 @@ function TransitionRow({
   index,
   transition,
   states,
+  webhookNames,
   errorFor,
   onChange,
   onRemove,
@@ -279,6 +286,7 @@ function TransitionRow({
   index: number;
   transition: EntityTransition;
   states: string[];
+  webhookNames: string[];
   errorFor: Record<string, string>;
   onChange: (patch: Partial<EntityTransition>) => void;
   onRemove: () => void;
@@ -331,6 +339,40 @@ function TransitionRow({
             </div>
           );
         })}
+        <div className="space-y-1">
+          <Label htmlFor={`${idBase}-emits`}>Emits</Label>
+          <Select
+            id={`${idBase}-emits`}
+            value={transition.emits?.webhook ?? ""}
+            onChange={(e) =>
+              onChange({
+                emits: e.target.value === "" ? undefined : { webhook: e.target.value, eventType: transition.emits?.eventType ?? "transfer.completed" },
+              })
+            }
+            className="w-40 font-mono"
+          >
+            <option value="">None</option>
+            {transition.emits && !webhookNames.includes(transition.emits.webhook) && (
+              <option value={transition.emits.webhook}>{transition.emits.webhook}</option>
+            )}
+            {webhookNames.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {transition.emits && (
+          <div className="space-y-1">
+            <Label htmlFor={`${idBase}-event-type`}>Event type</Label>
+            <Input
+              id={`${idBase}-event-type`}
+              value={transition.emits.eventType}
+              onChange={(e) => onChange({ emits: { ...transition.emits!, eventType: e.target.value } })}
+              className="w-48 font-mono"
+            />
+          </div>
+        )}
         <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove transition ${index + 1}`}>
           Remove transition
         </Button>

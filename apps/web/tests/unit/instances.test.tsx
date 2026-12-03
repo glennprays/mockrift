@@ -14,12 +14,22 @@ function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
+/** Routes the run-panel request away from the instances mock. */
+function instancesFetch(handler: (url: string) => Response | Promise<Response>) {
+  return vi.fn((input: string) =>
+    Promise.resolve(
+      input.includes("/runs/active")
+        ? jsonResponse({ error: { code: "NO_ACTIVE_RUN", message: "none", requestId: "", details: [] } }, 404)
+        : handler(input),
+    ),
+  );
+}
+
 const RUN = { id: "0e7c2f4e-1b1c-4d3c-9a4b-1f2f3a4b5c6d", revision: 3, startedAt: "2026-01-01T00:00:00Z" };
 
 describe("Instances", () => {
   it("renders instances with state and next transition", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
+    const fetchMock = instancesFetch(() => jsonResponse({
         run: RUN,
         items: [
           {
@@ -34,13 +44,12 @@ describe("Instances", () => {
           },
         ],
         total: 2,
-      }),
-    );
+      }));
     vi.stubGlobal("fetch", fetchMock);
     renderWith(<Instances sandboxId="sb-1" />);
 
     await waitFor(() => expect(screen.getByTestId("instance-row-k-1")).toBeInTheDocument());
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/sandboxes/sb-1/instances?page=0&size=20");
+    expect(fetchMock.mock.calls.map((c) => c[0])).toContain("/api/v1/sandboxes/sb-1/instances?page=0&size=20");
     expect(screen.getByTestId("instances-run")).toHaveTextContent("Run started 2026-01-01T00:00:00Z · revision 3");
     const pending = within(screen.getByTestId("instance-row-k-1"));
     expect(pending.getByText("PROCESSING")).toBeInTheDocument();
@@ -52,7 +61,7 @@ describe("Instances", () => {
   });
 
   it("renders the no-run state", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ run: null, items: [], total: 0 })));
+    vi.stubGlobal("fetch", instancesFetch(() => jsonResponse({ run: null, items: [], total: 0 })));
     renderWith(<Instances sandboxId="sb-1" />);
 
     await waitFor(() => expect(screen.getByTestId("instances-no-run")).toBeInTheDocument());
@@ -60,7 +69,7 @@ describe("Instances", () => {
   });
 
   it("renders the empty-run state", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ run: RUN, items: [], total: 0 })));
+    vi.stubGlobal("fetch", instancesFetch(() => jsonResponse({ run: RUN, items: [], total: 0 })));
     renderWith(<Instances sandboxId="sb-1" />);
 
     await waitFor(() => expect(screen.getByTestId("instances-empty")).toBeInTheDocument());
@@ -70,13 +79,11 @@ describe("Instances", () => {
   it("renders an alert when loading fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse(
+      instancesFetch(() => jsonResponse(
           { error: { code: "NOT_FOUND", message: "sandbox sb-1 not found", requestId: "r", details: [] } },
           404,
         ),
-      ),
-    );
+      ));
     renderWith(<Instances sandboxId="sb-1" />);
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("sandbox sb-1 not found"));

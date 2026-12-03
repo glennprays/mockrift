@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   createDraft,
+  exportUrl,
+  importIntoDraft,
   fetchRevisions,
   fetchRevision,
   publishDraft,
@@ -12,6 +14,7 @@ import {
   type Definition,
   type EndpointDef,
   type EntityDef,
+  type WebhookDef,
   type ValidationError,
 } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +30,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { EntitiesEditor } from "./EntitiesEditor";
+import { FaultsEditor } from "./FaultsEditor";
+import { ImportDialog, type ImportFormat } from "./ImportDialog";
+import { WebhooksEditor } from "./WebhooksEditor";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
@@ -232,6 +238,32 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     });
   }
 
+  /** Renaming a webhook updates the transitions that emit it; removing one clears them. */
+  function updateWebhooks(next: WebhookDef[], renamed?: { from: string; to: string }) {
+    mutate((d) => {
+      const entities = (d.entities ?? []).map((en) => ({
+        ...en,
+        transitions: en.transitions?.map((t) => {
+          if (!t.emits || !renamed || t.emits.webhook !== renamed.from) {
+            return t;
+          }
+          if (renamed.to === "") {
+            const { emits: _emits, ...rest } = t;
+            void _emits;
+            return rest;
+          }
+          return { ...t, emits: { ...t.emits, webhook: renamed.to } };
+        }),
+      }));
+      return {
+        ...d,
+        entities: d.entities ? entities : d.entities,
+        webhooks: next.length > 0 ? next : undefined,
+        schemaVersion: next.length > 0 ? "0.3" : d.schemaVersion,
+      };
+    });
+  }
+
   function removeEndpoint(index: number) {
     mutate((d) => {
       d.endpoints.splice(index, 1);
@@ -352,6 +384,29 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     onError: onMutationError,
   });
 
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [importWarnings, setImportWarnings] = React.useState<string[]>([]);
+  const doImport = useMutation({
+    mutationFn: async ({ content, format }: { content: string; format: ImportFormat }) => {
+      const key = `${sandboxId}:${openDraft!.revision}`;
+      const res = await withRequestKey(key, () => importIntoDraft(sandboxId, openDraft!.revision, etag ?? "", content, format));
+      return { key, res };
+    },
+    onSuccess: async ({ key, res }) => {
+      if (key !== loadedKeyRef.current) {
+        return;
+      }
+      setActionError(null);
+      setErrors(res.errors);
+      setImportWarnings(res.warnings);
+      setNotice(`Imported ${res.detectedFormat} document.`);
+      // Refetch first, then drop the loaded key so the fresh draft (and ETag) replaces editor state.
+      await queryClient.invalidateQueries({ queryKey: ["revision", sandboxId, openDraft?.revision] });
+      setLoadedKey(null);
+    },
+    onError: onMutationError,
+  });
+
   // Identity gate: actions and editor are inert until the loaded editor state
   // matches the currently open draft of this sandbox (prevents stale
   // definition/ETag from the previous sandbox or revision being saved).
@@ -364,6 +419,15 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
 
   const actionButtons = openDraft ? (
     <div className="flex gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setImportOpen((v) => !v)}
+        disabled={!identityReady || saving || doImport.isPending}
+        aria-expanded={importOpen}
+      >
+        Import
+      </Button>
       <Button
         variant="outline"
         size="sm"
@@ -422,6 +486,16 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     <section className="space-y-4" data-testid="revision-editor">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
+          {revisions.data.items.length > 0 && (
+            <span className="flex gap-2 text-xs" data-testid="export-links">
+              <a className="underline" download href={exportUrl(sandboxId, revisions.data.items[0]!.revision, "json")}>
+                Download JSON
+              </a>
+              <a className="underline" download href={exportUrl(sandboxId, revisions.data.items[0]!.revision, "yaml")}>
+                Download YAML
+              </a>
+            </span>
+          )}
           {revisions.data.items.slice(0, 5).map((r) => (
             <Badge key={r.revision} variant={r.status === "PUBLISHED" ? "success" : "secondary"}>
               rev {r.revision} · {r.status}
@@ -430,6 +504,20 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
         </div>
         {actionButtons}
       </div>
+
+      {importOpen && openDraft && (
+        <ImportDialog
+          disabled={!identityReady || saving || doImport.isPending}
+          warnings={importWarnings}
+          onClose={() => setImportOpen(false)}
+          onImport={(content, format) => {
+            if (dirty && !window.confirm("Import replaces the whole draft, including unsaved changes. Continue?")) {
+              return;
+            }
+            doImport.mutate({ content, format });
+          }}
+        />
+      )}
 
       {notice && <p className="text-sm text-emerald-600" data-testid="editor-notice">{notice}</p>}
       {actionError && (
@@ -490,7 +578,13 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
               )}
             </div>
 
-            <EntitiesEditor entities={definition.entities ?? []} onChange={updateEntities} errors={errors} />
+            <EntitiesEditor
+              entities={definition.entities ?? []}
+              onChange={updateEntities}
+              errors={errors}
+              webhookNames={(definition.webhooks ?? []).map((w) => w.name)}
+            />
+            <WebhooksEditor webhooks={definition.webhooks ?? []} errors={errors} onChange={updateWebhooks} />
 
             {definition.endpoints.map((ep, i) => (
               <EndpointCard
@@ -931,6 +1025,14 @@ function EndpointCard({
             <FieldError field="entity" index={index} errorFor={errorFor} />
           </div>
         )}
+
+        <FaultsEditor
+          index={index}
+          faults={endpoint.faults}
+          isCreate={binding?.action === "create"}
+          errorFor={errorFor}
+          onChange={(faults) => onChange({ faults })}
+        />
 
         {binding == null && (
           <div className="grid gap-3 sm:grid-cols-3">

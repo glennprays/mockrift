@@ -41,6 +41,11 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Web: Deliveries tab (`/sandboxes/$sandboxId/deliveries`, polls 2 s): text status Delivered/Waiting/Sending/Failed/Cancelled plus raw status, attempts, plain-language last result with the raw code; signing-secret card (password field, cleared on save, never displayed).
 - `GET /api/v1/sandboxes/{id}/deliveries`; contract 0.3.0 (17 operations). Callback worker `mockrift.callbacks.worker.*` (500 ms, batch 10, lease 60 s); Spring tests other than `MockriftCallbackTests` disable it.
 
+## P2-03 faults, seeds, reset, import/export (ADR-0009; branch `feat/112-p2-faults-reset-import`)
+- Schema 0.3: endpoint `faults` (sequence/probability), webhook `duplicates`; V6 adds run `seed`/`reset_from`, `fault_counters`, duplicate columns. `FaultExtension` runs before `InstanceStateExtension`.
+- `POST /runs/reset`, `GET /runs/active`; import (`/drafts/{rev}/import`, file/text/URL fetched by the browser) and export (`/revisions/{rev}/export`, json|yaml). Server `./mvnw verify` 131/131; web 64/64.
+- Not yet done: manual e2e on `make up` and browser check of Import/Reset/fault controls; run event timeline is a separate task.
+
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources), openapi-typescript 7.13.0 (dev; generates `src/lib/api-schema.ts`).
