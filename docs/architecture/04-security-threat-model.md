@@ -6,7 +6,7 @@ Browser/UI <-> admin REST <-> DB; untrusted docs/prompts <-> LLM provider; exter
 ## Critical risks and required mitigations
 | Risk | Mitigation and acceptance test |
 |---|---|
-| SSRF via webhook URL | Private/local-only default; allowlist destinations; parse URL, resolve DNS at connect time, reject loopback/link-local/metadata/private IP unless explicit local dev opt-in; validate each redirect or disable redirects; block DNS rebinding via connect-time address policy; no arbitrary scheme; limit ports. Tests cover 127.0.0.1, 169.254.169.254, IPv6, DNS changes, redirects. |
+| SSRF via webhook URL | Private/local-only default; allowlist destinations; parse URL, resolve DNS at connect time, reject loopback/link-local/metadata/private IP unless explicit local dev opt-in; validate each redirect or disable redirects; block DNS rebinding via connect-time address policy; no arbitrary scheme; limit ports. Default deny: `mockrift.callbacks.allowed-hosts` (ADR-0008). Tests cover 127.0.0.1, 169.254.169.254, IPv6, DNS changes, redirects. |
 | Public management API | Bind locally by default; auth and network restrictions for remote; protect admin operations; no insecure public default. |
 | Tenant/state leakage | Namespace sandbox/run/entity; always include authorization scope in lookups; test cross-run separation. |
 | Secret leak | Encrypt provider API keys; redact headers/cookies/payload; never log prompt secrets or send them externally without consent. |

@@ -39,8 +39,40 @@
               "properties": {
                 "from": { "type": "string" },
                 "to": { "type": "string" },
-                "afterMs": { "type": "integer", "minimum": 0, "maximum": 3600000 }
+                "afterMs": { "type": "integer", "minimum": 0, "maximum": 3600000 },
+                "emits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["webhook", "eventType"],
+                  "properties": {
+                    "webhook": { "type": "string" },
+                    "eventType": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$" }
+                  }
+                }
               }
+            }
+          }
+        }
+      }
+    },
+    "webhooks": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+          "url": { "type": "string", "maxLength": 2048 },
+          "retry": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10 },
+              "initialDelayMs": { "type": "integer", "minimum": 100, "maximum": 60000 },
+              "maxDelayMs": { "type": "integer", "minimum": 100, "maximum": 600000 },
+              "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 30000 }
             }
           }
         }
@@ -147,6 +179,7 @@
   "then": {
     "properties": {
       "entities": false,
+      "webhooks": false,
       "endpoints": { "items": { "properties": { "entity": false } } }
     }
   }

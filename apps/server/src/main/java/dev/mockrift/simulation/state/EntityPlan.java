@@ -43,7 +43,7 @@ public final class EntityPlan {
     plan.put("endpointRef", endpointRef == null ? "" : endpointRef);
     plan.put("idempotencyKey", binding.path("idempotencyKey").asText("optional"));
     plan.put("initialState", initialState);
-    plan.put("chain", chain(entity, initialState));
+    plan.put("chain", chain(definition, entity, initialState));
     return plan;
   }
 
@@ -56,8 +56,32 @@ public final class EntityPlan {
     throw new IllegalStateException("entity type '" + type + "' is not declared");
   }
 
+  /** Resolves a transition's emits against the declared webhooks; null when it emits nothing. */
+  private static Map<String, Object> emit(JsonNode definition, JsonNode emits) {
+    if (!emits.isObject()) {
+      return null;
+    }
+    String name = emits.path("webhook").asText();
+    for (JsonNode hook : definition.path("webhooks")) {
+      if (name.equals(hook.path("name").asText())) {
+        JsonNode retry = hook.path("retry");
+        int initial = retry.path("initialDelayMs").asInt(1000);
+        Map<String, Object> emit = new LinkedHashMap<>();
+        emit.put("webhook", name);
+        emit.put("eventType", emits.path("eventType").asText());
+        emit.put("url", hook.path("url").asText());
+        emit.put("maxAttempts", retry.path("maxAttempts").asInt(5));
+        emit.put("initialDelayMs", initial);
+        emit.put("maxDelayMs", retry.path("maxDelayMs").asInt(Math.max(30000, initial)));
+        emit.put("timeoutMs", retry.path("timeoutMs").asInt(5000));
+        return emit;
+      }
+    }
+    throw new IllegalStateException("webhook '" + name + "' is not declared");
+  }
+
   /** Follows from -> to starting at the initial state; at most one step per state. */
-  private static List<Map<String, Object>> chain(JsonNode entity, String initialState) {
+  private static List<Map<String, Object>> chain(JsonNode definition, JsonNode entity, String initialState) {
     List<Map<String, Object>> steps = new ArrayList<>();
     int maxSteps = entity.path("states").size();
     String current = initialState;
@@ -76,6 +100,10 @@ public final class EntityPlan {
       step.put("from", current);
       step.put("to", next.path("to").asText());
       step.put("afterMs", next.path("afterMs").asLong());
+      Map<String, Object> emit = emit(definition, next.path("emits"));
+      if (emit != null) {
+        step.put("emit", emit);
+      }
       steps.add(step);
       current = next.path("to").asText();
     }

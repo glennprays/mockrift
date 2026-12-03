@@ -17,13 +17,16 @@ public class SimulationRunService {
 
   private final SimulationRunRepository runs;
   private final ScheduledTransitionRepository transitions;
+  private final dev.mockrift.simulation.delivery.OutboxRepository outbox;
   private final TransactionTemplate tx;
   private final Clock clock;
 
   public SimulationRunService(SimulationRunRepository runs, ScheduledTransitionRepository transitions,
+      dev.mockrift.simulation.delivery.OutboxRepository outbox,
       TransactionTemplate tx, Clock clock) {
     this.runs = runs;
     this.transitions = transitions;
+    this.outbox = outbox;
     this.tx = tx;
     this.clock = clock;
   }
@@ -55,6 +58,7 @@ public class SimulationRunService {
   private void endRun(UUID sandboxId, OffsetDateTime now) {
     for (UUID runId : runs.endActive(sandboxId, now)) {
       transitions.cancelForRun(runId, now);
+      outbox.cancelForRun(runId, now);
     }
   }
 }

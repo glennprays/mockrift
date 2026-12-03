@@ -4,7 +4,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 
 ## Branch/release
 - `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ ed2da8f (merge of PR #12; PR #11 merged as d2ed28b).
-- No open feature PR. Merged branches `feat/106-p2-instance-state` and `feat/107-p2-state-ui` deleted locally and on origin.
+- PR #14 (Idempotency-Key) merged into `dev` as 636d7ec. Open: PR #15 (P2-02) from `feat/110-p2-callback-outbox`.
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
 - Latest tagged release: none. Current phase: Phase 2 (P2-01 done; P2-02 next after the idempotency plan).
 
@@ -32,6 +32,14 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Web: create bindings get an Idempotency-Key Optional/Required select (dropped on switching to read); web `make test-web` 46/46; browser check: select saved `required`, survived reload.
 - `MockriftIdempotencyTests` (12). Server `./mvnw verify` 74/74; manual e2e on `make up`: 202 then replay with the same transferId, different body 422, one instance.
 
+## P2-02 callback outbox (ADR-0008; branch `feat/110-p2-callback-outbox`, not merged)
+- Schema 0.3: top-level `webhooks` (name, url, retry: maxAttempts/initialDelayMs/maxDelayMs/timeoutMs) and transition `emits {webhook, eventType}`; validator codes UNKNOWN_WEBHOOK, DUPLICATE_WEBHOOK_NAME, INVALID_WEBHOOK_URL, RETRY_RANGE.
+- Flyway V5: `webhook_events` (unique per run/instance/transition), `delivery_jobs` (lease columns), `delivery_attempts`, `sandbox_secrets`, emit columns on `scheduled_transitions`. The transition worker inserts event + job in its state-change transaction; ending a run cancels undelivered (PENDING/LEASED) jobs.
+- `DeliveryWorker`: lease claim committed before HTTP; result in a second transaction guarded by `lease_owner`; claim counts as an attempt; expired lease with no attempts left -> DEAD `LEASE_EXPIRED`. Retryable: timeout, connect, 408/425/429/5xx; terminal: other 4xx, 3xx (redirects not followed), >64 KB response, BLOCKED.
+- SSRF (resolves D-009): `mockrift.callbacks.allowed-hosts` default empty = deny all; Netty channel guard checks the dialed address (link-local incl. 169.254.169.254, unspecified, multicast refused even when listed). Compose passes `MOCKRIFT_CALLBACKS_ALLOWED_HOSTS` (from `.env`; inside Docker use `host.docker.internal`).
+- Signing: `Mockrift-Signature: v1=hex(HMAC-SHA256(secret, ts + "." + body))`, `Mockrift-Timestamp`, `Mockrift-Event-Id` (stable), `Mockrift-Attempt-Id` (per attempt). Secret supplied by the operator via write-only `PUT /api/v1/sandboxes/{id}/callback-signing-secret`; no secret -> no send (`SIGNING_SECRET_MISSING`, retried).
+- `GET /api/v1/sandboxes/{id}/deliveries`; contract 0.3.0 (17 operations). Callback worker `mockrift.callbacks.worker.*` (500 ms, batch 10, lease 60 s); Spring tests other than `MockriftCallbackTests` disable it.
+
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources), openapi-typescript 7.13.0 (dev; generates `src/lib/api-schema.ts`).
@@ -46,7 +54,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. Merge PR C (server) and PR D (web) once reviewed, then P2-02.
+1. Review and merge the P2-02 PR; then a Deliveries tab + signing-secret field in the web UI (not built), then P2-03.
 2. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
 3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 

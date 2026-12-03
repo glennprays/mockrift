@@ -7,16 +7,17 @@
 - `simulation_instances(id, run_id, entity_type, entity_key, state, version bigint, created_at, updated_at)` unique `(run_id, entity_type, entity_key)` (implemented in V3).
 - `idempotency_records(id, run_id, key_hash, request_hash, instance_id, response_status, response_headers, response_body, created_at, completed_at, expires_at)` unique `(run_id, key_hash)`; scoped to a run and endpoint (key hashed with the endpoint ref), `instance_id` deferred FK, cascades with the run (implemented in V4; ADR-0007).
 - `scheduled_transitions(id, instance_id, seq, expected_state, target_state, due_at, status[WAITING|PENDING|DONE|SKIPPED|CANCELLED], completed_at)` unique `(instance_id, seq)`, partial index on `(due_at, id)` where PENDING. No `lease_owner` / `lease_until` / `attempt_count`: a transition is claimed (`FOR UPDATE SKIP LOCKED`) and committed in one transaction with no network I/O, so the row lock is the lease (implemented in V3).
-- `webhook_events(id, run_id, instance_id, event_id unique, type, payload_redacted_ref, occurred_at)`.
-- `delivery_jobs(id, event_id, destination_ref, status, due_at, lease_owner, lease_until, attempts, max_attempts, last_error_code)`.
-- `delivery_attempts(id, job_id, attempt_id unique, started_at, finished_at, outcome, response_code, duration_ms)`.
+- `webhook_events(id, run_id, instance_id, transition_seq, event_id unique, webhook_name, event_type, payload, occurred_at)` unique `(run_id, instance_id, transition_seq)` (V5; ADR-0008).
+- `delivery_jobs(id, event_id, url, status[PENDING|LEASED|DONE|DEAD|CANCELLED], due_at, lease_owner, lease_until, attempts, max_attempts, initial_delay_ms, max_delay_ms, timeout_ms, last_error_code)` (V5). The destination URL and retry policy are copied from the revision at emit time.
+- `delivery_attempts(id, job_id, attempt_id unique, started_at, finished_at, outcome, response_code, duration_ms)` (V5).
+- `sandbox_secrets(sandbox_id, secret, created_at)`: operator-supplied per-sandbox callback signing secret (write-only API), never returned (V5).
 - `execution_events(id, run_id, correlation_id, instance_id nullable, kind, occurred_at, redacted_data_jsonb, definition_revision_id)`.
 
 Migration via Flyway; constraints and indexes are required, not optional. Index due jobs `(status, due_at)`, lease recovery `(lease_until)`, trace `(run_id, occurred_at)` and instance lookup.
 
 ## Transaction boundaries
 - POST create: validate body/idempotency -> insert logical entity + idempotency mapping + scheduled transition + creation event -> commit -> response. Duplicate key + matching body returns stored logical result; duplicate key + different request 422; duplicate key while the first request is in flight 409 (ADR-0007). Concurrent uniqueness conflicts must be handled, never just prechecked.
-- Transition worker: claim due row -> optimistic compare-and-swap instance `(id, version, state)` -> insert webhook event/delivery job + trace -> mark transition complete -> commit. Exactly one logical completion event per instance/transition identity.
+- Transition worker: claim due row -> optimistic compare-and-swap instance `(id, version, state)` -> insert webhook event/delivery job (when the transition emits) + trace -> mark transition complete -> commit. Exactly one logical completion event per instance/transition identity.
 - Callback delivery worker: claim with lease -> **commit** -> HTTP I/O outside DB transaction -> mark result/next attempt in second transaction.
 
 ## Claim/lease pattern

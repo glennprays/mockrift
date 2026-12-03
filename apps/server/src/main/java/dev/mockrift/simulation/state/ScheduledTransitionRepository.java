@@ -21,11 +21,16 @@ public class ScheduledTransitionRepository {
   }
 
   public void insert(UUID id, UUID instanceId, int seq, String expected, String target, OffsetDateTime dueAt,
-      String status) {
+      String status, TransitionEmit emit) {
     jdbc.update(
-        "INSERT INTO scheduled_transitions (id, instance_id, seq, expected_state, target_state, due_at, status) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        id, instanceId, seq, expected, target, dueAt, status);
+        "INSERT INTO scheduled_transitions (id, instance_id, seq, expected_state, target_state, due_at, status, "
+            + "emit_webhook, emit_event_type, emit_url, emit_max_attempts, emit_initial_delay_ms, "
+            + "emit_max_delay_ms, emit_timeout_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        id, instanceId, seq, expected, target, dueAt, status,
+        emit == null ? null : emit.webhook(), emit == null ? null : emit.eventType(),
+        emit == null ? null : emit.url(), emit == null ? null : emit.maxAttempts(),
+        emit == null ? null : emit.initialDelayMs(), emit == null ? null : emit.maxDelayMs(),
+        emit == null ? null : emit.timeoutMs());
   }
 
   /**
@@ -35,14 +40,28 @@ public class ScheduledTransitionRepository {
    */
   public List<DueTransition> claimDue(OffsetDateTime now, int limit) {
     return jdbc.query(
-        "SELECT id, instance_id, seq, expected_state, target_state FROM scheduled_transitions "
-            + "WHERE status = 'PENDING' AND due_at <= ? ORDER BY due_at, id LIMIT ? FOR UPDATE SKIP LOCKED",
-        (rs, n) -> new DueTransition(
-            rs.getObject("id", UUID.class),
-            rs.getObject("instance_id", UUID.class),
-            rs.getInt("seq"),
-            rs.getString("expected_state"),
-            rs.getString("target_state")),
+        "SELECT t.id, t.instance_id, t.seq, t.expected_state, t.target_state, t.emit_webhook, t.emit_event_type, "
+            + "t.emit_url, t.emit_max_attempts, t.emit_initial_delay_ms, t.emit_max_delay_ms, t.emit_timeout_ms, "
+            + "i.run_id, i.entity_type, i.entity_key "
+            + "FROM scheduled_transitions t JOIN simulation_instances i ON i.id = t.instance_id "
+            + "WHERE t.status = 'PENDING' AND t.due_at <= ? ORDER BY t.due_at, t.id LIMIT ? "
+            + "FOR UPDATE OF t SKIP LOCKED",
+        (rs, n) -> {
+          String webhook = rs.getString("emit_webhook");
+          TransitionEmit emit = webhook == null ? null : new TransitionEmit(webhook,
+              rs.getString("emit_event_type"), rs.getString("emit_url"), rs.getInt("emit_max_attempts"),
+              rs.getInt("emit_initial_delay_ms"), rs.getInt("emit_max_delay_ms"), rs.getInt("emit_timeout_ms"));
+          return new DueTransition(
+              rs.getObject("id", UUID.class),
+              rs.getObject("instance_id", UUID.class),
+              rs.getInt("seq"),
+              rs.getString("expected_state"),
+              rs.getString("target_state"),
+              rs.getObject("run_id", UUID.class),
+              rs.getString("entity_type"),
+              rs.getString("entity_key"),
+              emit);
+        },
         now, limit);
   }
 
