@@ -1,6 +1,9 @@
 package dev.mockrift.shared.api;
 
+import dev.mockrift.ai.AiProviderClient;
 import dev.mockrift.ai.AiSettingsService;
+import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +20,11 @@ public class AiSettingsController {
   public record SaveRequest(String baseUrl, String model, String apiKey, Boolean consent) {}
 
   private final AiSettingsService settings;
+  private final AiProviderClient client;
 
-  public AiSettingsController(AiSettingsService settings) {
+  public AiSettingsController(AiSettingsService settings, AiProviderClient client) {
     this.settings = settings;
+    this.client = client;
   }
 
   @GetMapping("/settings")
@@ -36,5 +41,12 @@ public class AiSettingsController {
   public ResponseEntity<Void> clearSettings() {
     settings.clear();
     return ResponseEntity.noContent().build();
+  }
+
+  /** Lists the provider's models; doubles as the connection test. */
+  @GetMapping("/models")
+  public Map<String, List<String>> models() {
+    AiSettingsService.Connection c = settings.requireConnection(false);
+    return Map.of("models", client.listModels(c.baseUrl(), c.apiKey()));
   }
 }
