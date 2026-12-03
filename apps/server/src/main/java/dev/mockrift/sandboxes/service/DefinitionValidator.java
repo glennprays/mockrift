@@ -88,7 +88,8 @@ public class DefinitionValidator {
 
     // --- semantic pass: runs on entities and endpoints whose shape permits it ---
 
-    Map<String, JsonNode> entities = validateEntities(node, errors);
+    Set<String> webhookNames = validateWebhooks(node, errors);
+    Map<String, JsonNode> entities = validateEntities(node, webhookNames, errors);
 
     Set<String> seenEndpoints = new HashSet<>();
     JsonNode endpoints = node.get("endpoints");
@@ -109,11 +110,67 @@ public class DefinitionValidator {
   }
 
   /**
+   * Callback declarations: unique names, a usable http(s) URL without
+   * credentials, and a coherent retry policy. Returns the declared names.
+   * Whether a host may be called is a deployment allowlist checked at
+   * delivery time (ADR-0008), not a property of the definition.
+   */
+  private Set<String> validateWebhooks(JsonNode node, List<ValidationError> errors) {
+    Set<String> names = new HashSet<>();
+    JsonNode webhooks = node.get("webhooks");
+    if (webhooks == null || !webhooks.isArray()) {
+      return names;
+    }
+    for (int i = 0; i < webhooks.size(); i++) {
+      JsonNode w = webhooks.get(i);
+      String pointer = "/webhooks/" + i;
+      if (w.path("name").isTextual() && !names.add(w.get("name").asText())) {
+        errors.add(new ValidationError(pointer + "/name", "DUPLICATE_WEBHOOK_NAME",
+            "webhook name '" + w.get("name").asText() + "' is already used"));
+      }
+      if (w.path("url").isTextual()) {
+        String problem = urlProblem(w.get("url").asText());
+        if (problem != null) {
+          errors.add(new ValidationError(pointer + "/url", "INVALID_WEBHOOK_URL", problem));
+        }
+      }
+      JsonNode retry = w.path("retry");
+      if (retry.path("initialDelayMs").isIntegralNumber() && retry.path("maxDelayMs").isIntegralNumber()
+          && retry.get("maxDelayMs").asLong() < retry.get("initialDelayMs").asLong()) {
+        errors.add(new ValidationError(pointer + "/retry/maxDelayMs", "RETRY_RANGE",
+            "maxDelayMs must not be smaller than initialDelayMs"));
+      }
+    }
+    return names;
+  }
+
+  private static String urlProblem(String url) {
+    java.net.URI uri;
+    try {
+      uri = new java.net.URI(url);
+    } catch (java.net.URISyntaxException e) {
+      return "url is not a valid URI";
+    }
+    String scheme = uri.getScheme();
+    if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+      return "url scheme must be http or https";
+    }
+    if (uri.getHost() == null || uri.getHost().isBlank()) {
+      return "url must have a host";
+    }
+    if (uri.getRawUserInfo() != null) {
+      return "url must not contain credentials";
+    }
+    return null;
+  }
+
+  /**
    * State-machine rules per entity. Returns entity type -> entity node for
    * every entity whose type and states have a valid shape (the first entity
    * wins on a duplicate type); others were already reported by the schema pass.
    */
-  private Map<String, JsonNode> validateEntities(JsonNode node, List<ValidationError> errors) {
+  private Map<String, JsonNode> validateEntities(JsonNode node, Set<String> webhookNames,
+      List<ValidationError> errors) {
     Map<String, JsonNode> byType = new LinkedHashMap<>();
     JsonNode entities = node.get("entities");
     if (entities == null || !entities.isArray()) {
@@ -171,6 +228,12 @@ public class DefinitionValidator {
           if (from.equals(to)) {
             errors.add(new ValidationError(tp + "/to", "SELF_TRANSITION",
                 "a transition must move to a different state"));
+          }
+          JsonNode emits = t.path("emits");
+          if (emits.isObject() && emits.path("webhook").isTextual()
+              && !webhookNames.contains(emits.get("webhook").asText())) {
+            errors.add(new ValidationError(tp + "/emits/webhook", "UNKNOWN_WEBHOOK",
+                "webhook '" + emits.get("webhook").asText() + "' is not declared in webhooks"));
           }
           if (!seenFrom.add(from)) {
             errors.add(new ValidationError(tp + "/from", "AMBIGUOUS_TRANSITION",

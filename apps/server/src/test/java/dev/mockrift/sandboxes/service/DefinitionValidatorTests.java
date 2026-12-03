@@ -121,6 +121,59 @@ class DefinitionValidatorTests {
         .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/schemaVersion"));
   }
 
+  private static String webhookDefinition(String webhooks, String emits) {
+    return "{\"schemaVersion\":\"0.3\",\"name\":\"w\",\"webhooks\":[" + webhooks + "],"
+        + "\"entities\":[{\"type\":\"transfer\",\"states\":[\"PROCESSING\",\"SUCCESS\"],"
+        + "\"initialState\":\"PROCESSING\",\"transitions\":[{\"from\":\"PROCESSING\",\"to\":\"SUCCESS\","
+        + "\"afterMs\":1000" + emits + "}]}],\"endpoints\":[]}";
+  }
+
+  private static final String HOOK = "{\"name\":\"main\",\"url\":\"http://receiver.test:9000/hook\"}";
+  private static final String EMITS = ",\"emits\":{\"webhook\":\"main\",\"eventType\":\"transfer.completed\"}";
+
+  static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> webhookRules() {
+    return java.util.stream.Stream.of(
+        org.junit.jupiter.params.provider.Arguments.of(webhookDefinition(HOOK, ",\"emits\":{\"webhook\":\"nope\",\"eventType\":\"x\"}"),
+            "UNKNOWN_WEBHOOK", "/entities/0/transitions/0/emits/webhook"),
+        org.junit.jupiter.params.provider.Arguments.of(webhookDefinition(HOOK + "," + HOOK, EMITS),
+            "DUPLICATE_WEBHOOK_NAME", "/webhooks/1/name"),
+        org.junit.jupiter.params.provider.Arguments.of(
+            webhookDefinition("{\"name\":\"main\",\"url\":\"ftp://receiver.test/x\"}", EMITS),
+            "INVALID_WEBHOOK_URL", "/webhooks/0/url"),
+        org.junit.jupiter.params.provider.Arguments.of(
+            webhookDefinition("{\"name\":\"main\",\"url\":\"http://user:pw@receiver.test/x\"}", EMITS),
+            "INVALID_WEBHOOK_URL", "/webhooks/0/url"),
+        org.junit.jupiter.params.provider.Arguments.of(
+            webhookDefinition("{\"name\":\"main\",\"url\":\"http:///x\"}", EMITS),
+            "INVALID_WEBHOOK_URL", "/webhooks/0/url"),
+        org.junit.jupiter.params.provider.Arguments.of(
+            webhookDefinition("{\"name\":\"main\",\"url\":\"http://receiver.test/x\","
+                + "\"retry\":{\"initialDelayMs\":5000,\"maxDelayMs\":1000}}", EMITS),
+            "RETRY_RANGE", "/webhooks/0/retry/maxDelayMs"));
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.MethodSource("webhookRules")
+  void webhookRulesReportCodeAndPointer(String definition, String code, String pointer) throws Exception {
+    var result = validate(definition);
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .containsExactly(org.assertj.core.groups.Tuple.tuple(code, pointer));
+  }
+
+  @Test
+  void validWebhookDefinitionPasses() throws Exception {
+    assertThat(validate(webhookDefinition(HOOK, EMITS)).valid()).isTrue();
+  }
+
+  @Test
+  void rejectsWebhooksOnSchema02() throws Exception {
+    var result = validate("{\"schemaVersion\":\"0.2\",\"name\":\"w\",\"webhooks\":[" + HOOK + "],\"endpoints\":[]}");
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/webhooks"));
+  }
+
   private static final String ENTITY = """
       {"type":"transfer","states":["PROCESSING","SUCCESS"],"initialState":"PROCESSING",
        "transitions":[{"from":"PROCESSING","to":"SUCCESS","afterMs":1000}]}""";
