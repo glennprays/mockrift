@@ -21,7 +21,8 @@
       "path": "/transfers",
       "entity": {
         "type": "transfer",
-        "action": "create"
+        "action": "create",
+        "idempotencyKey": "optional"
       },
       "response": {
         "status": 202,

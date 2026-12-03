@@ -25,6 +25,12 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - `GET /api/v1/sandboxes/{id}/instances` (contract 0.2.0, 15 operations).
 - Web (PR #12): the editor preserves every definition field it does not edit and keeps schema 0.3; State model card (entities, states, initial state, transitions) and per-endpoint State binding (create/read, method locked, match hidden); Instances tab polls `/instances` every 2 s.
 
+## P2-01a Idempotency-Key (ADR-0007; PR C server, PR D web)
+- Endpoint `entity.idempotencyKey`: `optional` (default) | `required`, create endpoints only (validator: `IDEMPOTENCY_KEY_NOT_ALLOWED` on read). Schema 0.3 unchanged otherwise.
+- Flyway V4 `idempotency_records` (run-scoped, SHA-256 key hash + request hash, deferred FK to the instance, response snapshot). Claimed in the instance transaction; rollback-only on 429/run-ended so no orphan record.
+- Same key+request: stored response replayed without the stub delay, `Idempotent-Replayed: true`; different request 422 `IDEMPOTENCY_KEY_REUSED`; in-flight 409 `IDEMPOTENCY_KEY_IN_PROGRESS` + `Retry-After: 1`; missing on required 400 `IDEMPOTENCY_KEY_REQUIRED`; blank/>255/repeated 400 `IDEMPOTENCY_KEY_INVALID`. TTL `mockrift.simulation.idempotency.ttl` (24h) on the injectable clock; purge job bounded batches.
+- `MockriftIdempotencyTests` (12). Server `./mvnw verify` 74/74; manual e2e on `make up`: 202 then replay with the same transferId, different body 422, one instance.
+
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources), openapi-typescript 7.13.0 (dev; generates `src/lib/api-schema.ts`).
@@ -39,7 +45,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. Plan Idempotency-Key handling (adds `idempotency_records`), then P2-02.
+1. Merge PR C (server) and PR D (web) once reviewed, then P2-02.
 2. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
 3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 

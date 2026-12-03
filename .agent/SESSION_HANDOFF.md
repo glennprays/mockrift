@@ -23,6 +23,12 @@ Land PRs #9/#10, then deliver P2-01: entities with timed transitions, per-reques
 7. Browser check (headless Chromium against `make up` with the rebuilt image; the first `make up` built the image but left the old container running, so `docker compose up -d --force-recreate mockrift` was needed): new sandbox `ui-state-check`, Add entity, POST /transfers = Create instance, GET /transfers/{id} = Read instance, Validate → "Definition is valid.", Publish → "Revision published.", Playground POST → 202 PROCESSING, Instances tab PROCESSING with "SUCCESS at …" → SUCCESS / version 1 / "none" 11.9 s later without reload. Keyboard: Tab order reaches every new control; selects operate by arrows/typeahead; Enter/Space activate add/remove buttons.
 8. Merges on user request ("merge all"): `gh pr merge 11 --merge` (d2ed28b; branch kept until #12 was retargeted, since deleting a base branch closes the stacked PR); `gh pr edit 12 --base dev` → MERGEABLE/CLEAN; `gh pr merge 12 --merge --delete-branch` (ed2da8f); `feat/106-p2-instance-state` deleted on origin; `git pull --ff-only origin dev`. On merged `dev` @ ed2da8f: `./mvnw verify` → **61/61**, BUILD SUCCESS; `make test-web` → lint 0 errors (2 pre-existing warnings), **45/45**, build exit 0.
 
+## Addendum: P2-01a Idempotency-Key (PR C, ADR-0007)
+- Branch `feat/109-idempotency-key`: ADR-0007 + docs, schema option and V4 persistence, claim in the instance transaction, purge job, `MockriftIdempotencyTests` (12), example.
+- The race test caught a real bug: a pending record's NULL `response_status` was read as 0 (`wasNull()` called before the column read), which WireMock rejected with a 500; fixed in `IdempotencyRepository`.
+- Gates: `cd apps/server && ./mvnw verify` -> Tests run: 74, Failures: 0, Errors: 0, BUILD SUCCESS. Manual e2e on `make up`: first POST 202, retry 202 + `Idempotent-Replayed: true` and same transferId, different body 422 `IDEMPOTENCY_KEY_REUSED`, instances total 1.
+- Web option (PR D) not done yet.
+
 ## Not done here (explicit)
 - Browser-check screenshots were taken but not attached to #12 (`gh` cannot upload images).
 - `dev` → `main` promotion (Phase 4 release flow; needs explicit approval).
