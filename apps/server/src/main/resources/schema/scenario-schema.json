@@ -65,6 +65,12 @@
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
           "url": { "type": "string", "maxLength": 2048 },
+          "duplicates": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Extra deliveries of the same event (same eventId, new attemptId) after the first success."
+          },
           "retry": {
             "type": "object",
             "additionalProperties": false,
@@ -104,6 +110,34 @@
               "action": { "enum": ["create", "read"] },
               "keyPathParam": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
               "idempotencyKey": { "enum": ["optional", "required"] }
+            }
+          },
+          "faults": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["mode", "steps"],
+            "description": "Fault profile. sequence: request n (0-based, per run and endpoint) uses steps[n]; beyond the list the endpoint behaves normally unless repeat is true (steps[n % length]). probability: each request picks one step with chance weight/sum(weights) from the run's seeded random stream. Kinds: none; status (replaces status and body with a SIMULATED_FAULT envelope, optional Retry-After; never creates an instance); delay (delayMs added to the stub delay, capped at 60000); timeout (response held back delayMs, default 30000; on create endpoints the instance is committed unless commit is false); connection_reset, empty_response, malformed_response (network faults; on create endpoints the instance is created only when commit is true).",
+            "properties": {
+              "mode": { "enum": ["sequence", "probability"] },
+              "repeat": { "type": "boolean" },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": { "enum": ["none", "status", "delay", "timeout", "connection_reset", "empty_response", "malformed_response"] },
+                    "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+                    "retryAfterSeconds": { "type": "integer", "minimum": 0, "maximum": 3600 },
+                    "delayMs": { "type": "integer", "minimum": 1, "maximum": 60000 },
+                    "commit": { "type": "boolean" },
+                    "weight": { "type": "integer", "minimum": 1, "maximum": 1000 }
+                  }
+                }
+              }
             }
           },
           "match": {
@@ -180,7 +214,7 @@
     "properties": {
       "entities": false,
       "webhooks": false,
-      "endpoints": { "items": { "properties": { "entity": false } } }
+      "endpoints": { "items": { "properties": { "entity": false, "faults": false } } }
     }
   }
 }

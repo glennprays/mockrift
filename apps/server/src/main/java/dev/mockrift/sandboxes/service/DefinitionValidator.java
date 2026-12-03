@@ -320,6 +320,8 @@ public class DefinitionValidator {
       });
     }
 
+    validateFaults(ep, pointer, errors);
+
     // entity binding: create starts an instance (POST), read returns one (GET)
     JsonNode entity = ep.get("entity");
     boolean bound = entity != null && entity.isObject();
@@ -335,6 +337,68 @@ public class DefinitionValidator {
     JsonNode bodyText = response.get("body");
     if (bodyText != null && bodyText.isTextual()) {
       checkTemplatesInString(bodyText.asText(), pointer + "/response/body", bound, errors);
+    }
+  }
+
+  private static final Set<String> FAULT_STATUS_ONLY = Set.of("status", "retryAfterSeconds");
+
+  /** Fault profile rules beyond the schema (ADR-0009). */
+  private void validateFaults(JsonNode ep, String pointer, List<ValidationError> errors) {
+    JsonNode faults = ep.get("faults");
+    if (faults == null || !faults.isObject() || !faults.path("steps").isArray()) {
+      return;
+    }
+    String fp = pointer + "/faults";
+    String mode = faults.path("mode").asText("");
+    if ("probability".equals(mode) && faults.has("repeat")) {
+      errors.add(new ValidationError(fp + "/repeat", "FAULT_REPEAT_NOT_ALLOWED",
+          "repeat is only valid in sequence mode"));
+    }
+    boolean createEndpoint = "create".equals(ep.path("entity").path("action").asText());
+    JsonNode steps = faults.get("steps");
+    for (int j = 0; j < steps.size(); j++) {
+      JsonNode step = steps.get(j);
+      if (!step.isObject() || !step.path("kind").isTextual()) {
+        continue;
+      }
+      String sp = fp + "/steps/" + j;
+      String kind = step.get("kind").asText();
+      if ("status".equals(kind) && !step.has("status")) {
+        errors.add(new ValidationError(sp + "/status", "FAULT_STATUS_REQUIRED", "a status fault needs status"));
+      }
+      if ("delay".equals(kind) && !step.has("delayMs")) {
+        errors.add(new ValidationError(sp + "/delayMs", "FAULT_DELAY_REQUIRED", "a delay fault needs delayMs"));
+      }
+      if (!"status".equals(kind)) {
+        for (String f : FAULT_STATUS_ONLY) {
+          if (step.has(f)) {
+            errors.add(new ValidationError(sp + "/" + f, "FAULT_FIELD_NOT_ALLOWED",
+                f + " is only valid on a status fault"));
+          }
+        }
+      }
+      if (step.has("delayMs") && !"delay".equals(kind) && !"timeout".equals(kind)) {
+        errors.add(new ValidationError(sp + "/delayMs", "FAULT_FIELD_NOT_ALLOWED",
+            "delayMs is only valid on delay and timeout faults"));
+      }
+      if (step.has("commit")) {
+        boolean kindOk = !("none".equals(kind) || "status".equals(kind) || "delay".equals(kind));
+        if (!kindOk) {
+          errors.add(new ValidationError(sp + "/commit", "FAULT_FIELD_NOT_ALLOWED",
+              "commit is not valid on a " + kind + " fault"));
+        } else if (!createEndpoint) {
+          errors.add(new ValidationError(sp + "/commit", "FAULT_FIELD_NOT_ALLOWED",
+              "commit is only valid on an entity create endpoint"));
+        }
+      }
+      if ("probability".equals(mode) && !step.has("weight")) {
+        errors.add(new ValidationError(sp + "/weight", "FAULT_WEIGHT_REQUIRED",
+            "probability mode needs a weight on every step"));
+      }
+      if ("sequence".equals(mode) && step.has("weight")) {
+        errors.add(new ValidationError(sp + "/weight", "FAULT_WEIGHT_NOT_ALLOWED",
+            "weight is only valid in probability mode"));
+      }
     }
   }
 
