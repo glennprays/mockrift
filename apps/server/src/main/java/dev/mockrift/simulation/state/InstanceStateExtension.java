@@ -108,7 +108,14 @@ public class InstanceStateExtension
     List<TransitionStep> steps = new ArrayList<>();
     for (Object o : (List<?>) plan.get("chain")) {
       Map<?, ?> m = (Map<?, ?>) o;
-      steps.add(new TransitionStep((String) m.get("from"), (String) m.get("to"), ((Number) m.get("afterMs")).longValue()));
+      TransitionEmit emit = null;
+      if (m.get("emit") instanceof Map<?, ?> e) {
+        emit = new TransitionEmit((String) e.get("webhook"), (String) e.get("eventType"), (String) e.get("url"),
+            ((Number) e.get("maxAttempts")).intValue(), ((Number) e.get("initialDelayMs")).intValue(),
+            ((Number) e.get("maxDelayMs")).intValue(), ((Number) e.get("timeoutMs")).intValue());
+      }
+      steps.add(new TransitionStep((String) m.get("from"), (String) m.get("to"),
+          ((Number) m.get("afterMs")).longValue(), emit));
     }
     InstanceService.IdempotencyRequest key = null;
     HttpHeader header = event.getRequest().getHeaders().getHeader("Idempotency-Key");

@@ -109,7 +109,7 @@ public class InstanceService {
         TransitionStep step = chain.get(seq);
         due = due.plus(Duration.ofMillis(step.afterMs()));
         transitions.insert(UUID.randomUUID(), instance.id(), seq, step.from(), step.to(), due,
-            seq == 0 ? "PENDING" : "WAITING");
+            seq == 0 ? "PENDING" : "WAITING", step.emit());
       }
       return new Created(instance, recordId);
     });
