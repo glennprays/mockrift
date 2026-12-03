@@ -56,7 +56,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 ## P3-02 OpenAPI enrichment (ADR-0010 amendment; PR #20, stacked on #19)
 - D-008 resolved by ADR-0009's import subset. `POST /api/v1/ai/enrichments` (contract 0.6.0, 23 operations): draft definition + optional guidance -> proposal; same consent/validation/one-repair loop as `/ai/drafts`; server restores any dropped `METHOD path` with warning `AI removed <METHOD> <path>; restored from the draft`; definition > 200000 chars -> 400 `AI_INPUT_TOO_LARGE`.
 - Web: AI panel has Generate/Enrich modes; "Enrich with AI" button appears after an OpenAPI import.
-- Verified: see PR #20 for counts. Not run: manual e2e with a real provider / Petstore import.
+- Verified: server `./mvnw verify` 152/152 (4 new), web `make test-web` 78/78 (4 new). Not run: manual e2e with a real provider / Petstore import.
 
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
