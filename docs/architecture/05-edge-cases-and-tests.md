@@ -10,7 +10,7 @@
 ## Stateful logic
 - GET before POST; unknown transfer; amount 0/negative/overflow; currency invalid.
 - Two transfers overlap, each independent; 100 concurrent polls while transition commits.
-- Duplicate POST same key+same hash -> same result; same key+different payload -> conflict; no key -> explicitly documented behavior.
+- Duplicate POST same key+same hash -> same result; same key+different payload -> conflict; no key -> new instance per request unless the endpoint requires a key (400); see ADR-0007.
 - Two workers attempt same transition; no duplicate logical completion event.
 - Reset while transition queued, old jobs must never mutate new run.
 - Clock boundary t=10s exactly, clock skew, time zone and restart after due time.
