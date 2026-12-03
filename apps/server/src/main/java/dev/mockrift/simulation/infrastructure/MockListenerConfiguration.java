@@ -34,6 +34,11 @@ public class MockListenerConfiguration {
         .bindAddress(bindAddress)
         // Response body templates ({{randomValue type='UUID'}}, {{request.query.*}} …) are a P1 feature.
         .globalTemplating(true)
+        // The listener serves only /s/...: no request journal (it would retain
+        // unredacted headers in memory) and every /__admin route answers 401.
+        // Stubs are managed in process through the WireMockServer API.
+        .disableRequestJournal()
+        .adminAuthenticator(request -> false)
         // Global post-serve capture for the request log (P1-03). Capture has no
         // listener dependency, so construction order is capture -> listener.
         .extensions(capture.action()));
