@@ -1,34 +1,35 @@
 {
-  "schemaVersion": "0.1-draft",
+  "schemaVersion": "0.2",
   "name": "Payment Provider",
   "endpoints": [
     {
       "method": "POST",
       "path": "/transfers",
-      "responseStatus": 202
+      "response": {
+        "status": 202,
+        "bodyJson": {
+          "transferId": "{{randomValue type='UUID'}}",
+          "referenceId": "{{jsonPath request.body '$.referenceId'}}",
+          "status": "PROCESSING"
+        }
+      }
     },
     {
       "method": "GET",
       "path": "/transfers/{id}",
-      "responseStatus": 200
+      "response": {
+        "status": 200,
+        "bodyJson": {
+          "transferId": "{{request.path.id}}",
+          "status": "PROCESSING"
+        }
+      }
     }
   ],
   "scenarios": [
-    {
-      "name": "Delayed success",
-      "initialState": "PROCESSING",
-      "transitionAfterMs": 10000
-    },
-    {
-      "name": "Timeout after commit",
-      "initialState": "PROCESSING",
-      "transitionAfterMs": 10000
-    },
-    {
-      "name": "Duplicate completion webhook",
-      "initialState": "PROCESSING",
-      "transitionAfterMs": 10000
-    }
+    { "name": "Delayed success", "initialState": "PROCESSING", "transitionAfterMs": 10000 },
+    { "name": "Timeout after commit", "initialState": "PROCESSING", "transitionAfterMs": 10000 },
+    { "name": "Duplicate completion webhook", "initialState": "PROCESSING", "transitionAfterMs": 10000 }
   ],
   "assumptions": [
     "5s client timeout for timeout scenario",
@@ -36,6 +37,6 @@
     "HMAC-signed webhook configured by developer"
   ],
   "warnings": [
-    "This is a minimal planning schema; advanced webhook fields will be added before runtime execution"
+    "Stateless subset only: scenarios are recorded but not executed until Phase 2, so GET always returns PROCESSING"
   ]
 }
