@@ -46,6 +46,13 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - `POST /runs/reset`, `GET /runs/active`; import (`/drafts/{rev}/import`, file/text/URL fetched by the browser) and export (`/revisions/{rev}/export`, json|yaml). Server `./mvnw verify` 131/131; web 64/64.
 - Manual e2e on `make up` (2026-12-03): YAML example imports with no errors; POST /transfers 503 + Retry-After then 202; reset with seed 42 then 777 via UI (resetFrom chain, counters restarted); YAML export. Browser: OpenAPI paste import lists warnings with pointers; Petstore URL fetched in-browser (17106 chars) and imported; example.com shows the CORS hint and keeps Import disabled; fault editor shows only valid fields per kind and saves/validates; Reset reachable by keyboard focus. Not exercised: file-chooser upload in a real browser (covered by unit test), duplicate-callback delivery on the live stack (covered by `MockriftFaultTests`). Run event timeline is a separate task.
 
+## P3-01 AI drafts (ADR-0010; PR #19)
+- Provider: any OpenAI-compatible endpoint via Spring AI `OpenAiChatModel` built per request from the stored settings (no default URL/key/model). Settings are one global row (`ai_settings`, migration V7) edited at `/settings`; API key AES-256-GCM (`SecretCipher`, master key `MOCKRIFT_SECRET_KEY`, base64 32 bytes; blank = AI disabled, bad value fails startup). Key is write-only; changing the base URL clears key and consent.
+- Endpoints (contract 0.5.0, 22 operations): `GET/PUT/DELETE /api/v1/ai/settings`, `GET /api/v1/ai/models`, `POST /api/v1/ai/drafts` (stateless proposal: definition, assumptions, warnings, validator errors, valid, model, attempts; one repair re-ask).
+- Error codes: 400 `AI_BASE_URL_INVALID`, `AI_PROMPT_INVALID`; 409 `SECRET_KEY_MISSING`, `AI_NOT_CONFIGURED`, `AI_CONSENT_REQUIRED`, `AI_KEY_UNREADABLE`; 429 `AI_BUSY`; 502 `AI_PROVIDER_AUTH|RATE_LIMITED|TIMEOUT|UNREACHABLE|ERROR`, `AI_OUTPUT_INVALID`.
+- Web: top-bar nav, Settings page, "Generate with AI" panel in the revision editor (diff, assumptions, warnings, errors, raw JSON, Apply = normal draft save with If-Match; publish stays manual).
+- Verified: server `./mvnw verify` 148/148 (17 new), web `make test-web` 74/74 (10 new), `git grep` for provider host/key patterns empty. Not run: manual e2e on `make up` with a real provider.
+
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources), openapi-typescript 7.13.0 (dev; generates `src/lib/api-schema.ts`).
@@ -60,9 +67,10 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. P3-01 AI schema generation: needs the D-006 decision (default provider/secret storage) first; see `.agent/SESSION_HANDOFF.md`.
-2. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
-3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
+1. P3-02 OpenAPI enrichment (D-008 record + AI enrichment of an imported draft); see `.agent/SESSION_HANDOFF.md`.
+2. Owner manual e2e of P3-01 on `make up` with the real provider (Settings UI only).
+3. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
+4. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 
 ## Known risks
 - `typescript-eslint` blocks TS 7 — web TS pinned to 5.9 until support lands.
