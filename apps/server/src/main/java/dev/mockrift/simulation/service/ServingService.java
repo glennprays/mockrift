@@ -9,6 +9,9 @@ import dev.mockrift.sandboxes.domain.Sandbox;
 import dev.mockrift.sandboxes.domain.SandboxRevision;
 import dev.mockrift.sandboxes.domain.SandboxRevisionRepository;
 import dev.mockrift.sandboxes.domain.SandboxRepository;
+import dev.mockrift.simulation.state.EntityPlan;
+import dev.mockrift.simulation.state.SimulationRun;
+import dev.mockrift.simulation.state.SimulationRunService;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -35,6 +38,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathTemplate;
  * (the listener-level NO_MATCH catch-all in MockListenerConfiguration).
  * Accepted for P1 single-node serving (P2 leasing revisits this).
  *
+ * Each install binds the sandbox's ACTIVE simulation run to the installed
+ * revision; publishing a different revision ends the previous run and cancels
+ * its pending transitions.
+ *
  * Precedence: priority = 1 + (maxMatchConditions - endpointMatchConditions) * 10
  * + declarationIndex. More conditions -> smaller priority -> wins; ties break
  * by declaration order.
@@ -49,30 +56,37 @@ public class ServingService {
   private final WireMockServer listener;
   private final SandboxRepository sandboxes;
   private final SandboxRevisionRepository revisions;
+  private final SimulationRunService runs;
   private final ObjectMapper mapper = new ObjectMapper();
 
-  public ServingService(WireMockServer listener, SandboxRepository sandboxes, SandboxRevisionRepository revisions) {
+  public ServingService(WireMockServer listener, SandboxRepository sandboxes, SandboxRevisionRepository revisions,
+      SimulationRunService runs) {
     this.listener = listener;
     this.sandboxes = sandboxes;
     this.revisions = revisions;
+    this.runs = runs;
   }
 
-  /** Installs the latest PUBLISHED revision of the sandbox; removes stubs if none exists. */
+  /**
+   * Installs the latest PUBLISHED revision of the sandbox and binds its run;
+   * ends the run and removes stubs when the sandbox is missing, archived or
+   * has no published revision.
+   */
   public void installSandbox(UUID sandboxId) {
     Sandbox sandbox = sandboxes.findById(sandboxId).orElse(null);
-    if (sandbox == null || sandbox.isArchived()) {
-      removeSandbox(sandboxId);
-      return;
-    }
-    SandboxRevision latest = revisions.findBySandboxIdOrderByRevisionDesc(sandboxId).stream()
-        .filter(SandboxRevision::isPublished)
-        .findFirst()
-        .orElse(null);
+    SandboxRevision latest = sandbox == null || sandbox.isArchived()
+        ? null
+        : revisions.findBySandboxIdOrderByRevisionDesc(sandboxId).stream()
+            .filter(SandboxRevision::isPublished)
+            .findFirst()
+            .orElse(null);
     if (latest == null) {
+      runs.endActiveRun(sandboxId);
       removeSandbox(sandboxId);
       return;
     }
-    replaceStubs(sandbox, latest);
+    SimulationRun run = runs.ensureActiveRun(sandboxId, latest.getId());
+    replaceStubs(sandbox, latest, run.id());
   }
 
   public void removeSandbox(UUID sandboxId) {
@@ -99,8 +113,8 @@ public class ServingService {
     return Map.of();
   }
 
-  private void replaceStubs(Sandbox sandbox, SandboxRevision revision) {
-    List<StubMapping> stubs = translate(sandbox, revision);
+  private void replaceStubs(Sandbox sandbox, SandboxRevision revision, UUID runId) {
+    List<StubMapping> stubs = translate(sandbox, revision, runId);
     // remove+add window: see class javadoc.
     listener.removeStubMappingsByMetadata(metadataPattern(sandbox.getId()));
     stubs.forEach(listener::addStubMapping);
@@ -114,7 +128,7 @@ public class ServingService {
         com.github.tomakehurst.wiremock.client.WireMock.equalTo(sandboxId.toString()));
   }
 
-  List<StubMapping> translate(Sandbox sandbox, SandboxRevision revision) {
+  List<StubMapping> translate(Sandbox sandbox, SandboxRevision revision, UUID runId) {
     JsonNode definition = revision.definitionAsJson();
     List<StubMapping> stubs = new ArrayList<>();
 
@@ -127,7 +141,8 @@ public class ServingService {
     int declarationIndex = 0;
     for (JsonNode ep : endpoints) {
       String endpointRef = ep.path("id").isTextual() ? ep.path("id").asText() : null;
-      stubs.add(endpointStub(sandbox.getSlug(), ep, maxMatch, declarationIndex++, revision.getRevision(), sandbox.getId(), endpointRef));
+      stubs.add(endpointStub(sandbox.getSlug(), ep, maxMatch, declarationIndex++, revision.getRevision(), sandbox.getId(),
+          endpointRef, definition, runId));
     }
     return stubs;
   }
@@ -147,7 +162,8 @@ public class ServingService {
     return object != null && object.isObject() ? object.size() : 0;
   }
 
-  private StubMapping endpointStub(String slug, JsonNode ep, int maxMatch, int declarationIndex, int revision, UUID sandboxId, String endpointRef) {
+  private StubMapping endpointStub(String slug, JsonNode ep, int maxMatch, int declarationIndex, int revision,
+      UUID sandboxId, String endpointRef, JsonNode definition, UUID runId) {
     int conditions = matchConditionCount(ep.path("match"));
     int priority = 1 + (maxMatch - conditions) * 10 + declarationIndex;
 
@@ -228,8 +244,13 @@ public class ServingService {
       response.withFixedDelay(delay.asInt());
     }
 
+    Map<String, Object> plan = EntityPlan.forEndpoint(definition, ep, runId);
+
     StubMapping stub = builder.willReturn(response).build();
     Map<String, Object> meta = new HashMap<>();
+    if (plan != null) {
+      meta.put("entityType", plan.get("entityType"));
+    }
     meta.put(METADATA_SANDBOX, sandboxId.toString());
     meta.put(METADATA_REVISION, revision);
     if (endpointRef != null) {
