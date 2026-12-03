@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 
 /**
  * Shared validator for scenario-definition drafts (validate + publish).
- * Pass 1: JSON Schema 0.2 (classpath copy of contracts/scenario-schema.json).
+ * Pass 1: JSON Schema 0.3 (accepts 0.2 and 0.3 definitions; classpath copy of contracts/scenario-schema.json).
  * Pass 2: semantic rules — path templates, duplicate endpoints, delay range,
  * hop-by-hop response headers, and the template-helper whitelist.
  */

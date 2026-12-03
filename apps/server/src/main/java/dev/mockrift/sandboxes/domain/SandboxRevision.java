@@ -56,7 +56,7 @@ public class SandboxRevision implements Persistable<UUID> {
     r.sandboxId = sandboxId;
     r.revision = nextRevision;
     r.definition = writeJson(definition);
-    r.schemaVersion = "0.2";
+    r.schemaVersion = declaredSchemaVersion(definition, "0.2");
     r.status = STATUS_DRAFT;
     r.checksum = checksum;
     r.createdAt = now;
@@ -77,8 +77,19 @@ public class SandboxRevision implements Persistable<UUID> {
 
   public void applyDefinition(Map<String, Object> definition, String checksum, OffsetDateTime now) {
     this.definition = writeJson(definition);
+    this.schemaVersion = declaredSchemaVersion(definition, this.schemaVersion);
     this.checksum = checksum;
     this.updatedAt = now;
+  }
+
+  /**
+   * The definition's own schemaVersion string, or the fallback when absent or
+   * not a string. Drafts are not validated on save, so values longer than the
+   * 16-character column are ignored rather than failing the write.
+   */
+  private static String declaredSchemaVersion(Map<String, Object> definition, String fallback) {
+    Object declared = definition.get("schemaVersion");
+    return declared instanceof String s && s.length() <= 16 ? s : fallback;
   }
 
   /** Deserialized view of the stored definition JSON. */

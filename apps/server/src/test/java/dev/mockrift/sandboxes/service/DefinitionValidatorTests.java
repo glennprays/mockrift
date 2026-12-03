@@ -74,4 +74,51 @@ class DefinitionValidatorTests {
     }
     assertThat(classpath).isEqualTo(contract);
   }
+
+  @Test
+  void acceptsStatelessDefinitionOnSchema03() throws Exception {
+    var result = validate("""
+        {"schemaVersion":"0.3","name":"stateless","endpoints":[
+          {"method":"GET","path":"/x","response":{"status":200}}]}
+        """);
+    assertThat(result.valid()).as("validation errors: %s", result.errors()).isTrue();
+  }
+
+  @Test
+  void rejectsEntitiesOnSchema02() throws Exception {
+    var result = validate("""
+        {"schemaVersion":"0.2","name":"old","endpoints":[],
+         "entities":[{"type":"transfer","states":["A"],"initialState":"A"}]}
+        """);
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/entities"));
+  }
+
+  @Test
+  void rejectsEndpointEntityOnSchema02() throws Exception {
+    var result = validate("""
+        {"schemaVersion":"0.2","name":"old","endpoints":[
+          {"method":"POST","path":"/t","entity":{"type":"transfer","action":"create"},
+           "response":{"status":202}}]}
+        """);
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/endpoints/0/entity"));
+  }
+
+  @Test
+  void rejectsUnknownSchemaVersion() throws Exception {
+    var result = validate("""
+        {"schemaVersion":"0.4","name":"future","endpoints":[]}
+        """);
+    assertThat(result.errors())
+        .extracting(DefinitionValidator.ValidationError::code, DefinitionValidator.ValidationError::pointer)
+        .contains(org.assertj.core.groups.Tuple.tuple("SCHEMA_VIOLATION", "/schemaVersion"));
+  }
+
+  private static DefinitionValidator.ValidationResult validate(String json) throws Exception {
+    Map<String, Object> definition = new ObjectMapper().readValue(json, new TypeReference<Map<String, Object>>() {});
+    return new DefinitionValidator().validate(definition);
+  }
 }
