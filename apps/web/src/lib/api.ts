@@ -41,6 +41,10 @@ export type RequestLogList = Schemas["RequestLogList"];
 
 export type PlaygroundResult = Schemas["PlaygroundResult"];
 
+export type Instance = Schemas["Instance"];
+
+export type InstanceList = Schemas["InstanceList"];
+
 // --- scenario definition types (contracts/scenario-schema.json) ---
 
 export type MatchRules = {
@@ -191,6 +195,13 @@ export function fetchRequests(
   params.set("page", String(page));
   params.set("size", String(size));
   return getJson<RequestLogList>(`${url("/api/v1/sandboxes/{id}/requests", { id })}?${params}`, signal);
+}
+
+// --- simulation instances ---
+
+export function fetchInstances(id: string, page = 0, size = 20, signal?: AbortSignal): Promise<InstanceList> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  return getJson<InstanceList>(`${url("/api/v1/sandboxes/{id}/instances", { id })}?${params}`, signal);
 }
 
 // --- playground ---

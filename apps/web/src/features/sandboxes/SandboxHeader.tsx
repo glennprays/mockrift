@@ -4,17 +4,19 @@ import { Link } from "@tanstack/react-router";
 import { fetchSandbox } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 
-export type SandboxTab = "definition" | "requests" | "playground";
+export type SandboxTab = "definition" | "requests" | "instances" | "playground";
 
 const TABS: Array<{ id: SandboxTab; label: string }> = [
   { id: "definition", label: "Definition" },
   { id: "requests", label: "Requests" },
+  { id: "instances", label: "Instances" },
   { id: "playground", label: "Playground" },
 ];
 
 const TAB_PATHS = {
   definition: "/sandboxes/$sandboxId",
   requests: "/sandboxes/$sandboxId/requests",
+  instances: "/sandboxes/$sandboxId/instances",
   playground: "/sandboxes/$sandboxId/playground",
 } as const;
 /** Extracts a displayable message from any thrown error (API shape or native). */

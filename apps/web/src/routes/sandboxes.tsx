@@ -2,6 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 import { SandboxHeader } from "@/features/sandboxes/SandboxHeader";
 import { RevisionEditor } from "@/features/revision-editor/RevisionEditor";
 import { RequestLog } from "@/features/request-log/RequestLog";
+import { Instances } from "@/features/instances/Instances";
 import { Playground } from "@/features/playground/Playground";
 import { rootRoute } from "./__root";
 
@@ -47,3 +48,16 @@ export const sandboxPlaygroundRoute = createRoute({
   },
 });
 
+export const sandboxInstancesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/sandboxes/$sandboxId/instances",
+  component: function SandboxInstances() {
+    const { sandboxId } = sandboxInstancesRoute.useParams();
+    return (
+      <section className="space-y-4">
+        <SandboxHeader sandboxId={sandboxId} active="instances" />
+        <Instances sandboxId={sandboxId} />
+      </section>
+    );
+  },
+});
