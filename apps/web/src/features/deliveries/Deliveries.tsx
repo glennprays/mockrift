@@ -157,8 +157,6 @@ function DeliveryTable({ sandboxId }: { sandboxId: string }) {
                 <TableHead>Status</TableHead>
                 <TableHead>Attempts</TableHead>
                 <TableHead>Last result</TableHead>
-                <TableHead>Next attempt</TableHead>
-                <TableHead>Occurred</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -218,22 +216,30 @@ function DeliveryRow({ item }: { item: Delivery }) {
   const reason = describeError(item.lastErrorCode);
   return (
     <TableRow data-testid={`delivery-row-${item.eventId}`}>
-      <TableCell>
+      <TableCell className="align-top">
         <div className="text-sm">{item.eventType}</div>
-        <div className="font-mono text-xs text-muted-foreground">{item.eventId}</div>
+        <div className="font-mono text-xs text-muted-foreground break-all" title={item.eventId}>
+          {item.eventId}
+        </div>
+        <div className="font-mono text-[11px] text-muted-foreground">{item.occurredAt}</div>
       </TableCell>
-      <TableCell>
+      <TableCell className="align-top">
         <div className="font-mono text-xs">{item.entityType}</div>
-        <div className="font-mono text-xs text-muted-foreground">{item.entityKey}</div>
+        <div className="font-mono text-xs text-muted-foreground break-all">{item.entityKey}</div>
       </TableCell>
-      <TableCell>
+      <TableCell className="align-top">
         <Badge variant={STATUS_VARIANT[item.status]}>{STATUS_LABEL[item.status]}</Badge>
         <div className="mt-1 font-mono text-[11px] text-muted-foreground">{item.status}</div>
+        {item.nextAttemptAt && (
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            next at <span className="font-mono">{item.nextAttemptAt}</span>
+          </div>
+        )}
       </TableCell>
-      <TableCell className="font-mono">
+      <TableCell className="align-top font-mono">
         {item.attempts} / {item.maxAttempts}
       </TableCell>
-      <TableCell className="max-w-xs text-xs">
+      <TableCell className="max-w-xs align-top text-xs whitespace-normal">
         {reason ? (
           <>
             <span>{reason}</span>
@@ -245,8 +251,6 @@ function DeliveryRow({ item }: { item: Delivery }) {
           <span className="text-muted-foreground">none yet</span>
         )}
       </TableCell>
-      <TableCell className="font-mono text-xs">{item.nextAttemptAt ?? "none"}</TableCell>
-      <TableCell className="font-mono text-xs">{item.occurredAt}</TableCell>
     </TableRow>
   );
 }

@@ -71,6 +71,7 @@ describe("Deliveries", () => {
     expect(retry.getByText("Waiting")).toBeInTheDocument();
     expect(retry.getByText("Receiver answered 503")).toBeInTheDocument();
     expect(retry.getByText("2026-01-01T00:00:14Z")).toBeInTheDocument();
+    expect(done.queryByText(/next at/)).not.toBeInTheDocument();
 
     const blocked = within(screen.getByTestId("delivery-row-evt_blocked"));
     expect(blocked.getByText("Failed")).toBeInTheDocument();
