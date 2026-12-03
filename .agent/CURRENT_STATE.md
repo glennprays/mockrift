@@ -4,7 +4,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 
 ## Branch/release
 - `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ ed2da8f (merge of PR #12; PR #11 merged as d2ed28b).
-- PR #14 (Idempotency-Key) merged into `dev` as 636d7ec. Open: PR #15 (P2-02) from `feat/110-p2-callback-outbox`.
+- PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc). Open: deliveries UI PR from `feat/111-p2-deliveries-ui`.
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
 - Latest tagged release: none. Current phase: Phase 2 (P2-01 done; P2-02 next after the idempotency plan).
 
@@ -32,12 +32,13 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Web: create bindings get an Idempotency-Key Optional/Required select (dropped on switching to read); web `make test-web` 46/46; browser check: select saved `required`, survived reload.
 - `MockriftIdempotencyTests` (12). Server `./mvnw verify` 74/74; manual e2e on `make up`: 202 then replay with the same transferId, different body 422, one instance.
 
-## P2-02 callback outbox (ADR-0008; branch `feat/110-p2-callback-outbox`, not merged)
+## P2-02 callback outbox (ADR-0008; PR #15 merged, UI PR open)
 - Schema 0.3: top-level `webhooks` (name, url, retry: maxAttempts/initialDelayMs/maxDelayMs/timeoutMs) and transition `emits {webhook, eventType}`; validator codes UNKNOWN_WEBHOOK, DUPLICATE_WEBHOOK_NAME, INVALID_WEBHOOK_URL, RETRY_RANGE.
 - Flyway V5: `webhook_events` (unique per run/instance/transition), `delivery_jobs` (lease columns), `delivery_attempts`, `sandbox_secrets`, emit columns on `scheduled_transitions`. The transition worker inserts event + job in its state-change transaction; ending a run cancels undelivered (PENDING/LEASED) jobs.
 - `DeliveryWorker`: lease claim committed before HTTP; result in a second transaction guarded by `lease_owner`; claim counts as an attempt; expired lease with no attempts left -> DEAD `LEASE_EXPIRED`. Retryable: timeout, connect, 408/425/429/5xx; terminal: other 4xx, 3xx (redirects not followed), >64 KB response, BLOCKED.
 - SSRF (resolves D-009): `mockrift.callbacks.allowed-hosts` default empty = deny all; Netty channel guard checks the dialed address (link-local incl. 169.254.169.254, unspecified, multicast refused even when listed). Compose passes `MOCKRIFT_CALLBACKS_ALLOWED_HOSTS` (from `.env`; inside Docker use `host.docker.internal`).
 - Signing: `Mockrift-Signature: v1=hex(HMAC-SHA256(secret, ts + "." + body))`, `Mockrift-Timestamp`, `Mockrift-Event-Id` (stable), `Mockrift-Attempt-Id` (per attempt). Secret supplied by the operator via write-only `PUT /api/v1/sandboxes/{id}/callback-signing-secret`; no secret -> no send (`SIGNING_SECRET_MISSING`, retried).
+- Web: Deliveries tab (`/sandboxes/$sandboxId/deliveries`, polls 2 s): text status Delivered/Waiting/Sending/Failed/Cancelled plus raw status, attempts, plain-language last result with the raw code; signing-secret card (password field, cleared on save, never displayed).
 - `GET /api/v1/sandboxes/{id}/deliveries`; contract 0.3.0 (17 operations). Callback worker `mockrift.callbacks.worker.*` (500 ms, batch 10, lease 60 s); Spring tests other than `MockriftCallbackTests` disable it.
 
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
@@ -54,7 +55,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. Review and merge the P2-02 PR; then a Deliveries tab + signing-secret field in the web UI (not built), then P2-03.
+1. Review and merge the deliveries UI PR, then P2-03 (fault profiles and reset).
 2. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
 3. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).
 

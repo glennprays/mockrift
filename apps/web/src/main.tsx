@@ -6,6 +6,7 @@ import { rootRoute } from "@/routes/__root";
 import { indexRoute } from "@/routes/index";
 import {
   sandboxDefinitionRoute,
+  sandboxDeliveriesRoute,
   sandboxInstancesRoute,
   sandboxPlaygroundRoute,
   sandboxRequestsRoute,
@@ -20,6 +21,7 @@ const router = createRouter({
     sandboxDefinitionRoute,
     sandboxRequestsRoute,
     sandboxInstancesRoute,
+    sandboxDeliveriesRoute,
     sandboxPlaygroundRoute,
   ]),
 });

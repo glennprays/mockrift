@@ -45,6 +45,10 @@ export type Instance = Schemas["Instance"];
 
 export type InstanceList = Schemas["InstanceList"];
 
+export type Delivery = Schemas["Delivery"];
+
+export type DeliveryList = Schemas["DeliveryList"];
+
 // --- scenario definition types (contracts/scenario-schema.json) ---
 
 export type MatchRules = {
@@ -204,6 +208,23 @@ export function fetchRequests(
 export function fetchInstances(id: string, page = 0, size = 20, signal?: AbortSignal): Promise<InstanceList> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return getJson<InstanceList>(`${url("/api/v1/sandboxes/{id}/instances", { id })}?${params}`, signal);
+}
+
+// --- callback deliveries ---
+
+export function fetchDeliveries(id: string, page = 0, size = 20, signal?: AbortSignal): Promise<DeliveryList> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  return getJson<DeliveryList>(`${url("/api/v1/sandboxes/{id}/deliveries", { id })}?${params}`, signal);
+}
+
+/** Sets or rotates the write-only signing secret; the server answers 204 and never returns it. */
+export async function setCallbackSigningSecret(id: string, secret: string): Promise<void> {
+  const res = await fetch(url("/api/v1/sandboxes/{id}/callback-signing-secret", { id }), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ secret }),
+  });
+  if (!res.ok) throw await apiError(res);
 }
 
 // --- playground ---
