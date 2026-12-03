@@ -29,6 +29,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Endpoint `entity.idempotencyKey`: `optional` (default) | `required`, create endpoints only (validator: `IDEMPOTENCY_KEY_NOT_ALLOWED` on read). Schema 0.3 unchanged otherwise.
 - Flyway V4 `idempotency_records` (run-scoped, SHA-256 key hash + request hash, deferred FK to the instance, response snapshot). Claimed in the instance transaction; rollback-only on 429/run-ended so no orphan record.
 - Same key+request: stored response replayed without the stub delay, `Idempotent-Replayed: true`; different request 422 `IDEMPOTENCY_KEY_REUSED`; in-flight 409 `IDEMPOTENCY_KEY_IN_PROGRESS` + `Retry-After: 1`; missing on required 400 `IDEMPOTENCY_KEY_REQUIRED`; blank/>255/repeated 400 `IDEMPOTENCY_KEY_INVALID`. TTL `mockrift.simulation.idempotency.ttl` (24h) on the injectable clock; purge job bounded batches.
+- Web: create bindings get an Idempotency-Key Optional/Required select (dropped on switching to read); web `make test-web` 46/46; browser check: select saved `required`, survived reload.
 - `MockriftIdempotencyTests` (12). Server `./mvnw verify` 74/74; manual e2e on `make up`: 202 then replay with the same transferId, different body 422, one instance.
 
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)

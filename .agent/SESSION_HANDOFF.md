@@ -27,7 +27,7 @@ Land PRs #9/#10, then deliver P2-01: entities with timed transitions, per-reques
 - Branch `feat/109-idempotency-key`: ADR-0007 + docs, schema option and V4 persistence, claim in the instance transaction, purge job, `MockriftIdempotencyTests` (12), example.
 - The race test caught a real bug: a pending record's NULL `response_status` was read as 0 (`wasNull()` called before the column read), which WireMock rejected with a 500; fixed in `IdempotencyRepository`.
 - Gates: `cd apps/server && ./mvnw verify` -> Tests run: 74, Failures: 0, Errors: 0, BUILD SUCCESS. Manual e2e on `make up`: first POST 202, retry 202 + `Idempotent-Replayed: true` and same transferId, different body 422 `IDEMPOTENCY_KEY_REUSED`, instances total 1.
-- Web option (PR D) not done yet.
+- Web option: Optional/Required select in the editor, test added; web tests 46/46, lint 0 errors, typecheck clean. Headless-Chromium check against `make up`: select saved `required` into the draft revision and survived a reload. Screenshot not attached to the PR (`gh` cannot upload images). The first `make up` hit a Docker buildkit I/O error (`metadata_v2.db`); a retry succeeded.
 
 ## Not done here (explicit)
 - Browser-check screenshots were taken but not attached to #12 (`gh` cannot upload images).
