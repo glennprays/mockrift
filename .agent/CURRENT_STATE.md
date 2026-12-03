@@ -44,7 +44,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 ## P2-03 faults, seeds, reset, import/export (ADR-0009; branch `feat/112-p2-faults-reset-import`)
 - Schema 0.3: endpoint `faults` (sequence/probability), webhook `duplicates`; V6 adds run `seed`/`reset_from`, `fault_counters`, duplicate columns. `FaultExtension` runs before `InstanceStateExtension`.
 - `POST /runs/reset`, `GET /runs/active`; import (`/drafts/{rev}/import`, file/text/URL fetched by the browser) and export (`/revisions/{rev}/export`, json|yaml). Server `./mvnw verify` 131/131; web 64/64.
-- Not yet done: manual e2e on `make up` and browser check of Import/Reset/fault controls; run event timeline is a separate task.
+- Manual e2e on `make up` (2026-12-03): YAML example imports with no errors; POST /transfers 503 + Retry-After then 202; reset with seed 42 then 777 via UI (resetFrom chain, counters restarted); YAML export. Browser: OpenAPI paste import lists warnings with pointers; Petstore URL fetched in-browser (17106 chars) and imported; example.com shows the CORS hint and keeps Import disabled; fault editor shows only valid fields per kind and saves/validates; Reset reachable by keyboard focus. Not exercised: file-chooser upload in a real browser (covered by unit test), duplicate-callback delivery on the live stack (covered by `MockriftFaultTests`). Run event timeline is a separate task.
 
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
