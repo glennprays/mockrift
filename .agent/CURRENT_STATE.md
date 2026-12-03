@@ -4,7 +4,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 
 ## Branch/release
 - `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ ed2da8f (merge of PR #12; PR #11 merged as d2ed28b).
-- PR #14 (Idempotency-Key) merged into `dev` as 636d7ec. Open: P2-02 PR from `feat/110-p2-callback-outbox`.
+- PR #14 (Idempotency-Key) merged into `dev` as 636d7ec. Open: PR #15 (P2-02) from `feat/110-p2-callback-outbox`.
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
 - Latest tagged release: none. Current phase: Phase 2 (P2-01 done; P2-02 next after the idempotency plan).
 
