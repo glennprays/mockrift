@@ -173,7 +173,11 @@ class DefinitionValidatorTests {
             "ENTITY_METHOD_NOT_ALLOWED", "/endpoints/0/method"),
         Arguments.of(withEndpoint("{\"method\":\"POST\",\"path\":\"/t\",\"entity\":{\"type\":\"transfer\",\"action\":\"create\"},"
                 + "\"match\":{\"query\":{\"a\":\"1\"}},\"response\":{\"status\":202}}"),
-            "ENTITY_MATCH_NOT_ALLOWED", "/endpoints/0/match"));
+            "ENTITY_MATCH_NOT_ALLOWED", "/endpoints/0/match"),
+        Arguments.of(withEndpoint("{\"method\":\"GET\",\"path\":\"/t/{id}\","
+                + "\"entity\":{\"type\":\"transfer\",\"action\":\"read\",\"keyPathParam\":\"id\",\"idempotencyKey\":\"required\"},"
+                + "\"response\":{\"status\":200}}"),
+            "IDEMPOTENCY_KEY_NOT_ALLOWED", "/endpoints/0/entity/idempotencyKey"));
   }
 
   @ParameterizedTest(name = "{1} at {2}")
@@ -210,7 +214,7 @@ class DefinitionValidatorTests {
            "transitions":[{"from":"PROCESSING","to":"SETTLING","afterMs":10000},
                           {"from":"SETTLING","to":"SUCCESS","afterMs":2000}]}],
          "endpoints":[
-           {"method":"POST","path":"/transfers","entity":{"type":"transfer","action":"create"},
+           {"method":"POST","path":"/transfers","entity":{"type":"transfer","action":"create","idempotencyKey":"required"},
             "response":{"status":202,"bodyJson":{"transferId":"{{instance.key}}","status":"{{instance.state}}",
               "referenceId":"{{jsonPath request.body '$.referenceId'}}"}}},
            {"method":"GET","path":"/transfers/{id}","entity":{"type":"transfer","action":"read","keyPathParam":"id"},

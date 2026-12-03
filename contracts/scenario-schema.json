@@ -70,7 +70,8 @@
             "properties": {
               "type": { "type": "string" },
               "action": { "enum": ["create", "read"] },
-              "keyPathParam": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" }
+              "keyPathParam": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+              "idempotencyKey": { "enum": ["optional", "required"] }
             }
           },
           "match": {
