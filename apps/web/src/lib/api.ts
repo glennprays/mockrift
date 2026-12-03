@@ -53,6 +53,10 @@ export type ActiveRun = Schemas["ActiveRun"];
 
 export type ImportResponse = Schemas["ImportResponse"];
 
+export type AiSettings = Schemas["AiSettings"];
+
+export type AiProposal = Schemas["AiProposal"];
+
 // --- scenario definition types (contracts/scenario-schema.json) ---
 
 export type MatchRules = {
@@ -284,6 +288,29 @@ export async function setCallbackSigningSecret(id: string, secret: string): Prom
     body: JSON.stringify({ secret }),
   });
   if (!res.ok) throw await apiError(res);
+}
+
+// --- AI provider settings and draft proposals (ADR-0010) ---
+
+export function fetchAiSettings(signal?: AbortSignal): Promise<AiSettings> {
+  return getJson<AiSettings>(url("/api/v1/ai/settings"), signal);
+}
+
+export function saveAiSettings(body: Schemas["AiSettingsRequest"]): Promise<AiSettings> {
+  return sendJson<AiSettings>("PUT", url("/api/v1/ai/settings"), body);
+}
+
+export async function clearAiSettings(): Promise<void> {
+  const res = await fetch(url("/api/v1/ai/settings"), { method: "DELETE" });
+  if (!res.ok) throw await apiError(res);
+}
+
+export function fetchAiModels(signal?: AbortSignal): Promise<Schemas["AiModelList"]> {
+  return getJson<Schemas["AiModelList"]>(url("/api/v1/ai/models"), signal);
+}
+
+export function generateAiDraft(prompt: string): Promise<AiProposal> {
+  return sendJson<AiProposal>("POST", url("/api/v1/ai/drafts"), { prompt });
 }
 
 // --- playground ---
