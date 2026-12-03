@@ -29,6 +29,15 @@ Land PRs #9/#10, then deliver P2-01: entities with timed transitions, per-reques
 - Gates: `cd apps/server && ./mvnw verify` -> Tests run: 74, Failures: 0, Errors: 0, BUILD SUCCESS. Manual e2e on `make up`: first POST 202, retry 202 + `Idempotent-Replayed: true` and same transferId, different body 422 `IDEMPOTENCY_KEY_REUSED`, instances total 1.
 - Web option: Optional/Required select in the editor, test added; web tests 46/46, lint 0 errors, typecheck clean. Headless-Chromium check against `make up`: select saved `required` into the draft revision and survived a reload. Screenshot not attached to the PR (`gh` cannot upload images). The first `make up` hit a Docker buildkit I/O error (`metadata_v2.db`); a retry succeeded.
 
+## Addendum: P2-02 callback outbox (ADR-0008)
+- Merged PR #14 (636d7ec). Branch `feat/110-p2-callback-outbox` from `dev`.
+- Decisions from the user: default-deny allowlist (D-009), URL in the definition, HMAC signing, cancel undelivered jobs on republish, operator-supplied write-only secret.
+- Probes before coding: V5 claim/stale-owner/cancel/cascade SQL on postgres:18-alpine; JDK HttpClient cannot pin addresses (Host restricted); a Reactor Netty custom resolver is bypassed for IP literals (169.254.169.254 dialed), so the guard is a channel `connect` interceptor (blocked metadata, fe80::, 0.0.0.0, ::).
+- Found and fixed: full-suite slowdown (classes 30+ s) from cached contexts' callback scheduler polling stopped containers -> worker disabled in the other Spring tests; chunked request bodies unreadable by Python http.server -> fixed Content-Length.
+- Gates after last code change: `./mvnw verify` 102/102 BUILD SUCCESS; `make test-web` lint 0 errors (2 pre-existing warnings), 46/46, build OK.
+- Manual e2e on `make up` with a host receiver verifying HMAC: T1 delivered (sig_ok true); T2 created, app stopped before T2 due, started 14 s later -> T2 delivered once (sig_ok true), both DONE attempts 1; deliveries API does not contain the secret; a webhook to 169.254.169.254 -> DEAD BLOCKED after 1 attempt.
+- Not built: web UI for deliveries / secret.
+
 ## Not done here (explicit)
 - Browser-check screenshots were taken but not attached to #12 (`gh` cannot upload images).
 - `dev` → `main` promotion (Phase 4 release flow; needs explicit approval).
