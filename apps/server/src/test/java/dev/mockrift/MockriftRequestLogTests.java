@@ -35,6 +35,8 @@ class MockriftRequestLogTests {
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add("mockrift.mock-listener.port", () -> 0);
+    // Cached contexts outlive this class's container; no background DB polling.
+    registry.add("mockrift.simulation.worker.enabled", () -> "false");
   }
 
   @Autowired
