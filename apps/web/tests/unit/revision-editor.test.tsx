@@ -698,4 +698,183 @@ describe("RevisionEditor", () => {
     expect(screen.getByRole("button", { name: "Validate" })).toBeDisabled();
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
   });
+
+  it("preserves entities, schema version and unknown fields on save", async () => {
+    const entities = [
+      {
+        type: "transfer",
+        states: ["PROCESSING", "SUCCESS"],
+        initialState: "PROCESSING",
+        transitions: [{ from: "PROCESSING", to: "SUCCESS", afterMs: 10000 }],
+      },
+    ];
+    const endpointEntity = { type: "transfer", action: "create" };
+    const definition = {
+      schemaVersion: "0.3",
+      name: "stateful",
+      "x-note": "keep",
+      entities,
+      endpoints: [{ method: "POST", path: "/transfers", entity: endpointEntity, response: { status: 202 } }],
+    };
+    const putBodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input.endsWith("/revisions")) {
+          return jsonResponse(revisionList("sb-1"));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse({ ...revisionBody("sb-1", "stateful"), schemaVersion: "0.3", definition }, 200, {
+            ETag: '"1"',
+          });
+        }
+        if (input.endsWith("/drafts/1") && init?.method === "PUT") {
+          const body = JSON.parse(init.body as string) as Record<string, unknown>;
+          putBodies.push(body);
+          return jsonResponse({ ...revisionBody("sb-1", "renamed"), definition: body }, 200, { ETag: '"2"' });
+        }
+        return jsonResponse({});
+      }),
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeInTheDocument());
+
+    fireEvent.change(screen.getByTestId("mock-name-input"), { target: { value: "renamed" } });
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+
+    const saved = putBodies[0]!;
+    expect(saved.schemaVersion).toBe("0.3");
+    expect(saved.name).toBe("renamed");
+    expect(saved.entities).toEqual(entities);
+    expect((saved.endpoints as Array<{ entity?: unknown }>)[0]?.entity).toEqual(endpointEntity);
+    expect(saved["x-note"]).toBe("keep");
+  });
+
+  /** Stubs fetch with a draft holding `definition`; returns the captured PUT bodies. */
+  function stubDraft(definition: Record<string, unknown>, validate?: unknown) {
+    const putBodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init?: RequestInit) => {
+        if (input.endsWith("/revisions")) {
+          return jsonResponse(revisionList("sb-1"));
+        }
+        if (input.endsWith("/revisions/1")) {
+          return jsonResponse({ ...revisionBody("sb-1", "demo"), definition }, 200, { ETag: '"1"' });
+        }
+        if (input.endsWith("/drafts/1") && init?.method === "PUT") {
+          const body = JSON.parse(init.body as string) as Record<string, unknown>;
+          putBodies.push(body);
+          return jsonResponse({ ...revisionBody("sb-1", "demo"), definition: body }, 200, { ETag: '"2"' });
+        }
+        if (input.endsWith("/validate") && validate !== undefined) {
+          return jsonResponse(validate);
+        }
+        return jsonResponse({});
+      }),
+    );
+    return putBodies;
+  }
+
+  const TRANSFER = {
+    type: "transfer",
+    states: ["PROCESSING", "SUCCESS"],
+    initialState: "PROCESSING",
+    transitions: [{ from: "PROCESSING", to: "SUCCESS", afterMs: 10000 }],
+  };
+
+  it("adds a state model and raises the schema version", async () => {
+    const putBodies = stubDraft({ schemaVersion: "0.2", name: "demo", endpoints: [] });
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("entities-empty")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Add entity" }));
+    await waitFor(() => expect(screen.getByTestId("entity-type-0")).toHaveValue("transfer"));
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+
+    const saved = putBodies[0]!;
+    expect(saved.schemaVersion).toBe("0.3");
+    expect((saved.entities as Array<{ type: string }>)[0]?.type).toBe("transfer");
+  });
+
+  it("binds an endpoint to create and read", async () => {
+    const putBodies = stubDraft({
+      schemaVersion: "0.3",
+      name: "demo",
+      entities: [TRANSFER],
+      endpoints: [
+        { method: "PUT", path: "/transfers/{id}", match: { query: { a: "1" } }, response: { status: 200 } },
+      ],
+    });
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("endpoint-entity-action-0")).toBeInTheDocument());
+    expect(screen.getByLabelText("Query match key")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("endpoint-entity-action-0"), { target: { value: "read" } });
+    await waitFor(() => expect(screen.getByLabelText("Key path parameter")).toHaveValue("id"));
+    expect(screen.getByLabelText("Method")).toBeDisabled();
+    expect(screen.queryByLabelText("Query match key")).not.toBeInTheDocument();
+    expect(screen.getByTestId("endpoint-instance-hint-0")).toHaveTextContent("{{instance.state}}");
+
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+    const endpoint = (putBodies[0]!.endpoints as Array<Record<string, unknown>>)[0]!;
+    expect(endpoint.method).toBe("GET");
+    expect(endpoint.entity).toEqual({ type: "transfer", action: "read", keyPathParam: "id" });
+    expect(endpoint).not.toHaveProperty("match");
+  });
+
+  it("removing an entity clears endpoint bindings", async () => {
+    const putBodies = stubDraft({
+      schemaVersion: "0.3",
+      name: "demo",
+      entities: [TRANSFER],
+      endpoints: [
+        { method: "POST", path: "/transfers", entity: { type: "transfer", action: "create" }, response: { status: 202 } },
+      ],
+    });
+    renderEditor();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove entity 1" })).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove entity 1" }));
+    await waitFor(() => expect(screen.getByTestId("entities-empty")).toBeInTheDocument());
+    expect(screen.queryByTestId("endpoint-entity-action-0")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Method")).toBeEnabled();
+
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+    const saved = putBodies[0]!;
+    expect(saved).not.toHaveProperty("entities");
+    expect((saved.endpoints as Array<Record<string, unknown>>)[0]).not.toHaveProperty("entity");
+  });
+
+  it("anchors entity validation errors", async () => {
+    stubDraft(
+      { schemaVersion: "0.3", name: "demo", entities: [{ ...TRANSFER, initialState: "DONE" }], endpoints: [] },
+      {
+        valid: false,
+        errors: [
+          {
+            pointer: "/entities/0/initialState",
+            code: "UNKNOWN_STATE",
+            message: "initialState 'DONE' is not one of the entity's states",
+          },
+          { pointer: "/entities/0/transitions", code: "TRANSITION_CYCLE", message: "transitions revisit a state" },
+        ],
+        warnings: [],
+      },
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("entity-section-0")).toBeInTheDocument());
+
+    screen.getByRole("button", { name: "Validate" }).click();
+    await waitFor(() => expect(screen.getByTestId("validation-errors")).toBeInTheDocument());
+    const initial = screen.getByLabelText("Initial state");
+    expect(initial).toHaveAttribute("aria-invalid", "true");
+    expect(initial).toHaveAccessibleDescription(/UNKNOWN_STATE/);
+    // An error without its own control shows under the entity heading.
+    expect(screen.getByTestId("entity-section-0")).toHaveTextContent("TRANSITION_CYCLE");
+  });
 });

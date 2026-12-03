@@ -41,6 +41,10 @@ export type RequestLogList = Schemas["RequestLogList"];
 
 export type PlaygroundResult = Schemas["PlaygroundResult"];
 
+export type Instance = Schemas["Instance"];
+
+export type InstanceList = Schemas["InstanceList"];
+
 // --- scenario definition types (contracts/scenario-schema.json) ---
 
 export type MatchRules = {
@@ -49,10 +53,17 @@ export type MatchRules = {
   bodyJsonPath?: Record<string, string>;
 };
 
+export type EntityTransition = { from: string; to: string; afterMs: number };
+
+export type EntityDef = { type: string; states: string[]; initialState: string; transitions?: EntityTransition[] };
+
+export type EndpointEntity = { type: string; action: "create" | "read"; keyPathParam?: string };
+
 export type EndpointDef = {
   id?: string;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
+  entity?: EndpointEntity;
   match?: MatchRules;
   response: {
     status: number;
@@ -64,12 +75,15 @@ export type EndpointDef = {
 };
 
 export type Definition = {
-  schemaVersion: "0.2";
+  schemaVersion: "0.2" | "0.3";
   name: string;
+  entities?: EntityDef[];
   endpoints: EndpointDef[];
   scenarios?: unknown[];
   assumptions?: string[];
   warnings?: string[];
+  /** Fields the editor does not edit are kept and saved unchanged. */
+  [key: string]: unknown;
 };
 
 /** Parses the canonical {"error":{...}} body; returns a friendly message. */
@@ -181,6 +195,13 @@ export function fetchRequests(
   params.set("page", String(page));
   params.set("size", String(size));
   return getJson<RequestLogList>(`${url("/api/v1/sandboxes/{id}/requests", { id })}?${params}`, signal);
+}
+
+// --- simulation instances ---
+
+export function fetchInstances(id: string, page = 0, size = 20, signal?: AbortSignal): Promise<InstanceList> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  return getJson<InstanceList>(`${url("/api/v1/sandboxes/{id}/instances", { id })}?${params}`, signal);
 }
 
 // --- playground ---
