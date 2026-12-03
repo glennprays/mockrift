@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { fetchAiSettings, generateAiDraft, type AiProposal, type ApiErrorBody, type Definition } from "@/lib/api";
+import { enrichAiDraft, fetchAiSettings, generateAiDraft, type AiProposal, type ApiErrorBody, type Definition } from "@/lib/api";
 import { hostOf } from "@/features/settings/ai-host";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -24,21 +24,24 @@ function describe(err: unknown): string {
 export function AiDraftPanel({
   current,
   disabled,
+  initialMode = "generate",
   onApply,
   onClose,
 }: {
   current: Definition;
+  initialMode?: "generate" | "enrich";
   disabled: boolean;
   onApply: (definition: Definition) => void;
   onClose: () => void;
 }) {
   const settings = useQuery({ queryKey: ["ai-settings"], queryFn: ({ signal }) => fetchAiSettings(signal) });
+  const [mode, setMode] = React.useState<"generate" | "enrich">(initialMode);
   const [prompt, setPrompt] = React.useState("");
   const [proposal, setProposal] = React.useState<AiProposal | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const generate = useMutation({
-    mutationFn: () => generateAiDraft(prompt),
+    mutationFn: () => (mode === "enrich" ? enrichAiDraft(current, prompt) : generateAiDraft(prompt)),
     onMutate: () => {
       setError(null);
       setProposal(null);
@@ -48,6 +51,8 @@ export function AiDraftPanel({
   });
 
   const data = settings.data;
+  const enriching = mode === "enrich";
+  const nothingToEnrich = enriching && current.endpoints.length === 0;
   const diff = proposal ? diffDefinitions(current, proposal.definition as Definition) : [];
 
   return (
@@ -69,8 +74,27 @@ export function AiDraftPanel({
         </p>
       ) : (
         <>
+          <fieldset className="flex gap-4">
+            <legend className="sr-only">Mode</legend>
+            {(["generate", "enrich"] as const).map((m) => (
+              <label key={m} className="flex items-center gap-1 text-sm">
+                <input
+                  type="radio"
+                  name="ai-mode"
+                  value={m}
+                  checked={mode === m}
+                  onChange={() => {
+                    setMode(m);
+                    setProposal(null);
+                    setError(null);
+                  }}
+                />
+                {m === "generate" ? "Describe a new API" : "Enrich the current draft"}
+              </label>
+            ))}
+          </fieldset>
           <div className="space-y-1">
-            <Label htmlFor="ai-prompt">Describe the API to mock</Label>
+            <Label htmlFor="ai-prompt">{enriching ? "Optional guidance" : "Describe the API to mock"}</Label>
             <textarea
               id="ai-prompt"
               value={prompt}
@@ -81,14 +105,18 @@ export function AiDraftPanel({
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            Sent to {hostOf(data.baseUrl ?? "")} using {data.model}.
+            {enriching ? "The whole draft definition is sent to" : "Sent to"} {hostOf(data.baseUrl ?? "")} using{" "}
+            {data.model}.
           </p>
+          {nothingToEnrich && (
+            <p className="text-xs text-muted-foreground">The draft has no endpoints to enrich.</p>
+          )}
           <Button
             size="sm"
-            disabled={disabled || generate.isPending || prompt.trim() === ""}
+            disabled={disabled || generate.isPending || nothingToEnrich || (!enriching && prompt.trim() === "")}
             onClick={() => generate.mutate()}
           >
-            {generate.isPending ? "Generating…" : "Generate"}
+            {generate.isPending ? (enriching ? "Enriching…" : "Generating…") : enriching ? "Enrich" : "Generate"}
           </Button>
         </>
       )}

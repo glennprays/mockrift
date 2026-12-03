@@ -23,6 +23,7 @@ Version control: REST management API `/api/v1`. Contract-first docs in `contract
 | DELETE | `/api/v1/ai/settings` | Remove the provider and its stored key (implemented) |
 | GET | `/api/v1/ai/models` | List the provider's models; doubles as connection test (implemented) |
 | POST | `/api/v1/ai/drafts` | Prompt -> validated proposal; nothing persisted, no publish (implemented) |
+| POST | `/api/v1/ai/enrichments` | Existing draft definition (+ guidance) -> validated proposal; dropped endpoints restored (implemented) |
 | GET | `/api/v1/health` | Health/readiness as configured |
 
 ## Mock listener route

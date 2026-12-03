@@ -387,6 +387,9 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
 
   const [importOpen, setImportOpen] = React.useState(false);
   const [importWarnings, setImportWarnings] = React.useState<string[]>([]);
+  // Format of the last import, scoped to the draft it was made into.
+  const [lastImport, setLastImport] = React.useState<{ key: string; format: string } | null>(null);
+  const [aiMode, setAiMode] = React.useState<"generate" | "enrich">("generate");
   const doImport = useMutation({
     mutationFn: async ({ content, format }: { content: string; format: ImportFormat }) => {
       const key = `${sandboxId}:${openDraft!.revision}`;
@@ -400,6 +403,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       setActionError(null);
       setErrors(res.errors);
       setImportWarnings(res.warnings);
+      setLastImport({ key, format: res.detectedFormat });
       setNotice(`Imported ${res.detectedFormat} document.`);
       // Refetch first, then drop the loaded key so the fresh draft (and ETag) replaces editor state.
       await queryClient.invalidateQueries({ queryKey: ["revision", sandboxId, openDraft?.revision] });
@@ -444,7 +448,10 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       <Button
         variant="outline"
         size="sm"
-        onClick={() => setAiOpen((v) => !v)}
+        onClick={() => {
+          setAiMode("generate");
+          setAiOpen((v) => !v);
+        }}
         disabled={!identityReady || saving || doImport.isPending || applyProposal.isPending}
         aria-expanded={aiOpen}
       >
@@ -552,7 +559,9 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
 
       {aiOpen && openDraft && definition && (
         <AiDraftPanel
+          key={aiMode}
           current={currentDraftDefinition()}
+          initialMode={aiMode}
           disabled={!identityReady || saving || doImport.isPending || applyProposal.isPending}
           onClose={() => setAiOpen(false)}
           onApply={(proposed) => {
@@ -565,6 +574,23 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       )}
 
       {notice && <p className="text-sm text-emerald-600" data-testid="editor-notice">{notice}</p>}
+      {lastImport?.format === "openapi" && openDraft && lastImport.key === `${sandboxId}:${openDraft.revision}` && (
+        <div>
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="enrich-after-import"
+            disabled={!identityReady || saving || doImport.isPending || applyProposal.isPending}
+            onClick={() => {
+              setImportOpen(false);
+              setAiMode("enrich");
+              setAiOpen(true);
+            }}
+          >
+            Enrich with AI
+          </Button>
+        </div>
+      )}
       {actionError && (
         <p role="alert" className="text-sm text-destructive" data-testid="mutation-error">
           {actionError}
