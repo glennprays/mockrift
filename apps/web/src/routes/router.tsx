@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createRootRoute, createRoute, createRouter, Navigate, useParams } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchSandbox, fetchSandboxes } from "@/lib/api";
@@ -47,6 +47,7 @@ function Start() {
   const mocks = useQuery({ queryKey: ["sandboxes", "tree"], queryFn: ({ signal }) => fetchSandboxes("ACTIVE", 0, 100, signal) });
   const [creating, setCreating] = React.useState<"new" | "import" | null>(null);
   const workspace = useWorkspace();
+  const navigate = useNavigate();
   if (mocks.isPending) return <p className="p-3.5 text-muted">Loading mocks</p>;
   if (mocks.isError) {
     return (
@@ -75,7 +76,7 @@ function Start() {
           onCreated={(m) => {
             setCreating(null);
             workspace.openTab({ id: tabId("mock", m.id), kind: "mock", mockId: m.id, title: m.name });
-            window.location.assign(`/mocks/${m.id}`);
+            void navigate({ to: "/mocks/$mockId", params: { mockId: m.id } });
           }}
         />
       )}

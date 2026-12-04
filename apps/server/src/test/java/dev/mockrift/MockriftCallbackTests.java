@@ -505,16 +505,44 @@ class MockriftCallbackTests {
     assertThat(deliveryWorker.runOnce()).isZero();
   }
 
+  /** The failure appears at the cause: publish refuses a receiver host that is not on the allowlist. */
   @Test
-  void nonAllowlistedHostIsBlockedAndNeverCalled() throws Exception {
-    publish("cb-blocked", definition("http://blocked.example.test:" + receiverPort + "/blocked", 3));
-    completeOneTransfer("cb-blocked");
+  void publishRefusesANonAllowlistedReceiverWithAPointerAndNothingIsEverCalled() throws Exception {
+    String id = json(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"cb-blocked\"}").body()).get("id").asText();
+    mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/1",
+        definition("http://blocked.example.test:" + receiverPort + "/blocked", 3), "If-Match", etag).statusCode())
+        .isEqualTo(200);
+
+    HttpResponse<String> published = mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
+    assertThat(published.statusCode()).isEqualTo(422);
+    JsonNode detail = json(published.body()).get("error").get("details").get(0);
+    assertThat(detail.get("code").asText()).isEqualTo("RECEIVER_NOT_ALLOWED");
+    assertThat(detail.get("pointer").asText()).isEqualTo("/webhooks/0/url");
+    assertThat(detail.get("message").asText()).contains("blocked.example.test");
+    assertThat(json(mgmt("GET", "/api/v1/sandboxes/" + id, null).body()).get("liveRevision").isNull()).isTrue();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM delivery_jobs WHERE url LIKE '%/blocked'", Integer.class)).isZero();
+    assertThat(receivedAt("/blocked")).isEmpty();
+  }
+
+  /**
+   * Delivery still checks the dialed host: a host that was allowed when the mock was published but has since left the
+   * allowlist is BLOCKED at send time and never called.
+   */
+  @Test
+  void aHostRemovedFromTheAllowlistAfterPublishIsBlockedAtDelivery() throws Exception {
+    publish("cb-removed", definition(hook("/removed"), 3));
+    completeOneTransfer("cb-removed");
+    jdbc.update("UPDATE delivery_jobs SET url = ? WHERE url LIKE '%/removed'",
+        "http://blocked.example.test:" + receiverPort + "/removed");
 
     deliveryWorker.runOnce();
 
-    Map<String, Object> j = jdbc.queryForMap("SELECT * FROM delivery_jobs WHERE url LIKE '%/blocked'");
+    Map<String, Object> j = jdbc.queryForMap("SELECT * FROM delivery_jobs WHERE url LIKE '%/removed'");
     assertThat(j).containsEntry("status", "DEAD").containsEntry("last_error_code", "BLOCKED").containsEntry("attempts", 1);
-    assertThat(receivedAt("/blocked")).isEmpty();
+    assertThat(receivedAt("/removed")).isEmpty();
   }
 
   @Test

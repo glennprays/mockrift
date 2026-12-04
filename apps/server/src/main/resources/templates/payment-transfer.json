@@ -1,0 +1,78 @@
+{
+  "id": "payment-transfer",
+  "title": "Payment transfer",
+  "summary": "Create a transfer that settles after 10 s, then read or cancel it. Sends transfer.completed to your receiver.",
+  "needsReceiver": true,
+  "definition": {
+    "schemaVersion": "0.3",
+    "name": "Payment transfer",
+    "webhooks": [
+      {
+        "name": "merchant",
+        "url": "${RECEIVER_URL}",
+        "retry": {
+          "maxAttempts": 5,
+          "initialDelayMs": 1000,
+          "maxDelayMs": 30000,
+          "timeoutMs": 5000
+        }
+      }
+    ],
+    "entities": [
+      {
+        "type": "transfer",
+        "states": [
+          "PROCESSING",
+          "SUCCESS"
+        ],
+        "initialState": "PROCESSING",
+        "transitions": [
+          {
+            "from": "PROCESSING",
+            "to": "SUCCESS",
+            "afterMs": 10000,
+            "emits": {
+              "webhook": "merchant",
+              "eventType": "transfer.completed"
+            }
+          }
+        ]
+      }
+    ],
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/transfers",
+        "entity": {
+          "type": "transfer",
+          "action": "create",
+          "idempotencyKey": "optional"
+        },
+        "response": {
+          "status": 201,
+          "delayMs": 120,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "{\"transferId\":\"{{instance.key}}\",\"status\":\"{{instance.state}}\",\"createdAt\":\"{{now}}\"}"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/transfers/{id}",
+        "entity": {
+          "type": "transfer",
+          "action": "read",
+          "keyPathParam": "id"
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "{\"transferId\":\"{{instance.key}}\",\"status\":\"{{instance.state}}\"}"
+        }
+      }
+    ]
+  }
+}

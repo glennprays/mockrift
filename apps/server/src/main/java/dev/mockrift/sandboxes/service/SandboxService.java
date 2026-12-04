@@ -37,6 +37,7 @@ public class SandboxService {
   private final SandboxSecretRepository secrets;
   private final java.security.SecureRandom random = new java.security.SecureRandom();
   private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+  private final ReceiverHostValidator receiverHosts;
 
   /** Highest published and open-draft revision numbers of a mock; null when there is none. */
   public record RevisionSummary(Integer liveRevision, Integer draftRevision) {
@@ -50,7 +51,8 @@ public class SandboxService {
       TransactionTemplate tx, DefinitionValidator validator,
       org.springframework.context.ApplicationEventPublisher events, Clock clock,
       ActivityService activity, SandboxSecretRepository secrets,
-      org.springframework.jdbc.core.JdbcTemplate jdbc) {
+      org.springframework.jdbc.core.JdbcTemplate jdbc, ReceiverHostValidator receiverHosts) {
+    this.receiverHosts = receiverHosts;
     this.jdbc = jdbc;
     this.activity = activity;
     this.secrets = secrets;
@@ -68,9 +70,28 @@ public class SandboxService {
 
   /** Creates the mock and generates its 32-byte signing secret; both commit together. */
   public Created create(String slug, String name) {
+    return create(slug, name, null);
+  }
+
+  /** Slug check shared by every creation path; the suggestion is the first free address derived from {@code base}. */
+  public record SlugCheck(String slug, boolean available, String suggestion) {}
+
+  public SlugCheck checkSlug(String name) {
+    String slug = Slugs.slugify(name);
+    boolean taken = !slug.isEmpty() && sandboxes.existsBySlug(slug);
+    return new SlugCheck(slug, !slug.isEmpty() && !taken,
+        slug.isEmpty() ? "" : Slugs.firstFree(slug, sandboxes::existsBySlug));
+  }
+
+  /**
+   * Creates the mock, its generated signing secret and, when a definition is given, its first draft in one
+   * transaction: either all of it exists afterwards or none of it.
+   */
+  public Created create(String slug, String name, Map<String, Object> firstDraft) {
     validateSlug(slug);
     if (sandboxes.existsBySlug(slug)) {
-      throw ApiException.conflict("DUPLICATE_SLUG", "sandbox slug '" + slug + "' already exists");
+      throw ApiException.conflict("DUPLICATE_SLUG", "the address '" + slug + "' is taken; try '"
+          + Slugs.firstFree(slug, sandboxes::existsBySlug) + "'");
     }
     String secret = newSigningSecret();
     return tx.execute(status -> {
@@ -79,6 +100,10 @@ public class SandboxService {
       saved.markNotNew();
       secrets.put(saved.getId(), secret, now());
       activity.record("mock.create", saved.getId(), Map.of("slug", slug, "name", name));
+      if (firstDraft != null) {
+        revisions.save(SandboxRevision.newDraft(saved.getId(), 1, firstDraft, JsonbConfig.checksum(firstDraft), now()));
+        activity.record("draft.create", saved.getId(), Map.of("revision", 1));
+      }
       return new Created(saved, secret);
     });
   }
@@ -265,6 +290,10 @@ public class SandboxService {
     if (!vr.valid()) {
       throw new ValidationException(vr.errors());
     }
+    List<DefinitionValidator.ValidationError> receiverErrors = receiverHosts.check(r.definitionAsMap());
+    if (!receiverErrors.isEmpty()) {
+      throw new ValidationException(receiverErrors);
+    }
     assignEndpointIds(r);
     r.publish(now());
     SandboxRevision saved = tx.execute(status -> {
@@ -277,26 +306,61 @@ public class SandboxService {
     return saved;
   }
 
-  /** Server-assigned stable endpoint ids (ep-1, ep-2 …) on publish. */
-  @SuppressWarnings("unchecked")
+  /**
+   * Stable endpoint ids (ep-1, ep-2, ...). Existing ids are kept; a new endpoint gets the next number above every id
+   * that appears anywhere in this mock's history (all revisions, plus this draft), so an id is never reused after its
+   * endpoint was deleted and request-log references to an old endpoint stay unambiguous. Duplicate ids inside one
+   * definition are refused with a pointer to the second occurrence.
+   */
   private void assignEndpointIds(SandboxRevision r) {
     Map<String, Object> def = r.definitionAsMap();
     Object endpointsObj = def.get("endpoints");
     if (!(endpointsObj instanceof List<?> endpoints)) {
       return;
     }
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    List<DefinitionValidator.ValidationError> duplicates = new ArrayList<>();
+    for (int i = 0; i < endpoints.size(); i++) {
+      if (endpoints.get(i) instanceof Map<?, ?> ep && ep.get("id") instanceof String id && !seen.add(id)) {
+        duplicates.add(new DefinitionValidator.ValidationError("/endpoints/" + i + "/id", "DUPLICATE_ENDPOINT_ID",
+            "endpoint id '" + id + "' is used twice"));
+      }
+    }
+    if (!duplicates.isEmpty()) {
+      throw new ValidationException(duplicates);
+    }
+    int highest = highestEndpointNumber(def);
+    for (SandboxRevision other : revisions.findBySandboxIdOrderByRevisionDesc(r.getSandboxId())) {
+      if (other.getId().equals(r.getId())) {
+        continue;
+      }
+      highest = Math.max(highest, highestEndpointNumber(other.definitionAsMap()));
+    }
     List<Map<String, Object>> mutable = new ArrayList<>();
-    int n = 1;
     for (Object epObj : endpoints) {
       if (epObj instanceof Map<?, ?> ep) {
         @SuppressWarnings("unchecked")
         Map<String, Object> epMap = new LinkedHashMap<>((Map<String, Object>) ep);
-        epMap.putIfAbsent("id", "ep-" + n++);
+        if (!(epMap.get("id") instanceof String)) {
+          epMap.put("id", "ep-" + ++highest);
+        }
         mutable.add(epMap);
       }
     }
     def.put("endpoints", mutable);
     r.applyDefinition(def, JsonbConfig.checksum(def), now());
+  }
+
+  private static int highestEndpointNumber(Map<String, Object> definition) {
+    int highest = 0;
+    if (definition.get("endpoints") instanceof List<?> endpoints) {
+      for (Object epObj : endpoints) {
+        if (epObj instanceof Map<?, ?> ep && ep.get("id") instanceof String id && id.matches("ep-[0-9]+")) {
+          highest = Math.max(highest, Integer.parseInt(id.substring(3)));
+        }
+      }
+    }
+    return highest;
   }
 
   public DefinitionValidator.ValidationResult validateRevision(UUID sandboxId, int revision) {

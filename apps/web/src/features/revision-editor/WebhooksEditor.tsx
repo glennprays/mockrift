@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { IntegerInput } from "@/components/ui/integer-input";
 import { Label } from "@/components/ui/label";
 import type { WebhookDef } from "@/lib/api";
 
@@ -31,7 +32,7 @@ export function WebhooksEditor({
       <CardHeader>
         <CardTitle className="text-ui">Webhooks</CardTitle>
         <CardDescription className="text-small">
-          Callbacks sent when a transition commits. Duplicates re-send the same event after the first success.
+          Sent when a state changes. Delivery is at least once: receivers deduplicate on the event id. Duplicates re-send the same event after the first success.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -46,22 +47,19 @@ export function WebhooksEditor({
                   <Input id={`webhook-${i}-name`} value={w.name} onChange={(e) => patch(i, { name: e.target.value })} className="w-40 font-mono" />
                 </div>
                 <div className="flex-1 space-y-1">
-                  <Label htmlFor={`webhook-${i}-url`}>URL</Label>
+                  <Label htmlFor={`webhook-${i}-url`}>Receiver URL</Label>
                   <Input id={`webhook-${i}-url`} value={w.url} onChange={(e) => patch(i, { url: e.target.value })} className="font-mono" />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor={`webhook-${i}-attempts`}>Max attempts</Label>
-                  <Input
+                  <IntegerInput
                     id={`webhook-${i}-attempts`}
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={w.retry?.maxAttempts ?? ""}
+                    value={w.retry?.maxAttempts}
                     placeholder="5"
-                    onChange={(e) => {
+                    onChange={(v) => {
                       const retry = { ...(w.retry ?? {}) };
-                      if (e.target.value === "") delete retry.maxAttempts;
-                      else retry.maxAttempts = Number(e.target.value);
+                      if (v === null) delete retry.maxAttempts;
+                      else retry.maxAttempts = v;
                       patch(i, { retry: Object.keys(retry).length > 0 ? retry : undefined });
                     }}
                     className="w-28"
@@ -69,13 +67,10 @@ export function WebhooksEditor({
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor={`webhook-${i}-dups`}>Duplicates</Label>
-                  <Input
+                  <IntegerInput
                     id={`webhook-${i}-dups`}
-                    type="number"
-                    min={0}
-                    max={5}
                     value={w.duplicates ?? 0}
-                    onChange={(e) => patch(i, { duplicates: Number(e.target.value) === 0 ? undefined : Number(e.target.value) })}
+                    onChange={(v) => patch(i, { duplicates: v === null || v === 0 ? undefined : v })}
                     className="w-24"
                   />
                 </div>

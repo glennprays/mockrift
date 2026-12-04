@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.9.0
+  version: 0.10.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -223,6 +223,121 @@ paths:
                     description: Mock URLs are this value plus /s/{slug}.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/templates:
+    get:
+      summary: Starting-point templates for a new mock
+      operationId: listTemplates
+      responses:
+        '200':
+          description: The five synthetic templates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Template'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/sandboxes/slug-check:
+    get:
+      summary: Preview the address derived from a name
+      operationId: checkSlug
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The derived address, whether it is free, and the first free alternative
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slug, available, suggestion]
+                properties:
+                  slug:
+                    type: string
+                  available:
+                    type: boolean
+                  suggestion:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/sandboxes/from-template:
+    post:
+      summary: Create a mock and its first draft from a template
+      description: >-
+        The draft is always created. A receiver host that is not on the operator allowlist is reported in
+        problems (RECEIVER_NOT_ALLOWED with a pointer) and blocks publishing until fixed.
+      operationId: createMockFromTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [templateId, name]
+              properties:
+                templateId:
+                  type: string
+                name:
+                  type: string
+                receiverUrl:
+                  type: string
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedMock'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/sandboxes/from-import:
+    post:
+      summary: Create a mock and its first draft from an OpenAPI or Mockrift document
+      description: The document is converted first; one that cannot be imported creates nothing.
+      operationId: createMockFromImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, content]
+              properties:
+                name:
+                  type: string
+                content:
+                  type: string
+                format:
+                  type: string
+                  enum: [auto, mockrift, openapi]
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedMock'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /api/v1/activity:
     get:
       summary: Activity trail, newest first
@@ -1083,6 +1198,34 @@ components:
         revokedAt:
           type: string
           nullable: true
+    Template:
+      type: object
+      required: [id, title, summary, needsReceiver]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        needsReceiver:
+          type: boolean
+    StartedMock:
+      type: object
+      required: [mock, warnings, problems]
+      properties:
+        mock:
+          $ref: '#/components/schemas/CreatedSandbox'
+        warnings:
+          type: array
+          description: Plain-language notes about what an import skipped.
+          items:
+            type: string
+        problems:
+          type: array
+          description: Pointer-anchored problems in the new draft.
+          items:
+            $ref: '#/components/schemas/ValidationError'
     ActivityEntry:
       type: object
       required: [id, occurredAt, actorKind, actorName, action, details]

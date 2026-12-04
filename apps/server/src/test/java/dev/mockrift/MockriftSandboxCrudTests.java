@@ -300,6 +300,68 @@ class MockriftSandboxCrudTests {
     assertThat(listed.get("draftRevision").asInt()).isEqualTo(2);
   }
 
+  private static String def(String... endpoints) {
+    return "{\"schemaVersion\":\"0.3\",\"name\":\"m\",\"endpoints\":[" + String.join(",", endpoints) + "]}";
+  }
+
+  private static String ep(String path, String id) {
+    return "{" + (id == null ? "" : "\"id\":\"" + id + "\",") + "\"method\":\"GET\",\"path\":\"" + path
+        + "\",\"response\":{\"status\":200,\"body\":\"ok\"}}";
+  }
+
+  private JsonNode saveAndPublish(String id, int revision, String definition) throws Exception {
+    String etag = getDraftEtag(id, revision);
+    assertThat(send("PUT", "/api/v1/sandboxes/" + id + "/drafts/" + revision, definition, "If-Match", etag).statusCode())
+        .isEqualTo(200);
+    HttpResponse<String> pub = send("POST", "/api/v1/sandboxes/" + id + "/drafts/" + revision + "/publish", null);
+    assertThat(pub.statusCode()).as(pub.body()).isEqualTo(200);
+    return json(pub.body());
+  }
+
+  private static java.util.List<String> ids(JsonNode revision) {
+    java.util.List<String> out = new java.util.ArrayList<>();
+    revision.get("definition").get("endpoints").forEach(e -> out.add(e.get("id").asText()));
+    return out;
+  }
+
+  @Test
+  void deletedEndpointIdsAreNeverReusedByANewEndpoint() throws Exception {
+    String id = json(send("POST", "/api/v1/sandboxes", "{\"name\":\"Ids\",\"slug\":\"ids-stable\"}").body()).get("id").asText();
+    send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    JsonNode r1 = saveAndPublish(id, 1, def(ep("/a", null), ep("/b", null), ep("/c", null)));
+    assertThat(ids(r1)).containsExactly("ep-1", "ep-2", "ep-3");
+
+    // delete the last endpoint (/c = ep-3) and add /d: it must not become ep-3 again
+    send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}");
+    JsonNode r2 = saveAndPublish(id, 2, def(ep("/a", "ep-1"), ep("/b", "ep-2"), ep("/d", null)));
+    assertThat(ids(r2)).containsExactly("ep-1", "ep-2", "ep-4");
+
+    // deleting everything then adding keeps counting past the highest id ever issued
+    send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":2}");
+    JsonNode r3 = saveAndPublish(id, 3, def(ep("/e", null)));
+    assertThat(ids(r3)).containsExactly("ep-5");
+
+    // existing published revisions are immutable
+    JsonNode again = json(send("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null).body());
+    assertThat(ids(again)).containsExactly("ep-1", "ep-2", "ep-3");
+  }
+
+  @Test
+  void duplicateEndpointIdsAreRejectedOnPublishWithAPointer() throws Exception {
+    String id = json(send("POST", "/api/v1/sandboxes", "{\"name\":\"Dup\",\"slug\":\"ids-dup\"}").body()).get("id").asText();
+    send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    String etag = getDraftEtag(id, 1);
+    send("PUT", "/api/v1/sandboxes/" + id + "/drafts/1", def(ep("/a", "ep-1"), ep("/b", "ep-1")), "If-Match", etag);
+    HttpResponse<String> pub = send("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
+    assertThat(pub.statusCode()).isEqualTo(422);
+    JsonNode err = json(pub.body()).get("error");
+    assertThat(err.get("code").asText()).isEqualTo("VALIDATION_ERROR");
+    assertThat(err.get("details").get(0).get("pointer").asText()).isEqualTo("/endpoints/1/id");
+    assertThat(err.get("details").get(0).get("code").asText()).isEqualTo("DUPLICATE_ENDPOINT_ID");
+    assertThat(json(send("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null).body()).get("status").asText())
+        .isEqualTo("DRAFT");
+  }
+
   private String getDraftEtag(String id, int revision) throws Exception {
     HttpResponse<String> r = send("GET", "/api/v1/sandboxes/" + id + "/revisions/" + revision, null);
     return r.headers().firstValue("ETag").orElseThrow().replace("\"", "");
