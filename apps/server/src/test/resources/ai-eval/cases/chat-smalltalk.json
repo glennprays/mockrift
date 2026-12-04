@@ -1,0 +1,11 @@
+{
+  "id": "chat-smalltalk",
+  "kind": "chat",
+  "prompt": "hi, what can you do?",
+  "replies": [
+    "I'm the Mockrift assistant. I can explain your scenario definition, how Mockrift simulates stateful endpoints and webhooks, and help debug integration problems."
+  ],
+  "expectAnswer": [
+    "mockrift"
+  ]
+}

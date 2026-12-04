@@ -1,0 +1,12 @@
+{
+  "id": "invalid-delay-too-large",
+  "kind": "draft",
+  "prompt": "Catalog with products list.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Catalog\", \"endpoints\": [{\"method\": \"GET\", \"path\": \"/products\", \"response\": {\"status\": 200, \"bodyJson\": {\"products\": [{\"id\": \"p1\", \"name\": \"Widget\"}]}, \"delayMs\": 999999}}, {\"method\": \"GET\", \"path\": \"/products/{id}\", \"response\": {\"status\": 200, \"bodyJson\": {\"id\": \"{{request.path.id}}\", \"name\": \"Widget\"}}}, {\"method\": \"GET\", \"path\": \"/categories\", \"response\": {\"status\": 200, \"bodyJson\": {\"categories\": [\"tools\"]}}}]}",
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Catalog\", \"endpoints\": [{\"method\": \"GET\", \"path\": \"/products\", \"response\": {\"status\": 200, \"bodyJson\": {\"products\": [{\"id\": \"p1\", \"name\": \"Widget\"}]}, \"delayMs\": 999999}}, {\"method\": \"GET\", \"path\": \"/products/{id}\", \"response\": {\"status\": 200, \"bodyJson\": {\"id\": \"{{request.path.id}}\", \"name\": \"Widget\"}}}, {\"method\": \"GET\", \"path\": \"/categories\", \"response\": {\"status\": 200, \"bodyJson\": {\"categories\": [\"tools\"]}}}]}"
+  ],
+  "expectValid": false,
+  "expectAttempts": 2,
+  "assert": {}
+}

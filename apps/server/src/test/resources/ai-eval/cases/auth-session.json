@@ -1,0 +1,20 @@
+{
+  "id": "auth-session",
+  "kind": "draft",
+  "prompt": "Auth service with login, logout and a /me endpoint returning the current user.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Auth\", \"endpoints\": [{\"method\": \"POST\", \"path\": \"/login\", \"response\": {\"status\": 200, \"bodyJson\": {\"token\": \"synthetic-token\", \"expiresIn\": 3600}}}, {\"method\": \"POST\", \"path\": \"/logout\", \"response\": {\"status\": 204}}, {\"method\": \"GET\", \"path\": \"/me\", \"response\": {\"status\": 200, \"bodyJson\": {\"id\": \"u-1\", \"email\": \"user@example.test\"}}}]}"
+  ],
+  "expectValid": true,
+  "expectAttempts": 1,
+  "assert": {
+    "endpoints": [
+      "POST /login",
+      "POST /logout",
+      "GET /me"
+    ],
+    "absentFields": [
+      "script"
+    ]
+  }
+}

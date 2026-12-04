@@ -1,0 +1,31 @@
+{
+  "id": "notifications-delivery",
+  "kind": "draft",
+  "prompt": "Notification sender: POST /notifications queues a message, GET /notifications/{id} shows it. It is QUEUED then DELIVERED after 3 seconds with a delivery-receipts webhook.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Notifications\", \"entities\": [{\"type\": \"notification\", \"states\": [\"QUEUED\", \"DELIVERED\"], \"initialState\": \"QUEUED\", \"transitions\": [{\"from\": \"QUEUED\", \"to\": \"DELIVERED\", \"afterMs\": 3000, \"emits\": {\"webhook\": \"delivery-receipts\", \"eventType\": \"notification.delivered\"}}]}], \"webhooks\": [{\"name\": \"delivery-receipts\", \"url\": \"http://localhost:9000/webhooks/delivery-receipts\"}], \"endpoints\": [{\"method\": \"POST\", \"path\": \"/notifications\", \"response\": {\"status\": 202, \"bodyJson\": {\"notificationId\": \"{{instance.key}}\", \"status\": \"{{instance.state}}\"}}, \"entity\": {\"type\": \"notification\", \"action\": \"create\"}}, {\"method\": \"GET\", \"path\": \"/notifications/{id}\", \"response\": {\"status\": 200, \"bodyJson\": {\"status\": \"{{instance.state}}\"}}, \"entity\": {\"type\": \"notification\", \"action\": \"read\", \"keyPathParam\": \"id\"}}]}"
+  ],
+  "expectValid": true,
+  "expectAttempts": 1,
+  "assert": {
+    "endpoints": [
+      "POST /notifications",
+      "GET /notifications/{id}"
+    ],
+    "entities": [
+      "notification"
+    ],
+    "states": {
+      "notification": [
+        "QUEUED",
+        "DELIVERED"
+      ]
+    },
+    "webhooks": [
+      "delivery-receipts"
+    ],
+    "absentFields": [
+      "script"
+    ]
+  }
+}
