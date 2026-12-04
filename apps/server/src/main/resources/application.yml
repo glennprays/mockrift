@@ -31,6 +31,7 @@ management:
 mockrift:
   security:
     secret-key: ${MOCKRIFT_SECRET_KEY:}
+    admin-token: ${MOCKRIFT_ADMIN_TOKEN:}
   ai:
     timeout: 120s
     models-timeout: 15s

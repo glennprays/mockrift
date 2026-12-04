@@ -3,6 +3,7 @@ services:
   mockrift:
     environment:
       MOCKRIFT_CALLBACKS_ALLOWED_HOSTS: receiver
+      MOCKRIFT_ADMIN_TOKEN: golden-local-only
     ports: !override
       - "127.0.0.1:18080:8080"
       - "127.0.0.1:18081:8081"
