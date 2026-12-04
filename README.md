@@ -39,14 +39,16 @@ cd apps/web && bun install && bun run dev
 cd apps/server && ./mvnw spring-boot:run
 ```
 
-## Verification (local CI replacement until Phase 4)
+## Verification
 
-Quality gates run locally, documented here per the Phase 0 gate (CI workflows land in Phase 4):
+`.github/workflows/ci.yml` runs the server, web and secret-scan gates on pull requests and on `dev`/`main` pushes. The equivalent local commands:
 
 ```bash
 make test-server   # Boot integration test incl. Testcontainers PostgreSQL (P0-01 evidence)
-make test-web      # lint + typecheck + vitest + production build
+make test-web      # API contract check + lint + typecheck + vitest + production build
 ```
+
+`make golden` (end-to-end Docker smoke) remains local-only and is not run in CI.
 
 ## Start here (human or OMP agent)
 1. Read `AGENTS.md`, `.agent/PROJECT_MEMORY.md`, and `.agent/CURRENT_STATE.md` **before making any edits**.
