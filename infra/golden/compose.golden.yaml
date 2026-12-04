@@ -1,0 +1,17 @@
+# Overlay for `make golden` (scripts/golden.sh): isolated ports plus a synthetic webhook receiver.
+services:
+  mockrift:
+    environment:
+      MOCKRIFT_CALLBACKS_ALLOWED_HOSTS: receiver
+      MOCKRIFT_ADMIN_TOKEN: golden-local-only
+    ports: !override
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:18081:8081"
+  receiver:
+    image: maven:3.9-eclipse-temurin-25
+    command: ["java", "/golden/Receiver.java"]
+    volumes:
+      - ./infra/golden/Receiver.java:/golden/Receiver.java:ro
+    ports:
+      - "127.0.0.1:19000:9000"
+    networks: [internal]

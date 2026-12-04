@@ -6,7 +6,7 @@ Browser/UI <-> admin REST <-> DB; untrusted docs/prompts <-> LLM provider; exter
 ## Critical risks and required mitigations
 | Risk | Mitigation and acceptance test |
 |---|---|
-| SSRF via webhook URL | Private/local-only default; allowlist destinations; parse URL, resolve DNS at connect time, reject loopback/link-local/metadata/private IP unless explicit local dev opt-in; validate each redirect or disable redirects; block DNS rebinding via connect-time address policy; no arbitrary scheme; limit ports. Tests cover 127.0.0.1, 169.254.169.254, IPv6, DNS changes, redirects. |
+| SSRF via webhook URL | Private/local-only default; allowlist destinations; parse URL, resolve DNS at connect time, reject loopback/link-local/metadata/private IP unless explicit local dev opt-in; validate each redirect or disable redirects; block DNS rebinding via connect-time address policy; no arbitrary scheme; limit ports. Default deny: `mockrift.callbacks.allowed-hosts` (ADR-0008). Tests cover 127.0.0.1, 169.254.169.254, IPv6, DNS changes, redirects. |
 | Public management API | Bind locally by default; auth and network restrictions for remote; protect admin operations; no insecure public default. |
 | Tenant/state leakage | Namespace sandbox/run/entity; always include authorization scope in lookups; test cross-run separation. |
 | Secret leak | Encrypt provider API keys; redact headers/cookies/payload; never log prompt secrets or send them externally without consent. |
@@ -23,6 +23,11 @@ Explicit CORS origins, CSRF policy consistent with chosen auth, secure cookies i
 
 ## Threat-model test matrix
 Untrusted callback -> reject; malformed spec -> validation failure; massive payload -> bounded 413; large delay -> cap or error; callback 302 to private IP -> blocked; same Idempotency-Key raced -> one logical transfer; webhook attempt crash -> may redeliver, stable logical event; sample secrets -> masked in inspector.
+
+## Accepted residual risks (0.1.0)
+- AI chat uses Spring AI's OpenAI OkHttp client; its redirect policy is not controlled by this application. `listModels` and callback delivery disable redirects.
+- AI base-URL validation is resolve-then-connect, so a DNS-rebinding window exists. Callback delivery has a connect-time address guard (`CallbackClient.Guard`).
+- Management auth is a single static bearer token (ADR-0005 amendment); no per-user identity or audit trail.
 
 ## Public deployment gate
 Do not make mock runtime internet-accessible until routing limits, sandbox auth/key policy, abuse limits and egress controls are reviewed. Multi-tenant hosted mode requires a new threat model and isolation architecture; current MVP is private/self-hosted.

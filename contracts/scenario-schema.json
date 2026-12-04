@@ -1,49 +1,188 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/mockrift/scenario-schema/0.1",
-  "title": "Mockrift Scenario Draft - illustrative subset",
+  "$id": "https://mockrift.dev/scenario-schema/0.3",
+  "title": "Mockrift Scenario Definition 0.3",
   "type": "object",
-  "required": [
-    "schemaVersion",
-    "name",
-    "endpoints",
-    "scenarios"
-  ],
+  "required": ["schemaVersion", "name", "endpoints"],
   "properties": {
     "schemaVersion": {
-      "const": "0.1-draft"
+      "enum": ["0.2", "0.3"]
     },
     "name": {
       "type": "string",
       "minLength": 1
     },
+    "entities": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "states", "initialState"],
+        "properties": {
+          "type": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+          "states": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,31}$" }
+          },
+          "initialState": { "type": "string" },
+          "transitions": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["from", "to", "afterMs"],
+              "properties": {
+                "from": { "type": "string" },
+                "to": { "type": "string" },
+                "afterMs": { "type": "integer", "minimum": 0, "maximum": 3600000 },
+                "emits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["webhook", "eventType"],
+                  "properties": {
+                    "webhook": { "type": "string" },
+                    "eventType": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "webhooks": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+          "url": { "type": "string", "maxLength": 2048 },
+          "duplicates": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Extra deliveries of the same event (same eventId, new attemptId) after the first success."
+          },
+          "retry": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10 },
+              "initialDelayMs": { "type": "integer", "minimum": 100, "maximum": 60000 },
+              "maxDelayMs": { "type": "integer", "minimum": 100, "maximum": 600000 },
+              "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 30000 }
+            }
+          }
+        }
+      }
+    },
     "endpoints": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "method",
-          "path",
-          "responseStatus"
-        ],
+        "required": ["method", "path", "response"],
         "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^ep-[0-9]+$"
+          },
           "method": {
-            "enum": [
-              "GET",
-              "POST",
-              "PUT",
-              "PATCH",
-              "DELETE"
-            ]
+            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]
           },
           "path": {
             "type": "string",
             "pattern": "^/"
           },
-          "responseStatus": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 599
+          "entity": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "action"],
+            "properties": {
+              "type": { "type": "string" },
+              "action": { "enum": ["create", "read"] },
+              "keyPathParam": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+              "idempotencyKey": { "enum": ["optional", "required"] }
+            }
+          },
+          "faults": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["mode", "steps"],
+            "description": "Fault profile. sequence: request n (0-based, per run and endpoint) uses steps[n]; beyond the list the endpoint behaves normally unless repeat is true (steps[n % length]). probability: each request picks one step with chance weight/sum(weights) from the run's seeded random stream. Kinds: none; status (replaces status and body with a SIMULATED_FAULT envelope, optional Retry-After; never creates an instance); delay (delayMs added to the stub delay, capped at 60000); timeout (response held back delayMs, default 30000; on create endpoints the instance is committed unless commit is false); connection_reset, empty_response, malformed_response (network faults; on create endpoints the instance is created only when commit is true).",
+            "properties": {
+              "mode": { "enum": ["sequence", "probability"] },
+              "repeat": { "type": "boolean" },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": { "enum": ["none", "status", "delay", "timeout", "connection_reset", "empty_response", "malformed_response"] },
+                    "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+                    "retryAfterSeconds": { "type": "integer", "minimum": 0, "maximum": 3600 },
+                    "delayMs": { "type": "integer", "minimum": 1, "maximum": 60000 },
+                    "commit": { "type": "boolean" },
+                    "weight": { "type": "integer", "minimum": 1, "maximum": 1000 }
+                  }
+                }
+              }
+            }
+          },
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "bodyJsonPath": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["status"],
+            "properties": {
+              "status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "bodyJson": {
+                "type": "object"
+              },
+              "body": {
+                "type": "string"
+              },
+              "delayMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60000
+              }
+            }
           }
         }
       }
@@ -52,36 +191,30 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "properties": {
-          "name": {
-            "type": "string"
-          },
-          "initialState": {
-            "type": "string"
-          },
-          "transitionAfterMs": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 3600000
-          }
+          "name": { "type": "string" },
+          "initialState": { "type": "string" },
+          "transitionAfterMs": { "type": "integer", "minimum": 0, "maximum": 3600000 }
         }
       }
     },
     "assumptions": {
       "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "items": { "type": "string" }
     },
     "warnings": {
       "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "items": { "type": "string" }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": { "properties": { "schemaVersion": { "const": "0.2" } } },
+  "then": {
+    "properties": {
+      "entities": false,
+      "webhooks": false,
+      "endpoints": { "items": { "properties": { "entity": false, "faults": false } } }
+    }
+  }
 }

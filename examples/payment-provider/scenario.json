@@ -1,16 +1,60 @@
 {
-  "schemaVersion": "0.1-draft",
+  "schemaVersion": "0.3",
   "name": "Payment Provider",
+  "entities": [
+    {
+      "type": "transfer",
+      "states": [
+        "PROCESSING",
+        "SUCCESS"
+      ],
+      "initialState": "PROCESSING",
+      "transitions": [
+        {
+          "from": "PROCESSING",
+          "to": "SUCCESS",
+          "afterMs": 10000,
+          "emits": {
+            "webhook": "merchant",
+            "eventType": "transfer.completed"
+          }
+        }
+      ]
+    }
+  ],
   "endpoints": [
     {
       "method": "POST",
       "path": "/transfers",
-      "responseStatus": 202
+      "entity": {
+        "type": "transfer",
+        "action": "create",
+        "idempotencyKey": "optional"
+      },
+      "response": {
+        "status": 202,
+        "bodyJson": {
+          "transferId": "{{instance.key}}",
+          "referenceId": "{{jsonPath request.body '$.referenceId'}}",
+          "status": "{{instance.state}}"
+        }
+      }
     },
     {
       "method": "GET",
       "path": "/transfers/{id}",
-      "responseStatus": 200
+      "entity": {
+        "type": "transfer",
+        "action": "read",
+        "keyPathParam": "id"
+      },
+      "response": {
+        "status": 200,
+        "bodyJson": {
+          "transferId": "{{instance.key}}",
+          "status": "{{instance.state}}"
+        }
+      }
     }
   ],
   "scenarios": [
@@ -36,6 +80,18 @@
     "HMAC-signed webhook configured by developer"
   ],
   "warnings": [
-    "This is a minimal planning schema; advanced webhook fields will be added before runtime execution"
+    "Timeout, 503 and duplicate-callback behaviour is in scenario-faults.yaml"
+  ],
+  "webhooks": [
+    {
+      "name": "merchant",
+      "url": "http://localhost:9000/webhooks/transfers",
+      "retry": {
+        "maxAttempts": 5,
+        "initialDelayMs": 1000,
+        "maxDelayMs": 30000,
+        "timeoutMs": 5000
+      }
+    }
   ]
 }
