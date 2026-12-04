@@ -790,20 +790,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ai/settings": {
+    "/api/v1/ai/config": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get the AI provider settings (the API key is never returned) */
-        get: operations["getAiSettings"];
-        /** Save the AI provider settings */
-        put: operations["saveAiSettings"];
+        /** Connected model providers and the defaults new conversations use (keys are never returned) */
+        get: operations["getAiConfig"];
+        put?: never;
         post?: never;
-        /** Remove the AI provider settings and stored key */
-        delete: operations["clearAiSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect a model provider; validated with one cheap call before it is stored */
+        post: operations["createAiProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a provider's key, base URL or name; revalidated before it is stored */
+        put: operations["updateAiProvider"];
+        post?: never;
+        /** Remove a provider and its stored key */
+        delete: operations["deleteAiProvider"];
         options?: never;
         head?: never;
         patch?: never;
@@ -816,10 +851,147 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the provider's models (also the connection test) */
+        /** Models of every connected provider, with whether each takes an effort setting */
         get: operations["listAiModels"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the provider, model and effort new conversations start with */
+        put: operations["setAiDefaults"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/tool-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the agent may do, per tool */
+        get: operations["listAgentToolSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/tool-settings/{tool}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set an act tool to ask every time or allow */
+        put: operations["setAgentToolSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/agent/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an agent conversation scoped to this mock
+         * @description Provider, model and effort default to the stored defaults; the conversation remembers them.
+         */
+        post: operations["createAgentConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** A conversation with its messages and the actions still waiting for a decision */
+        get: operations["getAgentConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message and run the turn until it finishes or needs an approval
+         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Act tools never run before a decision (or an explicit allow setting).
+         */
+        post: operations["sendAgentMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/actions/{actionId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow or deny one pending action; the turn continues once every pending action of the step is decided */
+        post: operations["decideAgentAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -854,23 +1026,6 @@ export interface paths {
         put?: never;
         /** Propose AI improvements to an existing draft definition (nothing is persisted) */
         post: operations["enrichAiDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/chat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ask a free-form question about the API or Mockrift (single turn, nothing is persisted) */
-        post: operations["aiChat"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1234,24 +1389,118 @@ export interface components {
             items: components["schemas"]["Instance"][];
             total: number;
         };
-        AiSettings: {
+        AiProvider: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "openai-compatible" | "anthropic" | "openai" | "google";
+            name: string;
+            /** @description Only openai-compatible providers have one */
             baseUrl?: string | null;
-            model?: string | null;
-            apiKeySet: boolean;
-            consentGiven: boolean;
-            encryptionAvailable: boolean;
-            ready: boolean;
+            keyLast4: string;
+            /** @enum {string} */
+            status: "connected" | "error";
+            statusMessage?: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
-        AiSettingsRequest: {
-            baseUrl: string;
-            model?: string | null;
-            /** @description Omit to keep the stored key (cleared when baseUrl changes) */
+        AiProviderRequest: {
+            /** @enum {string} */
+            type: "openai-compatible" | "anthropic" | "openai" | "google";
+            name: string;
+            baseUrl?: string | null;
+            apiKey: string;
+        };
+        AiProviderUpdate: {
+            name?: string;
+            baseUrl?: string;
             apiKey?: string;
-            /** @default false */
-            consent: boolean;
         };
-        AiModelList: {
-            models: string[];
+        AiDefaults: {
+            /** Format: uuid */
+            providerId?: string | null;
+            model?: string | null;
+            /** @enum {string|null} */
+            effort?: "low" | "medium" | "high" | null;
+        };
+        AiConfig: {
+            providers: components["schemas"]["AiProvider"][];
+            defaults: components["schemas"]["AiDefaults"];
+            encryptionAvailable: boolean;
+        };
+        AiModel: {
+            /** Format: uuid */
+            providerId: string;
+            providerName: string;
+            id: string;
+            supportsEffort: boolean;
+        };
+        AgentToolSetting: {
+            tool: string;
+            label: string;
+            /** @enum {string} */
+            kind: "read" | "act";
+            /** @enum {string} */
+            mode: "ask" | "allow";
+            /** @description Reset state always asks */
+            canAllow: boolean;
+        };
+        AgentConversation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            /** Format: uuid */
+            providerId?: string | null;
+            model: string;
+            /** @enum {string|null} */
+            effort?: "low" | "medium" | "high" | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AgentMessage: {
+            seq: number;
+            /** @enum {string} */
+            role: "user" | "assistant" | "action";
+            text: string;
+            /** Format: date-time */
+            at: string;
+        };
+        PendingAction: {
+            /** Format: uuid */
+            id: string;
+            tool: string;
+            /** @description What the action does */
+            summary: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+            /** @description For edit_draft */
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description For edit_draft */
+            after?: {
+                [key: string]: unknown;
+            } | null;
+            /** @enum {string} */
+            status: "pending" | "allowed" | "denied" | "expired" | "failed" | "done";
+            result?: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        AgentTurn: {
+            conversation: components["schemas"]["AgentConversation"];
+            messages: components["schemas"]["AgentMessage"][];
+            pending: components["schemas"]["PendingAction"][];
+            /** @enum {string} */
+            stopped: "done" | "approval_required" | "limit";
+            notice?: string | null;
+        };
+        AgentConversationDetail: {
+            conversation: components["schemas"]["AgentConversation"];
+            messages: components["schemas"]["AgentMessage"][];
+            pending: components["schemas"]["PendingAction"][];
         };
         AiDraftRequest: {
             prompt: string;
@@ -1272,17 +1521,6 @@ export interface components {
             valid: boolean;
             model: string;
             attempts: number;
-        };
-        AiChatRequest: {
-            prompt: string;
-            /** @description Optional current draft definition, sent so the model can answer questions about it. */
-            definition?: {
-                [key: string]: unknown;
-            };
-        };
-        ChatReply: {
-            answer: string;
-            model: string;
         };
     };
     responses: {
@@ -2728,7 +2966,7 @@ export interface operations {
             502: components["responses"]["BadGateway"];
         };
     };
-    getAiSettings: {
+    getAiConfig: {
         parameters: {
             query?: never;
             header?: never;
@@ -2737,19 +2975,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current settings */
+            /** @description Providers and defaults */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AiSettings"];
+                    "application/json": components["schemas"]["AiConfig"];
                 };
             };
             401: components["responses"]["Unauthorized"];
         };
     };
-    saveAiSettings: {
+    createAiProvider: {
         parameters: {
             query?: never;
             header?: never;
@@ -2758,34 +2996,67 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AiSettingsRequest"];
+                "application/json": components["schemas"]["AiProviderRequest"];
             };
         };
         responses: {
-            /** @description Settings saved */
-            200: {
+            /** @description The connected provider */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AiSettings"];
+                    "application/json": components["schemas"]["AiProvider"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["AiProviderFailed"];
         };
     };
-    clearAiSettings: {
+    updateAiProvider: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiProviderUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated provider */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            502: components["responses"]["AiProviderFailed"];
+        };
+    };
+    deleteAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Settings removed */
+            /** @description Removed */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -2793,6 +3064,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listAiModels: {
@@ -2804,17 +3076,224 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Model ids, sorted */
+            /** @description Models */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AiModelList"];
+                    "application/json": {
+                        items: components["schemas"]["AiModel"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setAiDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDefaults"];
+            };
+        };
+        responses: {
+            /** @description The stored defaults */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDefaults"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentToolSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per tool; reading is always allowed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentToolSetting"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setAgentToolSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "ask" | "allow";
+                };
+            };
+        };
+        responses: {
+            /** @description The stored setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentToolSetting"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    providerId?: string | null;
+                    model?: string | null;
+                    /** @enum {string|null} */
+                    effort?: "low" | "medium" | "high" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The conversation */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendAgentMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What the turn produced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTurn"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["AiProviderFailed"];
+        };
+    };
+    decideAgentAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    allow: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What the turn produced after the decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTurn"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             502: components["responses"]["AiProviderFailed"];
         };
@@ -2874,34 +3353,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
-            502: components["responses"]["AiProviderFailed"];
-        };
-    };
-    aiChat: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiChatRequest"];
-            };
-        };
-        responses: {
-            /** @description The model's answer */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChatReply"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
             502: components["responses"]["AiProviderFailed"];
         };
     };

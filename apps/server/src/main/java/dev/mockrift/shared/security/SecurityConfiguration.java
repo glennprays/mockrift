@@ -21,7 +21,7 @@ public class SecurityConfiguration {
       @Value("${mockrift.security.data-dir:./data}") String dataDir) {
     boolean ciphertextExists = Boolean.TRUE.equals(jdbc.queryForObject(
         "SELECT EXISTS (SELECT 1 FROM sandbox_secrets WHERE secret_enc IS NOT NULL) "
-            + "OR EXISTS (SELECT 1 FROM ai_settings WHERE api_key_enc IS NOT NULL)", Boolean.class));
+            + "OR EXISTS (SELECT 1 FROM ai_providers)", Boolean.class));
     MasterKeyStore.Resolved key = MasterKeyStore.resolve(envKey, Path.of(dataDir, "secret.key"), ciphertextExists);
     if (key.created()) {
       log.info("Generated a new master key at {}; keep this file with the database backups", key.source());

@@ -1,4 +1,5 @@
-import { AiSettings } from "./AiSettings";
+import { AgentPolicySettings } from "./AgentPolicySettings";
+import { ModelsSettings } from "./ModelsSettings";
 import { AccessSettings } from "./AccessSettings";
 import { ReceiverSettings } from "./ReceiverSettings";
 import { AI_DATA_NOTICE } from "./ai-copy";
@@ -14,11 +15,11 @@ export function SettingsPage() {
     <PageFrame title="Settings" intro="Applies to this Mockrift server.">
       <h2 className="mt-1 mb-2 font-semibold">Models</h2>
       <p className="mb-2 max-w-[80ch] text-muted">The agent uses your own API keys. A key is stored encrypted on this server and is never shown again.</p>
-      <div className="max-w-[980px]">
-        <AiSettings />
-      </div>
+      <ModelsSettings />
+      <h2 className="mt-5 mb-2 font-semibold">What the agent may do</h2>
+      <AgentPolicySettings />
       <h2 className="mt-5 mb-2 font-semibold">Data sent to the model</h2>
-      <p className="max-w-[80ch] text-muted">{AI_DATA_NOTICE}</p>
+      <p className="max-w-[80ch] text-muted" data-testid="data-notice">{AI_DATA_NOTICE}</p>
       <h2 className="mt-5 mb-2 font-semibold">Access</h2>
       <AccessSettings />
       <h2 className="mt-5 mb-2 font-semibold">Webhook receivers</h2>

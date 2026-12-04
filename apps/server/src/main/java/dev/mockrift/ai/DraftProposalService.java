@@ -29,9 +29,9 @@ public class DraftProposalService {
   private static final int PREVIOUS_REPLY_CHARS = 32_000;
   private static final int MAX_ERROR_LINES = 30;
   private static final int MAX_ENRICH_CHARS = 200_000;
+  private static final int MAX_OUTPUT_TOKENS = 16_000;
 
-  private final AiSettingsService settings;
-  private final AiProviderClient client;
+  private final AiProviders providers;
   private final DefinitionValidator validator;
   private final Semaphore slots;
   private final int maxPromptChars;
@@ -39,11 +39,10 @@ public class DraftProposalService {
   private final String enrichSystemPrompt;
   private final ObjectMapper mapper = new ObjectMapper();
 
-  public DraftProposalService(AiSettingsService settings, AiProviderClient client, DefinitionValidator validator,
+  public DraftProposalService(AiProviders providers, DefinitionValidator validator,
       @Value("${mockrift.ai.max-concurrent:2}") int maxConcurrent,
       @Value("${mockrift.ai.max-prompt-chars:8000}") int maxPromptChars) {
-    this.settings = settings;
-    this.client = client;
+    this.providers = providers;
     this.validator = validator;
     this.slots = new Semaphore(maxConcurrent);
     this.maxPromptChars = maxPromptChars;
@@ -55,7 +54,7 @@ public class DraftProposalService {
     if (prompt == null || prompt.isBlank() || prompt.length() > maxPromptChars) {
       throw ApiException.badRequest("AI_PROMPT_INVALID", "prompt must be 1 to " + maxPromptChars + " characters");
     }
-    AiSettingsService.Connection c = settings.requireConnection(true);
+    AiProviders.Selected c = providers.requireDefault();
     String user = "<request>\n" + prompt + "\n</request>";
     return run(c, systemPrompt, user, user, UnaryOperator.identity());
   }
@@ -78,7 +77,7 @@ public class DraftProposalService {
     if (json.length() > MAX_ENRICH_CHARS) {
       throw ApiException.badRequest("AI_INPUT_TOO_LARGE", "definition exceeds " + MAX_ENRICH_CHARS + " characters");
     }
-    AiSettingsService.Connection c = settings.requireConnection(true);
+    AiProviders.Selected c = providers.requireDefault();
     String user = "<definition>\n" + json + "\n</definition>\n<request>\n" + guidance + "\n</request>";
     return run(c, enrichSystemPrompt, user, user, parsed -> restoreDropped(definition, parsed));
   }
@@ -117,13 +116,13 @@ public class DraftProposalService {
   }
 
   /** One attempt plus at most one repair; provider failures propagate without a repair. */
-  private Proposal run(AiSettingsService.Connection c, String system, String firstUser, String repairBase,
+  private Proposal run(AiProviders.Selected c, String system, String firstUser, String repairBase,
       UnaryOperator<Map<String, Object>> afterParse) {
     if (!slots.tryAcquire()) {
       throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_BUSY", "another AI request is running; try again");
     }
     try {
-      String reply = client.chat(c, system, firstUser);
+      String reply = chat(c, system, firstUser);
       Attempt attempt = evaluate(reply, afterParse);
       if (attempt.failure == null && attempt.errors.isEmpty()) {
         return attempt.toProposal(c.model(), 1);
@@ -131,7 +130,7 @@ public class DraftProposalService {
       String previous = reply.length() > PREVIOUS_REPLY_CHARS ? reply.substring(0, PREVIOUS_REPLY_CHARS) : reply;
       String repair = repairBase + "\nYour previous reply was rejected.\n<previous>\n" + previous
           + "\n</previous>\n<errors>\n" + attempt.errorText() + "\n</errors>\nReturn the corrected JSON object only.";
-      attempt = evaluate(client.chat(c, system, repair), afterParse);
+      attempt = evaluate(chat(c, system, repair), afterParse);
       if (attempt.failure != null) {
         throw new AiProviderException("AI_OUTPUT_INVALID",
             "the model did not return a usable definition after 2 attempts");
@@ -140,6 +139,17 @@ public class DraftProposalService {
     } finally {
       slots.release();
     }
+  }
+
+  /** One tool-less turn. A reply with no text is a failed call, not an empty definition. */
+  private String chat(AiProviders.Selected c, String system, String user) {
+    ProviderAdapter.Effort effort = c.effort() == null ? null : ProviderAdapter.Effort.valueOf(c.effort().toUpperCase());
+    String text = providers.adapter(c.connection().type()).chat(c.connection(), c.model(), effort, system,
+        List.of(ProviderAdapter.Message.user(user)), List.of(), MAX_OUTPUT_TOKENS).text();
+    if (text == null || text.isBlank()) {
+      throw new AiProviderException("AI_OUTPUT_INVALID", "the model returned an empty reply");
+    }
+    return text;
   }
 
   private Attempt evaluate(String reply, UnaryOperator<Map<String, Object>> afterParse) {

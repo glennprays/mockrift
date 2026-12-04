@@ -53,11 +53,11 @@ class MockriftAiDisabledTests {
 
   @Test
   void aiIsDisabledButManualPathWorks() throws Exception {
-    assertThat(mapper.readTree(mgmt("GET", "/api/v1/ai/settings", null).body()).get("ready").asBoolean()).isFalse();
+    assertThat(mapper.readTree(mgmt("GET", "/api/v1/ai/config", null).body()).get("providers")).isEmpty();
 
     HttpResponse<String> gen = mgmt("POST", "/api/v1/ai/drafts", "{\"prompt\":\"x\"}");
     assertThat(gen.statusCode()).isEqualTo(409);
-    assertThat(mapper.readTree(gen.body()).path("error").path("code").asText()).isEqualTo("AI_NOT_CONFIGURED");
+    assertThat(mapper.readTree(gen.body()).path("error").path("code").asText()).isEqualTo("NO_MODEL");
 
     String created = mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"ai-off\"}").body();
     String id = mapper.readTree(created).get("id").asText();

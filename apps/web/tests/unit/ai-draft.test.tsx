@@ -27,14 +27,24 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+const PID = "11111111-1111-4111-8111-111111111111";
 const READY = {
-  baseUrl: "https://provider.example/v1",
-  model: "m1",
-  apiKeySet: true,
-  consentGiven: true,
+  providers: [
+    {
+      id: PID,
+      type: "openai-compatible",
+      name: "Lab",
+      baseUrl: "https://provider.example/v1",
+      keyLast4: "abcd",
+      status: "connected",
+      statusMessage: null,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+  ],
+  defaults: { providerId: PID, model: "m1", effort: null },
   encryptionAvailable: true,
-  ready: true,
 };
+const NO_PROVIDER = { providers: [], defaults: {}, encryptionAvailable: true };
 
 const CURRENT: Definition = { schemaVersion: "0.3", name: "x", endpoints: [] };
 const PROPOSED = {
@@ -71,12 +81,12 @@ function stub(settings: unknown, draft: () => Response) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AiDraftPanel", () => {
-  it("points to Settings and offers no prompt box when the provider is not ready", async () => {
-    stub({ ...READY, ready: false }, () => jsonResponse({}));
+  it("points to Settings and offers no prompt box when no model provider is connected", async () => {
+    stub(NO_PROVIDER, () => jsonResponse({}));
     renderWith(
       <AiDraftPanel current={CURRENT} disabled={false} onApply={vi.fn()} onClose={vi.fn()} />,
     );
-    expect(await screen.findByText("Configure an AI provider first.")).toBeInTheDocument();
+    expect(await screen.findByText("Connect a model provider first.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Settings" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Describe the API to mock")).toBeNull();
   });
@@ -208,29 +218,5 @@ describe("AiDraftPanel", () => {
     );
     expect(await screen.findByText("The draft has no endpoints to enrich.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enrich" })).toBeDisabled();
-  });
-
-  it("chat mode posts the question to /ai/chat and shows the answer without a proposal", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
-      Promise.resolve(
-        String(input).endsWith("/ai/chat") && init?.method === "POST"
-          ? jsonResponse({ answer: "Hello from the model", model: "m1" })
-          : jsonResponse(READY),
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    renderWith(
-      <AiDraftPanel current={CURRENT} disabled={false} onApply={vi.fn()} onClose={vi.fn()} />,
-    );
-    fireEvent.click(await screen.findByLabelText("Ask a question"));
-    fireEvent.change(screen.getByLabelText("Ask about this API or Mockrift"), {
-      target: { value: "hi" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(await screen.findByTestId("ai-chat-answer")).toHaveTextContent("Hello from the model");
-    expect(screen.queryByTestId("ai-proposal")).toBeNull();
-    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
-    expect(String(post?.[0])).toMatch(/\/api\/v1\/ai\/chat$/);
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ prompt: "hi", definition: CURRENT });
   });
 });

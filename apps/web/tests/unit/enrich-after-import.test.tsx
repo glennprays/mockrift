@@ -23,11 +23,17 @@ function stubServer(detectedFormat: string) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: string) => {
-      if (input.endsWith("/ai/settings")) {
+      if (input.endsWith("/ai/config")) {
         return Promise.resolve(
           jsonResponse({
-            baseUrl: "https://provider.example/v1", model: "m1", apiKeySet: true, consentGiven: true,
-            encryptionAvailable: true, ready: true,
+            providers: [
+              {
+                id: "p1", type: "openai", name: "OpenAI", baseUrl: null, keyLast4: "abcd", status: "connected",
+                statusMessage: null, createdAt: "2026-01-01T00:00:00Z",
+              },
+            ],
+            defaults: { providerId: "p1", model: "m1", effort: null },
+            encryptionAvailable: true,
           }),
         );
       }

@@ -49,11 +49,23 @@ export type ActiveRun = Schemas["ActiveRun"];
 
 export type ImportResponse = Schemas["ImportResponse"];
 
-export type AiSettings = Schemas["AiSettings"];
 
 export type AiProposal = Schemas["AiProposal"];
 
-export type AiChatReply = Schemas["ChatReply"];
+export type AiProvider = Schemas["AiProvider"];
+export type AiProviderRequest = Schemas["AiProviderRequest"];
+export type AiProviderUpdate = Schemas["AiProviderUpdate"];
+export type AiProviderType = AiProvider["type"];
+export type AiDefaults = Schemas["AiDefaults"];
+export type AiConfig = Schemas["AiConfig"];
+export type AiModel = Schemas["AiModel"];
+export type AgentToolSetting = Schemas["AgentToolSetting"];
+export type AgentConversation = Schemas["AgentConversation"];
+export type AgentConversationDetail = Schemas["AgentConversationDetail"];
+export type AgentMessage = Schemas["AgentMessage"];
+export type PendingAction = Schemas["PendingAction"];
+export type AgentTurn = Schemas["AgentTurn"];
+export type AgentEffort = NonNullable<AiDefaults["effort"]>;
 
 // --- scenario definition types (contracts/scenario-schema.json) ---
 
@@ -442,31 +454,75 @@ export async function setCallbackSigningSecret(id: string, secret: string): Prom
   if (!res.ok) throw await apiError(res);
 }
 
-// --- AI provider settings and draft proposals (ADR-0010) ---
+// --- model providers, agent policy and conversations ---
 
-export function fetchAiSettings(signal?: AbortSignal): Promise<AiSettings> {
-  return getJson<AiSettings>(url("/api/v1/ai/settings"), signal);
+export function fetchAiConfig(signal?: AbortSignal): Promise<AiConfig> {
+  return getJson<AiConfig>(url("/api/v1/ai/config"), signal);
 }
 
-export function saveAiSettings(body: Schemas["AiSettingsRequest"]): Promise<AiSettings> {
-  return sendJson<AiSettings>("PUT", url("/api/v1/ai/settings"), body);
+export function createAiProvider(body: AiProviderRequest): Promise<AiProvider> {
+  return sendJson<AiProvider>("POST", url("/api/v1/ai/providers"), body);
 }
 
-export async function clearAiSettings(): Promise<void> {
-  const res = await apiFetch(url("/api/v1/ai/settings"), { method: "DELETE" });
+export function updateAiProvider(providerId: string, body: AiProviderUpdate): Promise<AiProvider> {
+  return sendJson<AiProvider>("PUT", url("/api/v1/ai/providers/{providerId}", { providerId }), body);
+}
+
+export async function deleteAiProvider(providerId: string): Promise<void> {
+  const res = await apiFetch(url("/api/v1/ai/providers/{providerId}", { providerId }), { method: "DELETE" });
   if (!res.ok) throw await apiError(res);
 }
 
-export function fetchAiModels(signal?: AbortSignal): Promise<Schemas["AiModelList"]> {
-  return getJson<Schemas["AiModelList"]>(url("/api/v1/ai/models"), signal);
+export function fetchAiModels(signal?: AbortSignal): Promise<{ items: AiModel[] }> {
+  return getJson<{ items: AiModel[] }>(url("/api/v1/ai/models"), signal);
 }
+
+export function setAiDefaults(body: AiDefaults): Promise<AiDefaults> {
+  return sendJson<AiDefaults>("PUT", url("/api/v1/ai/defaults"), body);
+}
+
+export function fetchAgentToolSettings(signal?: AbortSignal): Promise<{ items: AgentToolSetting[] }> {
+  return getJson<{ items: AgentToolSetting[] }>(url("/api/v1/ai/tool-settings"), signal);
+}
+
+export function setAgentToolSetting(tool: string, mode: "ask" | "allow"): Promise<AgentToolSetting> {
+  return sendJson<AgentToolSetting>("PUT", url("/api/v1/ai/tool-settings/{tool}", { tool }), { mode });
+}
+
+export function createAgentConversation(
+  mockId: string,
+  body: { providerId?: string | null; model?: string | null; effort?: AgentEffort | null } = {},
+): Promise<AgentConversation> {
+  return sendJson<AgentConversation>("POST", url("/api/v1/sandboxes/{id}/agent/conversations", { id: mockId }), body);
+}
+
+export function fetchAgentConversation(
+  mockId: string,
+  conversationId: string,
+  signal?: AbortSignal,
+): Promise<AgentConversationDetail> {
+  return getJson<AgentConversationDetail>(
+    url("/api/v1/sandboxes/{id}/agent/conversations/{conversationId}", { id: mockId, conversationId }),
+    signal,
+  );
+}
+
+export function sendAgentMessage(mockId: string, conversationId: string, text: string): Promise<AgentTurn> {
+  return sendJson<AgentTurn>(
+    "POST",
+    url("/api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages", { id: mockId, conversationId }),
+    { text },
+  );
+}
+
+export function decideAgentAction(actionId: string, allow: boolean): Promise<AgentTurn> {
+  return sendJson<AgentTurn>("POST", url("/api/v1/agent/actions/{actionId}/decision", { actionId }), { allow });
+}
+
+// --- draft proposals (use the stored default provider and model) ---
 
 export function generateAiDraft(prompt: string): Promise<AiProposal> {
   return sendJson<AiProposal>("POST", url("/api/v1/ai/drafts"), { prompt });
-}
-
-export function askAi(prompt: string, definition?: Definition): Promise<AiChatReply> {
-  return sendJson<AiChatReply>("POST", url("/api/v1/ai/chat"), { prompt, definition });
 }
 
 export function enrichAiDraft(definition: Definition, instructions: string): Promise<AiProposal> {
