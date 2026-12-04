@@ -3,7 +3,7 @@ import * as React from "react";
 
 import { fetchActiveRun, resetRun } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { IntegerInput } from "@/components/ui/integer-input";
 import { Label } from "@/components/ui/label";
 
 /** Shows the active run and its seed; reset starts a clean run, history stays (ADR-0009). */
@@ -54,12 +54,10 @@ export function RunPanel({ sandboxId }: { sandboxId: string }) {
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
           <Label htmlFor="run-seed">Seed (optional)</Label>
-          <Input
+          <IntegerInput
             id="run-seed"
-            type="number"
-            min={0}
-            value={seed}
-            onChange={(e) => setSeed(e.target.value)}
+            value={seed.trim() === "" ? null : Number(seed)}
+            onChange={(v) => setSeed(v === null ? "" : String(v))}
             className="w-44"
             aria-invalid={seedInvalid}
           />

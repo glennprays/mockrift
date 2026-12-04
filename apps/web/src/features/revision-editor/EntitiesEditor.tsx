@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { Select } from "@/components/ui/combo";
+import { DurationInput } from "@/components/ui/duration-input";
 
 type ServerErrors = ApiErrorBody["error"]["details"];
 
@@ -58,15 +59,15 @@ export function EntitiesEditor({
   return (
     <Card data-testid="entities-editor">
       <CardHeader>
-        <CardTitle className="text-ui">State model</CardTitle>
+        <CardTitle className="text-ui">State</CardTitle>
         <CardDescription className="text-small">
-          Each request to a create endpoint starts one instance; a background worker moves it through these states.
+          Each call to a create endpoint starts one item. It moves through these states on its own.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {entities.length === 0 ? (
           <p className="text-ui text-muted" data-testid="entities-empty">
-            No state model. Endpoints return fixed responses.
+            No states. Endpoints return fixed responses.
           </p>
         ) : (
           entities.map((entity, i) => (
@@ -82,7 +83,7 @@ export function EntitiesEditor({
           ))
         )}
         <Button variant="secondary" size="sm" onClick={() => onChange([...entities, newEntity(entities)])}>
-          Add entity
+          Add a state flow
         </Button>
       </CardContent>
     </Card>
@@ -104,14 +105,6 @@ function EntitySection({
   onChange: (patch: Partial<EntityDef>) => void;
   onRemove: () => void;
 }) {
-  const statesText = entity.states.join(", ");
-  const [statesDraft, setStatesDraft] = React.useState(statesText);
-  // Re-sync the draft when the committed states change from outside this input.
-  const [syncedStates, setSyncedStates] = React.useState(statesText);
-  if (syncedStates !== statesText) {
-    setSyncedStates(statesText);
-    setStatesDraft(statesText);
-  }
   const transitions = entity.transitions ?? [];
   // Errors without their own control (e.g. TRANSITION_CYCLE on /transitions) show under the heading.
   const sectionErrors = Object.entries(errorFor).filter(
@@ -138,9 +131,9 @@ function EntitySection({
     >
       <div className="flex items-center justify-between">
         <h3 id={`entity-${index}-heading`} className="text-ui font-medium">
-          Entity {index + 1}
+          Flow {index + 1}
         </h3>
-        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove entity ${index + 1}`}>
+        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove flow ${index + 1}`}>
           Remove
         </Button>
       </div>
@@ -156,7 +149,7 @@ function EntitySection({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1">
-          <Label htmlFor={`entity-${index}-type`}>Entity type</Label>
+          <Label htmlFor={`entity-${index}-type`}>Name</Label>
           <Input
             id={`entity-${index}-type`}
             data-testid={`entity-type-${index}`}
@@ -173,29 +166,17 @@ function EntitySection({
           )}
         </div>
         <div className="space-y-1 sm:col-span-2">
-          <Label htmlFor={`entity-${index}-states`}>States (comma-separated, UPPER_CASE)</Label>
-          <Input
-            id={`entity-${index}-states`}
-            value={statesDraft}
-            onChange={(e) => setStatesDraft(e.target.value)}
-            onBlur={() => {
-              const states = statesDraft
-                .split(",")
-                .map((s) => s.trim())
-                .filter((s) => s.length > 0);
-              setStatesDraft(states.join(", "));
-              if (states.join(",") !== entity.states.join(",")) {
-                onChange({ states });
-              }
+          <Label htmlFor={`entity-${index}-state-add`}>States</Label>
+          <StateList
+            index={index}
+            states={entity.states}
+            onChange={(states) => {
+              const patch: Partial<EntityDef> = { states };
+              // renaming or removing a state keeps transitions and the initial state pointing at something real
+              onChange(patch);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            className="font-mono"
-            aria-invalid={statesError != null}
-            aria-describedby={statesError != null ? errorId(index, "states") : undefined}
+            invalid={statesError != null}
+            errorId={statesError != null ? errorId(index, "states") : undefined}
           />
           {statesError && (
             <p id={errorId(index, "states")} className="text-small text-del">
@@ -209,21 +190,17 @@ function EntitySection({
         <Label htmlFor={`entity-${index}-initial`}>Initial state</Label>
         <Select
           id={`entity-${index}-initial`}
+          label="Initial state"
           value={entity.initialState}
-          onChange={(e) => onChange({ initialState: e.target.value })}
+          onChange={(v) => onChange({ initialState: v })}
+          options={[
+            ...(entity.states.includes(entity.initialState) ? [] : [{ value: entity.initialState, label: entity.initialState || "(none)" }]),
+            ...entity.states.map((st) => ({ value: st, label: st })),
+          ]}
           className="max-w-xs font-mono"
-          aria-invalid={errorFor["initialState"] != null}
-          aria-describedby={errorFor["initialState"] != null ? errorId(index, "initialState") : undefined}
-        >
-          {!entity.states.includes(entity.initialState) && (
-            <option value={entity.initialState}>{entity.initialState || "(none)"}</option>
-          )}
-          {entity.states.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </Select>
+          invalid={errorFor["initialState"] != null}
+          describedBy={errorFor["initialState"] != null ? errorId(index, "initialState") : undefined}
+        />
         {errorFor["initialState"] && (
           <p id={errorId(index, "initialState")} className="text-small text-del">
             {errorFor["initialState"]}
@@ -232,9 +209,9 @@ function EntitySection({
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="text-small font-medium text-muted">Transitions</legend>
+        <legend className="text-small font-medium text-muted">Moves between states</legend>
         {transitions.length === 0 && (
-          <p className="text-small text-muted">No transitions: instances stay in their initial state.</p>
+          <p className="text-small text-muted">No moves: items stay in their initial state.</p>
         )}
         {transitions.map((t, j) => (
           <TransitionRow
@@ -259,7 +236,7 @@ function EntitySection({
             ])
           }
         >
-          Add transition
+          Add move
         </Button>
       </fieldset>
     </section>
@@ -269,7 +246,7 @@ function EntitySection({
 const TRANSITION_FIELDS: Array<{ key: "from" | "to" | "afterMs"; label: string }> = [
   { key: "from", label: "From" },
   { key: "to", label: "To" },
-  { key: "afterMs", label: "After (ms)" },
+  { key: "afterMs", label: "After" },
 ];
 
 function TransitionRow({
@@ -304,15 +281,15 @@ function TransitionRow({
             return (
               <div key={key} className="space-y-1">
                 <Label htmlFor={`${idBase}-${key}`}>{label}</Label>
-                <Input
+                <DurationInput
                   id={`${idBase}-${key}`}
-                  type="number"
-                  min={0}
-                  value={transition.afterMs}
-                  onChange={(e) => onChange({ afterMs: Number(e.target.value) })}
+                  label={label}
+                  valueMs={transition.afterMs}
+                  max={3_600_000}
+                  onChange={(ms) => onChange({ afterMs: ms })}
                   className="w-32"
-                  aria-invalid={invalid}
-                  aria-describedby={describedBy}
+                  invalid={invalid}
+                  describedBy={describedBy}
                 />
               </div>
             );
@@ -323,19 +300,17 @@ function TransitionRow({
               <Label htmlFor={`${idBase}-${key}`}>{label}</Label>
               <Select
                 id={`${idBase}-${key}`}
+                label={label}
                 value={current}
-                onChange={(e) => onChange({ [key]: e.target.value })}
+                onChange={(v) => onChange({ [key]: v })}
+                options={[
+                  ...(states.includes(current) ? [] : [{ value: current, label: current || "(none)" }]),
+                  ...states.map((st) => ({ value: st, label: st })),
+                ]}
                 className="w-40 font-mono"
-                aria-invalid={invalid}
-                aria-describedby={describedBy}
-              >
-                {!states.includes(current) && <option value={current}>{current || "(none)"}</option>}
-                {states.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </Select>
+                invalid={invalid}
+                describedBy={describedBy}
+              />
             </div>
           );
         })}
@@ -343,24 +318,22 @@ function TransitionRow({
           <Label htmlFor={`${idBase}-emits`}>Emits</Label>
           <Select
             id={`${idBase}-emits`}
+            label="Emits"
             value={transition.emits?.webhook ?? ""}
-            onChange={(e) =>
+            onChange={(v) =>
               onChange({
-                emits: e.target.value === "" ? undefined : { webhook: e.target.value, eventType: transition.emits?.eventType ?? "transfer.completed" },
+                emits: v === "" ? undefined : { webhook: v, eventType: transition.emits?.eventType ?? "transfer.completed" },
               })
             }
+            options={[
+              { value: "", label: "Nothing" },
+              ...(transition.emits && !webhookNames.includes(transition.emits.webhook)
+                ? [{ value: transition.emits.webhook, label: transition.emits.webhook }]
+                : []),
+              ...webhookNames.map((n) => ({ value: n, label: n })),
+            ]}
             className="w-40 font-mono"
-          >
-            <option value="">None</option>
-            {transition.emits && !webhookNames.includes(transition.emits.webhook) && (
-              <option value={transition.emits.webhook}>{transition.emits.webhook}</option>
-            )}
-            {webhookNames.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </Select>
+          />
         </div>
         {transition.emits && (
           <div className="space-y-1">
@@ -373,8 +346,8 @@ function TransitionRow({
             />
           </div>
         )}
-        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove transition ${index + 1}`}>
-          Remove transition
+        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove move ${index + 1}`}>
+          Remove move
         </Button>
       </div>
       {TRANSITION_FIELDS.map(({ key }) => {
@@ -385,6 +358,77 @@ function TransitionRow({
           </p>
         ) : null;
       })}
+    </div>
+  );
+}
+
+/** States as a list: one row per state with rename and remove, and an add field. No comma-separated text. */
+function StateList({
+  index,
+  states,
+  onChange,
+  invalid,
+  errorId: describedBy,
+}: {
+  index: number;
+  states: string[];
+  onChange: (next: string[]) => void;
+  invalid: boolean;
+  errorId?: string;
+}) {
+  const [draft, setDraft] = React.useState("");
+  const clean = (v: string) => v.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+  function add() {
+    const name = clean(draft);
+    if (name !== "" && !states.includes(name)) {
+      onChange([...states, name]);
+    }
+    setDraft("");
+  }
+  return (
+    <div className="space-y-1" data-testid={`entity-states-${index}`}>
+      <ul className="flex flex-wrap gap-1.5" aria-label="States">
+        {states.map((st, i) => (
+          <li key={i} className="flex items-center border border-line bg-field">
+            <input
+              aria-label={`State ${i + 1}`}
+              value={st}
+              onChange={(e) => onChange(states.map((x, j) => (j === i ? clean(e.target.value) || x : x)))}
+              className="w-32 bg-transparent px-2 py-1 font-mono text-mono"
+              aria-invalid={invalid}
+              aria-describedby={describedBy}
+              size={Math.max(6, st.length)}
+            />
+            <button
+              type="button"
+              aria-label={`Remove state ${st}`}
+              className="px-1.5 text-faint hover:text-ink"
+              disabled={states.length <= 1}
+              onClick={() => onChange(states.filter((_, j) => j !== i))}
+            >
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-1.5">
+        <Input
+          id={`entity-${index}-state-add`}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+          placeholder="New state, for example SUCCESS"
+          className="max-w-xs font-mono"
+        />
+        <Button size="sm" onClick={add} disabled={clean(draft) === ""}>
+          Add state
+        </Button>
+      </div>
     </div>
   );
 }

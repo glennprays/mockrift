@@ -61,6 +61,7 @@ class MockriftAiTests {
     registry.add("mockrift.simulation.worker.enabled", () -> "false");
     registry.add("mockrift.callbacks.worker.enabled", () -> "false");
     registry.add("mockrift.security.secret-key", () -> Base64.getEncoder().encodeToString(new byte[32]));
+    registry.add("mockrift.callbacks.allowed-hosts", () -> "localhost");
     registry.add("mockrift.ai.timeout", () -> "2s");
     registry.add("mockrift.ai.max-concurrent", () -> "1");
   }

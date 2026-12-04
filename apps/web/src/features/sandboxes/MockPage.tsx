@@ -83,7 +83,7 @@ export function MockPage({ mockId }: { mockId: string }) {
         )}
       </div>
       <div className="min-h-0 overflow-auto px-3.5 pb-3.5">
-        <RevisionEditor sandboxId={mockId} onDirtyChange={onDirty} hideJsonPreview offline={auth.offline} />
+        <RevisionEditor sandboxId={mockId} onDirtyChange={onDirty} offline={auth.offline} />
         {live && (
           <>
             <h2 className="mt-5 mb-2 font-semibold">State</h2>

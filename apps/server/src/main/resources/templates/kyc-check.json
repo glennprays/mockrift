@@ -1,0 +1,60 @@
+{
+  "id": "kyc-check",
+  "title": "KYC check",
+  "summary": "Submit an identity check; it moves to APPROVED after 20 s.",
+  "needsReceiver": false,
+  "definition": {
+    "schemaVersion": "0.3",
+    "name": "KYC check",
+    "entities": [
+      {
+        "type": "check",
+        "states": [
+          "IN_REVIEW",
+          "APPROVED"
+        ],
+        "initialState": "IN_REVIEW",
+        "transitions": [
+          {
+            "from": "IN_REVIEW",
+            "to": "APPROVED",
+            "afterMs": 20000
+          }
+        ]
+      }
+    ],
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/checks",
+        "entity": {
+          "type": "check",
+          "action": "create"
+        },
+        "response": {
+          "status": 202,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "{\"checkId\":\"{{instance.key}}\",\"status\":\"{{instance.state}}\"}"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/checks/{id}",
+        "entity": {
+          "type": "check",
+          "action": "read",
+          "keyPathParam": "id"
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "{\"checkId\":\"{{instance.key}}\",\"status\":\"{{instance.state}}\"}"
+        }
+      }
+    ]
+  }
+}

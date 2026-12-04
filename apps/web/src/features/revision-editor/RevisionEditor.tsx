@@ -28,7 +28,9 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { Select } from "@/components/ui/combo";
+import { DurationInput } from "@/components/ui/duration-input";
+import { describeEndpoint } from "@/lib/behavior";
 import { EntitiesEditor } from "./EntitiesEditor";
 import { FaultsEditor } from "./FaultsEditor";
 import { AiDraftPanel } from "./AiDraftPanel";
@@ -79,7 +81,6 @@ function errorSummary(err: unknown): string {
 export function RevisionEditor({
   sandboxId,
   onDirtyChange,
-  hideJsonPreview = false,
   offline = false,
 }: {
   /** Saving and publishing are disabled while the server is unreachable; editing continues. */
@@ -87,7 +88,6 @@ export function RevisionEditor({
   sandboxId: string;
   /** Reports unsaved edits so the tab strip, tree and status bar can mark them. */
   onDirtyChange?: (dirty: boolean) => void;
-  hideJsonPreview?: boolean;
 }) {
   const queryClient = useQueryClient();
   const revisions = useQuery({ queryKey: ["revisions", sandboxId], queryFn: ({ signal }) => fetchRevisions(sandboxId, signal) });
@@ -110,6 +110,7 @@ export function RevisionEditor({
   const [definition, setDefinition] = React.useState<Definition | null>(null);
   const [etag, setEtag] = React.useState<string | null>(null);
   const [dirty, setDirty] = React.useState(false);
+  const [jsonOpen, setJsonOpen] = React.useState(false);
   const [errors, setErrors] = React.useState<ServerErrors>([]);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -404,6 +405,7 @@ export function RevisionEditor({
       setActionError(null);
       setNotice("Revision published.");
       void queryClient.invalidateQueries({ queryKey: ["sandboxes"] });
+      void queryClient.invalidateQueries({ queryKey: ["sandbox", sandboxId] });
       void queryClient.invalidateQueries({ queryKey: ["active-run", sandboxId] });
       return queryClient.invalidateQueries({ queryKey: ["revisions", sandboxId] });
     },
@@ -414,6 +416,7 @@ export function RevisionEditor({
     onSuccess: () => {
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["sandboxes"] });
+      void queryClient.invalidateQueries({ queryKey: ["sandbox", sandboxId] });
       return queryClient.invalidateQueries({ queryKey: ["revisions", sandboxId] });
     },
     onError: onMutationError,
@@ -494,7 +497,7 @@ export function RevisionEditor({
   }
 
   const actionButtons = openDraft ? (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button
         variant="outline"
         size="sm"
@@ -515,6 +518,9 @@ export function RevisionEditor({
         aria-expanded={importOpen}
       >
         Import
+      </Button>
+      <Button variant="outline" size="sm" aria-pressed={jsonOpen} onClick={() => setJsonOpen((v) => !v)}>
+        {jsonOpen ? "Hide JSON" : "View JSON"}
       </Button>
       <Button
         variant="outline"
@@ -572,8 +578,8 @@ export function RevisionEditor({
 
   return (
     <section className="space-y-4" data-testid="revision-editor">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3 whitespace-nowrap">
           {revisions.data.items.length > 0 && (
             <span className="flex gap-2 text-small" data-testid="export-links">
               <button type="button" className="underline" onClick={() => void download("json")}>
@@ -713,6 +719,7 @@ export function RevisionEditor({
                 index={i}
                 endpoint={ep}
                 entityTypes={(definition.entities ?? []).map((e) => e.type)}
+                definition={definition}
                 onChange={(patch) => updateEndpoint(i, patch)}
                 onRemove={() => removeEndpoint(i)}
                 onBodyValidityChange={(valid) => markBodyValidity(endpointKeys[i] ?? null, valid)}
@@ -733,10 +740,10 @@ export function RevisionEditor({
             </Button>
           </div>
 
-          {!hideJsonPreview && <Card>
+          {jsonOpen && <Card>
             <CardHeader>
-              <CardTitle className="text-ui">Definition preview</CardTitle>
-              <CardDescription className="text-small">Read-only; saved server-side on publish.</CardDescription>
+              <CardTitle className="text-ui">Mock as JSON</CardTitle>
+              <CardDescription className="text-small">Read-only view of the draft as it is now.</CardDescription>
             </CardHeader>
             <CardContent>
               <pre className="max-h-96 overflow-auto rounded-base bg-field p-3 text-small" data-testid="definition-preview">
@@ -896,6 +903,7 @@ function EndpointCard({
   index,
   endpoint,
   entityTypes,
+  definition,
   onChange,
   onRemove,
   onBodyValidityChange,
@@ -904,6 +912,7 @@ function EndpointCard({
   index: number;
   endpoint: EndpointDef;
   entityTypes: string[];
+  definition: Definition;
   onChange: (patch: Partial<EndpointDef>) => void;
   onRemove: () => void;
   onBodyValidityChange: (valid: boolean) => void;
@@ -990,36 +999,49 @@ function EndpointCard({
     return ids.length > 0 ? ids.join(" ") : undefined;
   }
 
+  const matchCount = Object.values(endpoint.match ?? {}).reduce((n, v) => n + Object.keys(v ?? {}).length, 0);
+  const headerCount = Object.keys(res.headers ?? {}).length;
+  const faultCount = endpoint.faults?.steps.filter((st) => st.kind !== "none").length ?? 0;
+  const problems = (prefix: string) => Object.keys(errorFor).filter((k) => k === prefix || k.startsWith(prefix + "/")).length;
+  const tabs: Array<{ id: string; label: string; count?: string; problems: number; show: boolean }> = [
+    { id: "response", label: "Response", problems: problems("response") - problems("response/headers"), show: true },
+    { id: "match", label: "Match", count: matchCount > 0 ? String(matchCount) : undefined, problems: problems("match"), show: binding == null },
+    { id: "state", label: "State", problems: problems("entity"), show: entityTypes.length > 0 || binding != null },
+    { id: "faults", label: "Faults", count: faultCount > 0 ? `${faultCount} in revision` : undefined, problems: problems("faults"), show: true },
+    { id: "idempotency", label: "Idempotency", problems: problems("entity/idempotencyKey"), show: binding?.action === "create" },
+    { id: "headers", label: "Headers", count: headerCount > 0 ? String(headerCount) : undefined, problems: problems("response/headers"), show: true },
+  ];
+  const visible = tabs.filter((t) => t.show);
+  const [tab, setTab] = React.useState("response");
+  const activeTab = visible.some((t) => t.id === tab) ? tab : "response";
+  const sentence = describeEndpoint(endpoint, definition);
+
   return (
-    <Card data-testid={`endpoint-card-${index}`}>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-ui">
+    <section data-testid={`endpoint-card-${index}`} className="border border-line">
+      <div className="flex items-center gap-2 px-3 pt-2.5">
+        <h3 className="font-semibold">
           Endpoint {endpoint.id ? <span className="font-mono text-muted">{endpoint.id}</span> : `#${index + 1}`}
-        </CardTitle>
-        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove endpoint ${index + 1}`}>
+        </h3>
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={onRemove} aria-label={`Remove endpoint ${index + 1}`}>
           Remove
         </Button>
-      </CardHeader>
-      <CardContent className="space-y-3">
+      </div>
+      <div className="space-y-3 px-3 pb-3">
         <div className="flex gap-2">
           <div className="space-y-1">
             <Label htmlFor={`ep-${index}-method`}>Method</Label>
             <Select
               id={`ep-${index}-method`}
+              label="Method"
               value={endpoint.method}
-              onChange={(e) => onChange({ method: e.target.value as EndpointDef["method"] })}
-              className="w-24"
+              onChange={(v) => onChange({ method: v as EndpointDef["method"] })}
+              options={METHODS.map((m) => ({ value: m, label: m }))}
+              className="w-28"
               disabled={binding != null}
               title={binding != null ? "Fixed by the state binding" : undefined}
-              aria-invalid={errorFor["method"] != null}
-              aria-describedby={describedBy("method")}
-            >
-              {METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </Select>
+              invalid={errorFor["method"] != null}
+              describedBy={describedBy("method")}
+            />
             <FieldError field="method" index={index} errorFor={errorFor} />
           </div>
           <div className="flex-1 space-y-1">
@@ -1038,189 +1060,68 @@ function EndpointCard({
           </div>
         </div>
 
-        {(entityTypes.length > 0 || binding != null) && (
-          <div className="flex flex-wrap gap-2" data-testid={`endpoint-state-${index}`}>
-            <div className="space-y-1">
-              <Label htmlFor={`ep-${index}-entity-action`}>State binding</Label>
-              <Select
-                id={`ep-${index}-entity-action`}
-                data-testid={`endpoint-entity-action-${index}`}
-                value={binding?.action ?? "none"}
-                onChange={(e) => {
-                  const type = binding?.type ?? entityTypes[0] ?? "";
-                  if (e.target.value === "create") {
-                    onChange({ entity: { type, action: "create" }, method: "POST", match: undefined });
-                  } else if (e.target.value === "read") {
-                    onChange({
-                      entity: { type, action: "read", keyPathParam: pathParams[0] },
-                      method: "GET",
-                      match: undefined,
-                    });
-                  } else {
-                    onChange({ entity: undefined });
-                  }
-                }}
-                className="w-44"
-              >
-                <option value="none">None</option>
-                <option value="create">Create instance</option>
-                <option value="read">Read instance</option>
-              </Select>
-            </div>
-            {binding != null && (
-              <div className="space-y-1">
-                <Label htmlFor={`ep-${index}-entity-type`}>Entity</Label>
-                <Select
-                  id={`ep-${index}-entity-type`}
-                  value={binding.type}
-                  onChange={(e) => onChange({ entity: { ...binding, type: e.target.value } })}
-                  className="w-40 font-mono"
-                  aria-invalid={errorFor["entity/type"] != null}
-                  aria-describedby={describedBy("entity/type")}
-                >
-                  {!entityTypes.includes(binding.type) && <option value={binding.type}>{binding.type || "(none)"}</option>}
-                  {entityTypes.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </Select>
-                <FieldError field="entity/type" index={index} errorFor={errorFor} />
-              </div>
-            )}
-            {binding?.action === "read" && (
-              <div className="space-y-1">
-                <Label htmlFor={`ep-${index}-entity-key`}>Key path parameter</Label>
-                <Select
-                  id={`ep-${index}-entity-key`}
-                  value={binding.keyPathParam ?? ""}
-                  onChange={(e) => onChange({ entity: { ...binding, keyPathParam: e.target.value } })}
-                  disabled={pathParams.length === 0}
-                  className="w-40 font-mono"
-                  aria-invalid={errorFor["entity/keyPathParam"] != null}
-                  aria-describedby={
-                    [pathParams.length === 0 ? `ep-${index}-entity-key-hint` : undefined, describedBy("entity/keyPathParam")]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                >
-                  {binding.keyPathParam != null && !pathParams.includes(binding.keyPathParam) && (
-                    <option value={binding.keyPathParam}>{binding.keyPathParam}</option>
-                  )}
-                  {pathParams.length === 0 && binding.keyPathParam == null && <option value="">(none)</option>}
-                  {pathParams.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </Select>
-                {pathParams.length === 0 && (
-                  <p id={`ep-${index}-entity-key-hint`} className="text-small text-muted">
-                    {"Add a {param} segment to the path first"}
-                  </p>
-                )}
-                <FieldError field="entity/keyPathParam" index={index} errorFor={errorFor} />
-              </div>
-            )}
-            {binding?.action === "create" && (
-              <div className="space-y-1">
-                <Label htmlFor={`ep-${index}-entity-idempotency`}>Idempotency-Key</Label>
-                <Select
-                  id={`ep-${index}-entity-idempotency`}
-                  value={binding.idempotencyKey ?? "optional"}
-                  onChange={(e) =>
-                    onChange({
-                      entity: { ...binding, idempotencyKey: e.target.value as "optional" | "required" },
-                    })
-                  }
-                  className="w-36"
-                  aria-invalid={errorFor["entity/idempotencyKey"] != null}
-                  aria-describedby={describedBy("entity/idempotencyKey")}
-                >
-                  <option value="optional">Optional</option>
-                  <option value="required">Required</option>
-                </Select>
-                <FieldError field="entity/idempotencyKey" index={index} errorFor={errorFor} />
-              </div>
-            )}
-            <FieldError field="entity" index={index} errorFor={errorFor} />
-          </div>
-        )}
 
-        <FaultsEditor
-          index={index}
-          faults={endpoint.faults}
-          isCreate={binding?.action === "create"}
-          errorFor={errorFor}
-          onChange={(faults) => onChange({ faults })}
-        />
-
-        {binding == null && (
-          <div className="grid gap-3 sm:grid-cols-3">
-            {MATCH_SECTIONS.map((s) => {
-              const entries = Object.entries(endpoint.match?.[s.id] ?? {});
-              return (
-                <div key={s.id} className="space-y-1">
-                  <Label>{s.label}</Label>
-                  <KeyValueEditor
-                    section={s.label}
-                    entries={entries}
-                    onCommit={(from, to, value, remove) => commitMatchEntry(s.id, from, to, value, remove)}
-                    fieldBase={`match/${s.id}`}
-                    index={index}
-                    errorFor={errorFor}
-                  />
-                  <FieldError field={`match/${s.id}`} index={index} errorFor={errorFor} />
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <FieldError field="match" index={index} errorFor={errorFor} />
-
-        <div className="space-y-1">
-          <Label htmlFor={`ep-${index}-res-headers-add-key`}>Response headers</Label>
-          <KeyValueEditor
-            section="Response header"
-            entries={Object.entries(res.headers ?? {})}
-            onCommit={(from, to, value, remove) => commitResponseHeader(from, to, value, remove)}
-            fieldBase="response/headers"
-            index={index}
-            errorFor={errorFor}
-          />
+        <p className="text-muted" data-testid={`endpoint-sentence-${index}`}>
+          {sentence.map((piece, k) =>
+            piece.data ? (
+              <span key={k} className="font-mono text-mono text-ink">
+                {piece.text}
+              </span>
+            ) : (
+              <React.Fragment key={k}>{piece.text}</React.Fragment>
+            ),
+          )}
+        </p>
+        <div role="tablist" aria-label="Endpoint sections" className="flex gap-[18px] border-b border-line">
+          {visible.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`ep-${index}-tab-${t.id}`}
+              aria-selected={activeTab === t.id}
+              aria-controls={`ep-${index}-panel-${t.id}`}
+              onClick={() => setTab(t.id)}
+              className={"-mb-px border-b-2 pb-2 " + (activeTab === t.id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink")}
+            >
+              {t.label}
+              {t.count && <small className="ml-1.5 text-small text-muted">{t.count}</small>}
+              {t.problems > 0 && <small className="ml-1.5 text-small text-del">{t.problems} to fix</small>}
+            </button>
+          ))}
         </div>
 
+        <div role="tabpanel" id={`ep-${index}-panel-response`} aria-labelledby={`ep-${index}-tab-response`} hidden={activeTab !== "response"} className="space-y-3">
         <div className="flex gap-2">
           <div className="space-y-1">
             <Label htmlFor={`ep-${index}-status`}>Response status</Label>
             <Input
               id={`ep-${index}-status`}
-              type="number"
-              value={res.status}
-              onChange={(e) => onChange({ response: { ...res, status: Number(e.target.value) } })}
-              className="w-24"
+              inputMode="numeric"
+              value={String(res.status)}
+              onChange={(e) => onChange({ response: { ...res, status: Number(e.target.value.replace(/\D/g, "")) } })}
+              className="w-24 font-mono"
               aria-invalid={errorFor["response/status"] != null}
               aria-describedby={describedBy("response/status")}
             />
             <FieldError field="response/status" index={index} errorFor={errorFor} />
           </div>
           <div className="space-y-1">
-            <Label htmlFor={`ep-${index}-delay`}>Delay (ms)</Label>
-            <Input
+            <Label htmlFor={`ep-${index}-delay`}>Delay</Label>
+            <DurationInput
               id={`ep-${index}-delay`}
-              type="number"
-              value={res.delayMs ?? 0}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                onChange({ response: { ...res, delayMs: v === 0 ? undefined : v } });
-              }}
+              label="Delay"
+              valueMs={res.delayMs ?? 0}
+              max={60_000}
+              onChange={(ms) => onChange({ response: { ...res, delayMs: ms === 0 ? undefined : ms } })}
               className="w-28"
-              aria-invalid={errorFor["response/delayMs"] != null}
-              aria-describedby={describedBy("response/delayMs")}
+              invalid={errorFor["response/delayMs"] != null}
+              describedBy={describedBy("response/delayMs")}
             />
             <FieldError field="response/delayMs" index={index} errorFor={errorFor} />
           </div>
         </div>
+
 
         <div className="space-y-1">
           <Label htmlFor={`ep-${index}-body`}>Response body JSON</Label>
@@ -1259,7 +1160,177 @@ function EndpointCard({
           )}
           <FieldError field="response/body" index={index} errorFor={errorFor} />
         </div>
-      </CardContent>
-    </Card>
+
+        </div>
+        <div role="tabpanel" id={`ep-${index}-panel-match`} aria-labelledby={`ep-${index}-tab-match`} hidden={activeTab !== "match"} className="space-y-3">
+          <p className="text-muted">A request must meet every rule to reach this endpoint. Others fall through to the next match or get 404.</p>
+        {binding == null && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {MATCH_SECTIONS.map((s) => {
+              const entries = Object.entries(endpoint.match?.[s.id] ?? {});
+              return (
+                <div key={s.id} className="space-y-1">
+                  <Label>{s.label}</Label>
+                  <KeyValueEditor
+                    section={s.label}
+                    entries={entries}
+                    onCommit={(from, to, value, remove) => commitMatchEntry(s.id, from, to, value, remove)}
+                    fieldBase={`match/${s.id}`}
+                    index={index}
+                    errorFor={errorFor}
+                  />
+                  <FieldError field={`match/${s.id}`} index={index} errorFor={errorFor} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <FieldError field="match" index={index} errorFor={errorFor} />
+
+
+        </div>
+        <div role="tabpanel" id={`ep-${index}-panel-state`} aria-labelledby={`ep-${index}-tab-state`} hidden={activeTab !== "state"} className="space-y-3">
+        {(entityTypes.length > 0 || binding != null) && (
+          <div className="flex flex-wrap gap-2" data-testid={`endpoint-state-${index}`}>
+            <div className="space-y-1">
+              <Label htmlFor={`ep-${index}-entity-action`}>State binding</Label>
+              <Select
+                id={`ep-${index}-entity-action`}
+                label="State binding"
+                testId={`endpoint-entity-action-${index}`}
+                value={binding?.action ?? "none"}
+                options={[
+                  { value: "none", label: "Nothing" },
+                  { value: "create", label: "Creates an item" },
+                  { value: "read", label: "Reads an item" },
+                ]}
+                onChange={(choice) => {
+                  const type = binding?.type ?? entityTypes[0] ?? "";
+                  if (choice === "create") {
+                    onChange({ entity: { type, action: "create" }, method: "POST", match: undefined });
+                  } else if (choice === "read") {
+                    onChange({
+                      entity: { type, action: "read", keyPathParam: pathParams[0] },
+                      method: "GET",
+                      match: undefined,
+                    });
+                  } else {
+                    onChange({ entity: undefined });
+                  }
+                }}
+                className="w-44"
+              />
+            </div>
+            {binding != null && (
+              <div className="space-y-1">
+                <Label htmlFor={`ep-${index}-entity-type`}>Flow</Label>
+                <Select
+                  id={`ep-${index}-entity-type`}
+                  label="Flow"
+                  value={binding.type}
+                  onChange={(v) => onChange({ entity: { ...binding, type: v } })}
+                  options={[
+                    ...(entityTypes.includes(binding.type) ? [] : [{ value: binding.type, label: binding.type || "(none)" }]),
+                    ...entityTypes.map((t) => ({ value: t, label: t })),
+                  ]}
+                  className="w-40 font-mono"
+                  invalid={errorFor["entity/type"] != null}
+                  describedBy={describedBy("entity/type")}
+                />
+                <FieldError field="entity/type" index={index} errorFor={errorFor} />
+              </div>
+            )}
+            {binding?.action === "read" && (
+              <div className="space-y-1">
+                <Label htmlFor={`ep-${index}-entity-key`}>Key path parameter</Label>
+                <Select
+                  id={`ep-${index}-entity-key`}
+                  label="Key path parameter"
+                  value={binding.keyPathParam ?? ""}
+                  onChange={(v) => onChange({ entity: { ...binding, keyPathParam: v } })}
+                  disabled={pathParams.length === 0}
+                  options={[
+                    ...(binding.keyPathParam != null && !pathParams.includes(binding.keyPathParam)
+                      ? [{ value: binding.keyPathParam, label: binding.keyPathParam }]
+                      : []),
+                    ...(pathParams.length === 0 && binding.keyPathParam == null ? [{ value: "", label: "(none)" }] : []),
+                    ...pathParams.map((p) => ({ value: p, label: p })),
+                  ]}
+                  className="w-40 font-mono"
+                  invalid={errorFor["entity/keyPathParam"] != null}
+                  describedBy={
+                    [pathParams.length === 0 ? `ep-${index}-entity-key-hint` : undefined, describedBy("entity/keyPathParam")]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
+                />
+                {pathParams.length === 0 && (
+                  <p id={`ep-${index}-entity-key-hint`} className="text-small text-muted">
+                    {"Add a {param} segment to the path first"}
+                  </p>
+                )}
+                <FieldError field="entity/keyPathParam" index={index} errorFor={errorFor} />
+              </div>
+            )}
+            <FieldError field="entity" index={index} errorFor={errorFor} />
+          </div>
+        )}
+
+
+        </div>
+        <div role="tabpanel" id={`ep-${index}-panel-faults`} aria-labelledby={`ep-${index}-tab-faults`} hidden={activeTab !== "faults"} className="space-y-3">
+        <FaultsEditor
+          index={index}
+          faults={endpoint.faults}
+          isCreate={binding?.action === "create"}
+          errorFor={errorFor}
+          onChange={(faults) => onChange({ faults })}
+        />
+
+
+        </div>
+        <div role="tabpanel" id={`ep-${index}-panel-idempotency`} aria-labelledby={`ep-${index}-tab-idempotency`} hidden={activeTab !== "idempotency"} className="space-y-3">
+          {binding?.action === "create" && (
+            <div className="flex flex-wrap gap-2">
+            {binding?.action === "create" && (
+              <div className="space-y-1">
+                <Label htmlFor={`ep-${index}-entity-idempotency`}>Idempotency-Key</Label>
+                <Select
+                  id={`ep-${index}-entity-idempotency`}
+                  label="Idempotency-Key"
+                  value={binding.idempotencyKey ?? "optional"}
+                  onChange={(v) => onChange({ entity: { ...binding, idempotencyKey: v as "optional" | "required" } })}
+                  options={[
+                    { value: "optional", label: "Optional", hint: "a repeated key replays the first answer" },
+                    { value: "required", label: "Required", hint: "a call without a key gets 400" },
+                  ]}
+                  className="w-72"
+                  invalid={errorFor["entity/idempotencyKey"] != null}
+                  describedBy={describedBy("entity/idempotencyKey")}
+                />
+                <FieldError field="entity/idempotencyKey" index={index} errorFor={errorFor} />
+              </div>
+            )}
+
+            </div>
+          )}
+        </div>
+        <div role="tabpanel" id={`ep-${index}-panel-headers`} aria-labelledby={`ep-${index}-tab-headers`} hidden={activeTab !== "headers"} className="space-y-3">
+        <div className="space-y-1">
+          <Label htmlFor={`ep-${index}-res-headers-add-key`}>Response headers</Label>
+          <KeyValueEditor
+            section="Response header"
+            entries={Object.entries(res.headers ?? {})}
+            onCommit={(from, to, value, remove) => commitResponseHeader(from, to, value, remove)}
+            fieldBase="response/headers"
+            index={index}
+            errorFor={errorFor}
+          />
+        </div>
+
+
+        </div>
+      </div>
+    </section>
   );
 }

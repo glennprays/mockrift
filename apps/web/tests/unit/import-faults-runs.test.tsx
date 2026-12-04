@@ -26,6 +26,12 @@ const userEvent = {
   },
 };
 
+/** Opens the custom select with this accessible name and picks the option with this label. */
+function pick(name: string, label: string) {
+  fireEvent.click(screen.getByRole("combobox", { name }));
+  fireEvent.click(screen.getByRole("option", { name: new RegExp(`^${label}`) }));
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
@@ -117,12 +123,12 @@ describe("FaultsEditor", () => {
     expect(screen.getByLabelText("Retry-After (s)")).toBeInTheDocument();
     expect(screen.queryByLabelText("Weight")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByLabelText("Kind"), "delay");
+    pick("Kind", "Extra delay");
     expect(screen.queryByLabelText("Status")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Delay (ms)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Extra delay")).toHaveValue("1 s");
     expect(onChange).toHaveBeenLastCalledWith({ mode: "sequence", steps: [{ kind: "delay", delayMs: 1000 }] });
 
-    await userEvent.selectOptions(screen.getByLabelText("Mode"), "probability");
+    pick("Mode", "Probability");
     expect(onChange).toHaveBeenLastCalledWith({ mode: "probability", steps: [{ kind: "delay", delayMs: 1000, weight: 1 }] });
     expect(screen.getByLabelText("Weight")).toBeInTheDocument();
     expect(screen.queryByLabelText("Repeat")).not.toBeInTheDocument();
@@ -131,14 +137,14 @@ describe("FaultsEditor", () => {
   it("offers commit only for timeout and network faults on create endpoints", async () => {
     render(<Harness initial={{ mode: "sequence", steps: [{ kind: "timeout" }] }} isCreate onChange={vi.fn()} />);
     expect(screen.getByLabelText("Commit the request anyway")).toBeChecked();
-    await userEvent.selectOptions(screen.getByLabelText("Kind"), "status");
+    pick("Kind", "Error status");
     expect(screen.queryByLabelText("Commit the request anyway")).not.toBeInTheDocument();
   });
 
   it("removes the profile", async () => {
     const onChange = vi.fn();
     render(<Harness initial={{ mode: "sequence", steps: [{ kind: "none" }] }} onChange={onChange} />);
-    await userEvent.click(screen.getByRole("button", { name: "Remove fault profile" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove fault rule" }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 });

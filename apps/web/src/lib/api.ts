@@ -515,3 +515,31 @@ export function signOutEveryone() {
 export function rotateSigningSecret(id: string) {
   return sendJson<{ signingSecret: string }>("POST", url("/api/v1/sandboxes/{id}/signing-secret/rotate", { id }));
 }
+
+// --- starting a mock: templates, import, address preview (stage 3) ---
+
+export type Template = Schemas["Template"];
+export type StartedMock = Schemas["StartedMock"];
+
+export function fetchTemplates(signal?: AbortSignal) {
+  return getJson<{ items: Template[] }>(url("/api/v1/templates"), signal);
+}
+
+export function checkSlug(name: string, signal?: AbortSignal) {
+  return getJson<{ slug: string; available: boolean; suggestion: string }>(
+    `${url("/api/v1/sandboxes/slug-check")}?name=${encodeURIComponent(name)}`,
+    signal,
+  );
+}
+
+export function createMockFromTemplate(templateId: string, name: string, receiverUrl?: string) {
+  return sendJson<StartedMock>("POST", url("/api/v1/sandboxes/from-template"), {
+    templateId,
+    name,
+    receiverUrl: receiverUrl || undefined,
+  });
+}
+
+export function createMockFromImport(name: string, content: string) {
+  return sendJson<StartedMock>("POST", url("/api/v1/sandboxes/from-import"), { name, content, format: "auto" });
+}

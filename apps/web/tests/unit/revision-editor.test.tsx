@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { RevisionEditor } from "@/features/revision-editor/RevisionEditor";
@@ -45,6 +45,17 @@ function revisionBody(sandboxId: string, name: string) {
     publishedAt: null,
     updatedAt: "",
   };
+}
+
+/** Opens an endpoint sub-tab (the panels of the other tabs are hidden). */
+function openTab(name: string, index = 0) {
+  fireEvent.click(within(screen.getByTestId(`endpoint-card-${index}`)).getByRole("tab", { name: new RegExp(`^${name}`) }));
+}
+
+/** Picks an option in a custom select by its accessible name. */
+function pick(name: string, label: string) {
+  fireEvent.click(screen.getByRole("combobox", { name }));
+  fireEvent.click(screen.getByRole("option", { name: new RegExp(`^${label}`) }));
 }
 
 describe("RevisionEditor", () => {
@@ -121,7 +132,7 @@ describe("RevisionEditor", () => {
     expect(panel).toHaveTextContent("DELAY_OUT_OF_RANGE");
     expect(panel).toHaveTextContent("/endpoints/0/response/delayMs");
     // the failing input is highlighted and its message is anchored to it
-    const delayInput = screen.getByLabelText("Delay (ms)");
+    const delayInput = screen.getByLabelText("Delay");
     expect(delayInput).toHaveAttribute("aria-invalid", "true");
     expect(delayInput).toHaveAccessibleDescription(/DELAY_OUT_OF_RANGE/);
   });
@@ -330,6 +341,7 @@ describe("RevisionEditor", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Add endpoint" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
     await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    openTab("Match");
     await waitFor(() => expect(screen.getByLabelText("Add Query match key")).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText("Add Query match key"), { target: { value: "currency" } });
@@ -368,6 +380,7 @@ describe("RevisionEditor", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Add endpoint" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
     await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    openTab("Headers");
     await waitFor(() => expect(screen.getByLabelText("Add Response header key")).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText("Add Response header key"), { target: { value: "X-Mock" } });
@@ -789,7 +802,7 @@ describe("RevisionEditor", () => {
     renderEditor();
     await waitFor(() => expect(screen.getByTestId("entities-empty")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "Add entity" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a state flow" }));
     await waitFor(() => expect(screen.getByTestId("entity-type-0")).toHaveValue("transfer"));
     screen.getByRole("button", { name: "Save draft" }).click();
     await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
@@ -809,13 +822,16 @@ describe("RevisionEditor", () => {
       ],
     });
     renderEditor();
-    await waitFor(() => expect(screen.getByTestId("endpoint-entity-action-0")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    openTab("Match");
     expect(screen.getByLabelText("Query match key")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByTestId("endpoint-entity-action-0"), { target: { value: "read" } });
-    await waitFor(() => expect(screen.getByLabelText("Key path parameter")).toHaveValue("id"));
-    expect(screen.getByLabelText("Method")).toBeDisabled();
-    expect(screen.queryByLabelText("Query match key")).not.toBeInTheDocument();
+    openTab("State");
+    pick("State binding", "Reads an item");
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Key path parameter" })).toHaveAttribute("data-value", "id"));
+    expect(screen.getByRole("combobox", { name: "Method" })).toBeDisabled();
+    // a bound endpoint has no match rules, so the Match tab is gone
+    expect(screen.queryByRole("tab", { name: /^Match/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("endpoint-instance-hint-0")).toHaveTextContent("{{instance.state}}");
 
     screen.getByRole("button", { name: "Save draft" }).click();
@@ -841,16 +857,19 @@ describe("RevisionEditor", () => {
       ],
     });
     renderEditor();
-    await waitFor(() => expect(screen.getByLabelText("Idempotency-Key")).toHaveValue("optional"));
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    openTab("Idempotency");
+    expect(screen.getByRole("combobox", { name: "Idempotency-Key" })).toHaveAttribute("data-value", "optional");
 
-    fireEvent.change(screen.getByLabelText("Idempotency-Key"), { target: { value: "required" } });
+    pick("Idempotency-Key", "Required");
     screen.getByRole("button", { name: "Save draft" }).click();
     await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
     const first = (putBodies[0]!.endpoints as Array<Record<string, unknown>>)[0]!;
     expect(first.entity).toEqual({ type: "transfer", action: "create", idempotencyKey: "required" });
 
-    fireEvent.change(screen.getByTestId("endpoint-entity-action-0"), { target: { value: "read" } });
-    await waitFor(() => expect(screen.queryByLabelText("Idempotency-Key")).not.toBeInTheDocument());
+    openTab("State");
+    pick("State binding", "Reads an item");
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /^Idempotency/ })).not.toBeInTheDocument());
     screen.getByRole("button", { name: "Save draft" }).click();
     await waitFor(() => expect(putBodies).toHaveLength(2));
     const second = (putBodies[1]!.endpoints as Array<Record<string, unknown>>)[0]!;
@@ -867,18 +886,122 @@ describe("RevisionEditor", () => {
       ],
     });
     renderEditor();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Remove entity 1" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove flow 1" })).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove entity 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove flow 1" }));
     await waitFor(() => expect(screen.getByTestId("entities-empty")).toBeInTheDocument());
-    expect(screen.queryByTestId("endpoint-entity-action-0")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Method")).toBeEnabled();
+    expect(screen.queryByRole("tab", { name: /^State/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Method" })).toBeEnabled();
 
     screen.getByRole("button", { name: "Save draft" }).click();
     await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
     const saved = putBodies[0]!;
     expect(saved).not.toHaveProperty("entities");
     expect((saved.endpoints as Array<Record<string, unknown>>)[0]).not.toHaveProperty("entity");
+  });
+
+  it("edits states as a list, never as comma-separated text, and keeps moves pointing at real states", async () => {
+    const putBodies = stubDraft({ schemaVersion: "0.3", name: "demo", entities: [TRANSFER], endpoints: [] });
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("entity-section-0")).toBeInTheDocument());
+    expect(screen.queryByLabelText(/comma-separated/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("State 1")).toHaveValue("PROCESSING");
+    expect(screen.getByLabelText("State 2")).toHaveValue("SUCCESS");
+
+    fireEvent.change(screen.getByPlaceholderText(/New state/), { target: { value: "failed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add state" }));
+    expect(await screen.findByLabelText("State 3")).toHaveValue("FAILED");
+    // duplicates are ignored
+    fireEvent.change(screen.getByPlaceholderText(/New state/), { target: { value: "failed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add state" }));
+    expect(screen.queryByLabelText("State 4")).not.toBeInTheDocument();
+
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+    expect((putBodies[0]!.entities as Array<{ states: string[] }>)[0]!.states).toEqual(["PROCESSING", "SUCCESS", "FAILED"]);
+  });
+
+  it("types durations as text and saves milliseconds", async () => {
+    const putBodies = stubDraft({
+      schemaVersion: "0.3",
+      name: "demo",
+      entities: [TRANSFER],
+      endpoints: [{ method: "GET", path: "/a", response: { status: 200, delayMs: 120 } }],
+    });
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    const delay = screen.getByLabelText("Delay");
+    expect(delay).toHaveValue("120 ms");
+    expect(delay).toHaveAttribute("type", "text");
+    fireEvent.change(delay, { target: { value: "2 s" } });
+    const after = screen.getByLabelText("After");
+    expect(after).toHaveValue("10 s");
+    fireEvent.change(after, { target: { value: "2 min" } });
+    screen.getByRole("button", { name: "Save draft" }).click();
+    await waitFor(() => expect(screen.getByText("Draft saved.")).toBeInTheDocument());
+    const saved = putBodies[0]!;
+    expect((saved.endpoints as Array<{ response: { delayMs: number } }>)[0]!.response.delayMs).toBe(2000);
+    expect((saved.entities as Array<{ transitions: Array<{ afterMs: number }> }>)[0]!.transitions[0]!.afterMs).toBe(120_000);
+  });
+
+  it("states what the endpoint does, derived from the definition, and updates as it is edited", async () => {
+    stubDraft({
+      schemaVersion: "0.3",
+      name: "demo",
+      entities: [TRANSFER],
+      endpoints: [{ method: "POST", path: "/transfers", entity: { type: "transfer", action: "create" }, response: { status: 201 } }],
+    });
+    renderEditor();
+    const sentence = await screen.findByTestId("endpoint-sentence-0");
+    expect(sentence).toHaveTextContent("Creates a transfer in PROCESSING and answers 201. It moves to SUCCESS after 10 s.");
+    fireEvent.change(screen.getByLabelText("After"), { target: { value: "30 s" } });
+    expect(screen.getByTestId("endpoint-sentence-0")).toHaveTextContent("after 30 s");
+  });
+
+  it("counts problems on the tab that holds them", async () => {
+    stubDraft(
+      { schemaVersion: "0.3", name: "demo", entities: [TRANSFER], endpoints: [{ method: "GET", path: "/a", response: { status: 200 } }] },
+      {
+        valid: false,
+        errors: [{ pointer: "/endpoints/0/response/headers", code: "HEADER_INVALID", message: "bad header" }],
+        warnings: [],
+      },
+    );
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    screen.getByRole("button", { name: "Validate" }).click();
+    await waitFor(() => expect(screen.getByTestId("validation-errors")).toBeInTheDocument());
+    expect(within(screen.getByTestId("endpoint-card-0")).getByRole("tab", { name: /Headers.*1 to fix/ })).toBeInTheDocument();
+    expect(within(screen.getByTestId("endpoint-card-0")).getByRole("tab", { name: /^Response$/ })).toBeInTheDocument();
+  });
+
+  it("refreshes the mock's own status after publishing, not just the tree", async () => {
+    stubDraft({ schemaVersion: "0.3", name: "demo", endpoints: [{ method: "GET", path: "/a", response: { status: 200 } }] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(
+      <QueryClientProvider client={qc}>
+        <RevisionEditor sandboxId="sb-1" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.getByText("Revision published.")).toBeInTheDocument());
+    const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown[] }).queryKey));
+    expect(keys).toContain(JSON.stringify(["sandbox", "sb-1"]));
+    expect(keys).toContain(JSON.stringify(["sandboxes"]));
+  });
+
+  it("shows no permanent JSON preview and offers none of the old schema wording", async () => {
+    stubDraft({ schemaVersion: "0.3", name: "demo", endpoints: [] });
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("mock-name-input")).toBeInTheDocument());
+    expect(screen.queryByTestId("definition-preview")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View JSON" }));
+    expect(screen.getByTestId("definition-preview")).toHaveTextContent('"name": "demo"');
+    fireEvent.click(screen.getByRole("button", { name: "Hide JSON" }));
+    expect(screen.queryByTestId("definition-preview")).toBeNull();
   });
 
   it("anchors entity validation errors", async () => {
@@ -902,7 +1025,7 @@ describe("RevisionEditor", () => {
 
     screen.getByRole("button", { name: "Validate" }).click();
     await waitFor(() => expect(screen.getByTestId("validation-errors")).toBeInTheDocument());
-    const initial = screen.getByLabelText("Initial state");
+    const initial = screen.getByRole("combobox", { name: "Initial state" });
     expect(initial).toHaveAttribute("aria-invalid", "true");
     expect(initial).toHaveAccessibleDescription(/UNKNOWN_STATE/);
     // An error without its own control shows under the entity heading.
