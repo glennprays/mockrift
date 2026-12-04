@@ -124,3 +124,11 @@ Last verified: 2026-12-04 (PRs #22, #23 merged; `main` promoted via PR #24). Pha
 - Fixed: after publish only the tree refreshed; the open mock header stayed "Draft only" (now invalidates `["sandbox", id]`). One-time secret no longer lost when the list refresh unmounts the empty start page.
 - Verified: server `./mvnw verify` 235 tests (1 opt-in skipped), web typecheck/lint (0 errors)/104 tests/build/`check:api`; browser on an isolated Docker stack: template create (secret shown once), sub-tabs, publish, call the mock URL, call appears in Traffic.
 - Not done: Try it restricted/correlated to the Traffic id (stage 5), runtime faults and publish classification (stage 4).
+
+## Redesign (stages 1-7) - 2026-12-04
+Stacked PRs, each targeting the previous branch until the stack is merged bottom-up into `dev`: #33 (stage 1) -> #34 merged -> #35 (stage 4, targets `dev`) -> #36 (stage 5) -> #37 (stage 6). Nothing in #35-#37 is merged.
+- Migrations: V8 access/keys/activity, V9 runtime faults, V10 providers/agent. Contract 0.13.0. ADRs 0011-0014.
+- Removed: `/api/v1/ai/settings`, `/api/v1/ai/chat`, per-provider consent (replaced by the fixed data notice and server-side redaction).
+- Verified after the last change: server full suite on the stage 6 branch (253 tests; one golden-flow failure caused by the removed endpoint was fixed and `MockriftGoldenFlowTests` reran green), web 129/129, typecheck clean, lint 0 errors, `check:api` clean.
+- Not verified: anthropic and google adapters against the real services; the agent with a live model; the UI in a browser against the real server; `scripts/golden.sh` was run on the stage 6 branch and printed GOLDEN FLOW PASSED (container stack, V10 applied on a fresh database); it does not exercise the agent or the new UI.
+- Known limit: a turn is a synchronous request (no streaming); a pending action only expires when its conversation is read or decided, not by a background job.

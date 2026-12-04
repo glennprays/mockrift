@@ -18,3 +18,7 @@ Homelab (`ssh homelab`): Java 25 in `~/.local/jdk`, Bun in `~/.bun`; `export PAT
 
 ## Risks
 Accepted residuals (threat model): AI chat redirect policy and DNS-rebinding window; single static token, no per-user audit.
+
+## 2026-12-04 redesign session
+Merge order: #35 into `dev`, retarget #36 to `dev`, merge, retarget #37, merge. #33 is stage 1 and should merge first if still open. Run the full server suite and web checks after each merge; contract test `managementContractListsExactlyTheImplementedOperations` fails if code and `contracts/management-openapi.yaml` drift.
+Owner steps: connect a real provider key in Settings and try the agent once per provider type (anthropic and google are untested against the real APIs); review the redesigned UI in a browser. Stage 7 items still open: final `dev -> main` promotion, tag, SBOM/scan (deferred by the owner earlier).
