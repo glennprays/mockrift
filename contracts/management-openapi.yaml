@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.8.1
+  version: 0.13.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -10,6 +10,381 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/session:
+    get:
+      summary: Restore the browser session
+      description: Always 200; signedIn tells the UI whether to show sign-in or the workbench.
+      operationId: getSession
+      responses:
+        '200':
+          description: Current session state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+    post:
+      summary: Sign in with the team password and a display name
+      description: >-
+        Sets an HttpOnly, SameSite=Lax session cookie (Secure except on plain HTTP to loopback) and returns the
+        CSRF token to send as X-CSRF-Token on writes.
+      operationId: signIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                password:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: INVALID_CREDENTIALS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          description: TOO_MANY_ATTEMPTS; Retry-After says how long to wait
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+    delete:
+      summary: Sign out
+      operationId: signOut
+      responses:
+        '204':
+          description: Session invalidated and cookie cleared
+        '403':
+          description: CSRF_REJECTED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/access/password:
+    put:
+      summary: Change the team password; every session ends
+      operationId: changeTeamPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  writeOnly: true
+                newPassword:
+                  type: string
+                  writeOnly: true
+                  minLength: 12
+                  maxLength: 128
+      responses:
+        '204':
+          description: Password changed; all sessions invalidated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: PASSWORD_INCORRECT, CSRF_REJECTED, or the caller is an API token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/access/sign-out-everyone:
+    post:
+      summary: End every browser session
+      operationId: signOutEveryone
+      responses:
+        '200':
+          description: Number of sessions ended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signedOut]
+                properties:
+                  signedOut:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/access/tokens:
+    get:
+      summary: List API tokens (never their secrets)
+      operationId: listApiTokens
+      responses:
+        '200':
+          description: Tokens, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiToken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      summary: Create a named API token; the secret is shown once
+      operationId: createApiToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, secret]
+                properties:
+                  token:
+                    $ref: '#/components/schemas/ApiToken'
+                  secret:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/access/tokens/{tokenId}:
+    delete:
+      summary: Revoke an API token
+      operationId: revokeApiToken
+      parameters:
+        - name: tokenId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Revoked (idempotent)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/server-info:
+    get:
+      summary: Server name and public base URL of the mock listener
+      operationId: getServerInfo
+      responses:
+        '200':
+          description: Server facts for the UI
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverName, listenerBaseUrl]
+                properties:
+                  serverName:
+                    type: string
+                  listenerBaseUrl:
+                    type: string
+                    description: Mock URLs are this value plus /s/{slug}.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/templates:
+    get:
+      summary: Starting-point templates for a new mock
+      operationId: listTemplates
+      responses:
+        '200':
+          description: The five synthetic templates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Template'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/sandboxes/slug-check:
+    get:
+      summary: Preview the address derived from a name
+      operationId: checkSlug
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The derived address, whether it is free, and the first free alternative
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slug, available, suggestion]
+                properties:
+                  slug:
+                    type: string
+                  available:
+                    type: boolean
+                  suggestion:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/sandboxes/from-template:
+    post:
+      summary: Create a mock and its first draft from a template
+      description: >-
+        The draft is always created. A receiver host that is not on the operator allowlist is reported in
+        problems (RECEIVER_NOT_ALLOWED with a pointer) and blocks publishing until fixed.
+      operationId: createMockFromTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [templateId, name]
+              properties:
+                templateId:
+                  type: string
+                name:
+                  type: string
+                receiverUrl:
+                  type: string
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedMock'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/sandboxes/from-import:
+    post:
+      summary: Create a mock and its first draft from an OpenAPI or Mockrift document
+      description: The document is converted first; one that cannot be imported creates nothing.
+      operationId: createMockFromImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, content]
+              properties:
+                name:
+                  type: string
+                content:
+                  type: string
+                format:
+                  type: string
+                  enum: [auto, mockrift, openapi]
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedMock'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/activity:
+    get:
+      summary: Activity trail, newest first
+      operationId: listActivity
+      parameters:
+        - name: mock
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: before
+          in: query
+          required: false
+          description: Id of the last entry of the previous page.
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ActivityEntry'
+                  next:
+                    type: integer
+                    format: int64
+                    description: Pass as before for the next page; -1 when there are no more.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/health:
     get:
       summary: Liveness probe
@@ -59,11 +434,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '201':
-          description: Sandbox created
+          description: Sandbox created; the generated signing secret is returned this once
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Sandbox'
+                $ref: '#/components/schemas/CreatedSandbox'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -257,7 +632,20 @@ paths:
       - $ref: '#/components/parameters/RevisionNumber'
     post:
       summary: Validate and publish a draft
+      description: >-
+        A hot change keeps the run and its items. A state change (states or transitions) clears them, so when items
+        exist the call is refused with PUBLISH_NEEDS_CONFIRMATION unless confirmChecksum equals the checksum from
+        publish-preview.
       operationId: publishDraft
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmChecksum:
+                  type: string
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -273,6 +661,280 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /api/v1/sandboxes/{id}/drafts/{revision}/publish-preview:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/RevisionNumber'
+    get:
+      summary: Say what publishing a draft would do, without doing it
+      operationId: previewPublish
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Classification (hot keeps items, state clears them), the changes, and a checksum to confirm with
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishPreview'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/faults:
+    get:
+      summary: Every fault switch across all mocks
+      operationId: listAllFaults
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Fault switches with their state and counts for the active run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaultList'
+  /api/v1/faults/{faultId}:
+    parameters:
+      - name: faultId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Switch a fault on or off; takes effect within a second, no publish and no reset
+      operationId: setFault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on:
+                  type: boolean
+                autoOffMinutes:
+                  type: integer
+                  nullable: true
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The updated switch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fault'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Delete a fault switch
+      operationId: deleteFault
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '204':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/fault-presets:
+    get:
+      summary: The exact rules each fault preset applies
+      operationId: listFaultPresets
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Presets by name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaultPresets'
+  /api/v1/sandboxes/{id}/faults:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    get:
+      summary: Fault switches of one mock
+      operationId: listFaults
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Fault switches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaultList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Create a fault switch (off until switched on)
+      operationId: createFault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FaultSpec'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The new switch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fault'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/sandboxes/{id}/fault-presets/{preset}:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: preset
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [flaky_provider, full_outage, slow_day, all_off]
+    post:
+      summary: Apply a preset to one mock
+      operationId: applyFaultPreset
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Resulting switches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaultList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/traffic:
+    get:
+      summary: Calls, state changes and webhooks across mocks, newest first
+      description: Limited to the request-log retention window.
+      operationId: listTraffic
+      parameters:
+        - name: mockId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: kind
+          in: query
+          schema: {type: string, enum: [all, call, state, webhook]}
+        - name: unmatched
+          in: query
+          description: Calls that matched no endpoint; excludes state changes and webhooks
+          schema: {type: boolean, default: false}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: One page of the feed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrafficPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/receivers:
+    get:
+      summary: Hosts webhooks may be sent to; set by the server operator, read only
+      operationId: listReceivers
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Allowed receiver hosts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowedHosts]
+                properties:
+                  allowedHosts:
+                    type: array
+                    items: {type: string}
+  /api/v1/sandboxes/{id}/requests/{requestId}/explanation:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: requestId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+    get:
+      summary: Why a recorded call did or did not match, judged against the live revision
+      operationId: explainRequest
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The closest endpoint and the rules that failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matched, reasons]
+                properties:
+                  matched: {type: boolean}
+                  closestEndpoint: {type: string, nullable: true}
+                  reasons:
+                    type: array
+                    items: {type: string}
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/deliveries/{eventId}/attempts:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: eventId
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      summary: Every attempt of one webhook event with the headers the receiver saw
+      description: The signature is recomputed from the mock's current signing secret.
+      operationId: listDeliveryAttempts
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Attempts, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eventId, payload, items]
+                properties:
+                  eventId: {type: string}
+                  payload: {type: string}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [attemptId, startedAt, outcome, headers]
+                      properties:
+                        attemptId: {type: string}
+                        startedAt: {type: string, format: date-time}
+                        outcome: {type: string}
+                        responseCode: {type: integer, nullable: true}
+                        durationMs: {type: integer, format: int64, nullable: true}
+                        headers:
+                          type: object
+                          additionalProperties: {type: string}
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/sandboxes/{id}/runs/active:
     parameters:
       - $ref: '#/components/parameters/SandboxId'
@@ -465,11 +1127,33 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/signing-secret/rotate:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    post:
+      summary: Generate a new signing secret; returned once
+      description: Deliveries sign with the secret current at send time.
+      operationId: rotateSigningSecret
+      responses:
+        '200':
+          description: The new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signingSecret]
+                properties:
+                  signingSecret:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/sandboxes/{id}/callback-signing-secret:
     parameters:
       - $ref: '#/components/parameters/SandboxId'
     put:
-      summary: Set or rotate the write-only callback signing secret
+      summary: Set the write-only callback signing secret (legacy; prefer rotate)
       operationId: setCallbackSigningSecret
       requestBody:
         required: true
@@ -520,64 +1204,295 @@ paths:
           $ref: '#/components/responses/NotFound'
         '502':
           $ref: '#/components/responses/BadGateway'
-  /api/v1/ai/settings:
+  /api/v1/ai/config:
     get:
-      summary: Get the AI provider settings (the API key is never returned)
-      operationId: getAiSettings
+      summary: Connected model providers and the defaults new conversations use (keys are never returned)
+      operationId: getAiConfig
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: Current settings
+          description: Providers and defaults
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AiSettings'
-    put:
-      summary: Save the AI provider settings
-      operationId: saveAiSettings
+                $ref: '#/components/schemas/AiConfig'
+  /api/v1/ai/providers:
+    post:
+      summary: Connect a model provider; validated with one cheap call before it is stored
+      operationId: createAiProvider
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AiSettingsRequest'
+              $ref: '#/components/schemas/AiProviderRequest'
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Settings saved
+        '201':
+          description: The connected provider
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AiSettings'
+                $ref: '#/components/schemas/AiProvider'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/ai/providers/{providerId}:
+    parameters:
+      - name: providerId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      summary: Replace a provider's key, base URL or name; revalidated before it is stored
+      operationId: updateAiProvider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiProviderUpdate'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The updated provider
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
     delete:
-      summary: Remove the AI provider settings and stored key
-      operationId: clearAiSettings
+      summary: Remove a provider and its stored key
+      operationId: deleteAiProvider
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '204':
-          description: Settings removed
+          description: Removed
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/ai/models:
     get:
-      summary: List the provider's models (also the connection test)
+      summary: Models of every connected provider, with whether each takes an effort setting
       operationId: listAiModels
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: Model ids, sorted
+          description: Models
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AiModelList'
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AiModel'
+  /api/v1/ai/defaults:
+    put:
+      summary: Set the provider, model and effort new conversations start with
+      operationId: setAiDefaults
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiDefaults'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The stored defaults
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiDefaults'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/ai/tool-settings:
+    get:
+      summary: What the agent may do, per tool
+      operationId: listAgentToolSettings
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: One entry per tool; reading is always allowed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentToolSetting'
+  /api/v1/ai/tool-settings/{tool}:
+    parameters:
+      - name: tool
+        in: path
+        required: true
+        schema: {type: string}
+    put:
+      summary: Set an act tool to ask every time or allow
+      operationId: setAgentToolSetting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: {type: string, enum: [ask, allow]}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The stored setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentToolSetting'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/agent/conversations:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    post:
+      summary: Start an agent conversation scoped to this mock
+      description: Provider, model and effort default to the stored defaults; the conversation remembers them.
+      operationId: createAgentConversation
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                providerId: {type: string, format: uuid, nullable: true}
+                model: {type: string, nullable: true}
+                effort: {type: string, enum: [low, medium, high], nullable: true}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: A conversation with its messages and the actions still waiting for a decision
+      operationId: getAgentConversation
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Send a message and run the turn until it finishes or needs an approval
+      description: >-
+        Synchronous: the response is returned when the turn ends or pauses for approval, not streamed.
+        Act tools never run before a decision (or an explicit allow setting).
+      operationId: sendAgentMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, maxLength: 8000}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: What the turn produced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurn'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/agent/actions/{actionId}/decision:
+    parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Allow or deny one pending action; the turn continues once every pending action of the step is decided
+      operationId: decideAgentAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allow]
+              properties:
+                allow: {type: boolean}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: What the turn produced after the decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurn'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '502':
@@ -636,31 +1551,6 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '502':
           $ref: '#/components/responses/AiProviderFailed'
-  /api/v1/ai/chat:
-    post:
-      summary: Ask a free-form question about the API or Mockrift (single turn, nothing is persisted)
-      operationId: aiChat
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AiChatRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The model's answer
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ChatReply'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '502':
-          $ref: '#/components/responses/AiProviderFailed'
 components:
   parameters:
     SandboxId:
@@ -703,10 +1593,12 @@ components:
       type: apiKey
       in: header
       name: Authorization
-      description: Bearer <token> when MOCKRIFT_ADMIN_TOKEN is configured
+      description: >-
+        Bearer <token>: the legacy admin token or a named API token (mrk_...). Browser clients use the
+        session cookie plus an X-CSRF-Token header on writes instead.
   responses:
     Unauthorized:
-      description: Admin token missing or invalid (only when MOCKRIFT_ADMIN_TOKEN is configured)
+      description: Authentication missing or invalid (only when a team password or admin token is configured)
       content:
         application/json:
           schema:
@@ -760,6 +1652,111 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorBody'
   schemas:
+    Session:
+      type: object
+      required: [authRequired, signedIn, serverName]
+      properties:
+        serverName:
+          type: string
+          description: Shown on the sign-in page and in the top bar.
+        authRequired:
+          type: boolean
+        signedIn:
+          type: boolean
+        displayName:
+          type: string
+          nullable: true
+        csrfToken:
+          type: string
+          nullable: true
+    ApiToken:
+      type: object
+      required: [id, name, hint, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hint:
+          type: string
+          description: Last four characters of the token.
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+        lastUsedAt:
+          type: string
+          nullable: true
+        revokedAt:
+          type: string
+          nullable: true
+    Template:
+      type: object
+      required: [id, title, summary, needsReceiver]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        needsReceiver:
+          type: boolean
+    StartedMock:
+      type: object
+      required: [mock, warnings, problems]
+      properties:
+        mock:
+          $ref: '#/components/schemas/CreatedSandbox'
+        warnings:
+          type: array
+          description: Plain-language notes about what an import skipped.
+          items:
+            type: string
+        problems:
+          type: array
+          description: Pointer-anchored problems in the new draft.
+          items:
+            $ref: '#/components/schemas/ValidationError'
+    ActivityEntry:
+      type: object
+      required: [id, occurredAt, actorKind, actorName, action, details]
+      properties:
+        id:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+        actorKind:
+          type: string
+          enum: [user, token, admin-token, agent, system, local]
+        actorName:
+          type: string
+        approvedBy:
+          type: string
+          nullable: true
+        action:
+          type: string
+        mockId:
+          type: string
+          format: uuid
+          nullable: true
+        mockSlug:
+          type: string
+          nullable: true
+        details:
+          type: object
+          additionalProperties: true
+    CreatedSandbox:
+      allOf:
+        - $ref: '#/components/schemas/Sandbox'
+        - type: object
+          required: [signingSecret]
+          properties:
+            signingSecret:
+              type: string
+              description: Shown exactly once; rotate to get a new one.
     Health:
       type: object
       required: [status]
@@ -770,6 +1767,14 @@ components:
       type: object
       required: [id, slug, name, status, createdAt, updatedAt]
       properties:
+        liveRevision:
+          type: integer
+          nullable: true
+          description: Latest published revision while the mock is active; null when never published or archived.
+        draftRevision:
+          type: integer
+          nullable: true
+          description: Open draft revision, if any.
         id:
           type: string
           format: uuid
@@ -820,6 +1825,120 @@ components:
         fromRevision:
           type: integer
           description: Copy this revision's definition; omitted starts from an empty definition.
+    TrafficPage:
+      type: object
+      required: [items, hasMore, retentionHours]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrafficRow'
+        hasMore: {type: boolean}
+        retentionHours: {type: integer, format: int64}
+    TrafficRow:
+      type: object
+      required: [kind, key, mockId, mockName, mockSlug, at, label, detail]
+      properties:
+        kind: {type: string, enum: [call, state, webhook]}
+        key: {type: string, description: Request id for a call, transition id for a state change, event id for a webhook}
+        mockId: {type: string, format: uuid}
+        mockName: {type: string}
+        mockSlug: {type: string}
+        at: {type: string, format: date-time}
+        label: {type: string, description: HTTP method, entity type or event type}
+        detail: {type: string, description: URL, entity key or receiver URL}
+        state: {type: string, nullable: true, description: From and to for a state change, delivery status for a webhook}
+        code: {type: integer, nullable: true}
+        ms: {type: integer, nullable: true}
+        matched: {type: boolean, nullable: true}
+        errorCode: {type: string, nullable: true}
+    PublishPreview:
+      type: object
+      required: [classification, changes, liveItems, needsConfirmation, checksum]
+      properties:
+        classification:
+          type: string
+          enum: [hot, state]
+        changes:
+          type: array
+          items:
+            type: object
+            required: [kind, pointer, summary]
+            properties:
+              kind: {type: string, enum: [HOT, STATE]}
+              pointer: {type: string}
+              summary: {type: string}
+        liveItems:
+          type: integer
+        needsConfirmation:
+          type: boolean
+        checksum:
+          type: string
+        liveRevision:
+          type: integer
+          nullable: true
+    Fault:
+      type: object
+      required: [id, mockId, mockName, mockSlug, kind, rule, n, on, description, served, fired]
+      properties:
+        id: {type: string, format: uuid}
+        mockId: {type: string, format: uuid}
+        mockName: {type: string}
+        mockSlug: {type: string}
+        endpointRef: {type: string, nullable: true, description: Null covers every endpoint of the mock}
+        kind:
+          type: string
+          enum: [status, delay, timeout, reset, duplicate, suppress_delivery, webhook_before_response]
+        rule:
+          type: string
+          enum: [every_nth, percent, next_n]
+        n: {type: integer}
+        statusCode: {type: integer, nullable: true}
+        delayMs: {type: integer, nullable: true}
+        preset: {type: string, nullable: true}
+        on: {type: boolean}
+        switchedBy: {type: string, nullable: true}
+        switchedAt: {type: string, format: date-time, nullable: true}
+        autoOffAt: {type: string, format: date-time, nullable: true}
+        description: {type: string}
+        served: {type: integer, format: int64, description: Calls counted in the active run}
+        fired: {type: integer, format: int64, description: Calls the fault changed in the active run}
+    FaultSpec:
+      type: object
+      required: [kind, rule]
+      properties:
+        endpointRef: {type: string, nullable: true}
+        kind:
+          type: string
+          enum: [status, delay, timeout, reset, duplicate, suppress_delivery, webhook_before_response]
+        rule:
+          type: string
+          enum: [every_nth, percent, next_n]
+        n: {type: integer}
+        statusCode: {type: integer, nullable: true}
+        delayMs: {type: integer, nullable: true}
+        autoOffMinutes: {type: integer, nullable: true}
+    FaultPresets:
+      type: object
+      properties:
+        presets:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              properties:
+                label: {type: string}
+                kind: {type: string}
+                rule: {type: string}
+                n: {type: integer}
+    FaultList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Fault'
     Revision:
       type: object
       required: [sandboxId, revision, status, schemaVersion, checksum, definition, publishedAt, updatedAt]
@@ -1139,51 +2258,127 @@ components:
             $ref: '#/components/schemas/Instance'
         total:
           type: integer
-    AiSettings:
+    AiProvider:
       type: object
-      required: [apiKeySet, consentGiven, encryptionAvailable, ready]
+      required: [id, type, name, keyLast4, status, createdAt]
       properties:
-        baseUrl:
-          type: string
-          nullable: true
-        model:
-          type: string
-          nullable: true
-        apiKeySet:
-          type: boolean
-        consentGiven:
-          type: boolean
-        encryptionAvailable:
-          type: boolean
-        ready:
-          type: boolean
-    AiSettingsRequest:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [openai-compatible, anthropic, openai, google]}
+        name: {type: string}
+        baseUrl: {type: string, nullable: true, description: Only openai-compatible providers have one}
+        keyLast4: {type: string}
+        status: {type: string, enum: [connected, error]}
+        statusMessage: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+    AiProviderRequest:
       type: object
-      required: [baseUrl]
+      required: [type, name, apiKey]
       properties:
-        baseUrl:
-          type: string
-          maxLength: 2048
-        model:
-          type: string
-          maxLength: 128
-          nullable: true
-        apiKey:
-          type: string
-          writeOnly: true
-          maxLength: 512
-          description: Omit to keep the stored key (cleared when baseUrl changes)
-        consent:
-          type: boolean
-          default: false
-    AiModelList:
+        type: {type: string, enum: [openai-compatible, anthropic, openai, google]}
+        name: {type: string, maxLength: 64}
+        baseUrl: {type: string, maxLength: 2048, nullable: true}
+        apiKey: {type: string, writeOnly: true, maxLength: 512}
+    AiProviderUpdate:
       type: object
-      required: [models]
       properties:
-        models:
+        name: {type: string, maxLength: 64}
+        baseUrl: {type: string, maxLength: 2048}
+        apiKey: {type: string, writeOnly: true, maxLength: 512}
+    AiDefaults:
+      type: object
+      properties:
+        providerId: {type: string, format: uuid, nullable: true}
+        model: {type: string, nullable: true}
+        effort: {type: string, enum: [low, medium, high], nullable: true}
+    AiConfig:
+      type: object
+      required: [providers, defaults, encryptionAvailable]
+      properties:
+        providers:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AiProvider'
+        defaults:
+          $ref: '#/components/schemas/AiDefaults'
+        encryptionAvailable: {type: boolean}
+    AiModel:
+      type: object
+      required: [providerId, providerName, id, supportsEffort]
+      properties:
+        providerId: {type: string, format: uuid}
+        providerName: {type: string}
+        id: {type: string}
+        supportsEffort: {type: boolean}
+    AgentToolSetting:
+      type: object
+      required: [tool, label, kind, mode, canAllow]
+      properties:
+        tool: {type: string}
+        label: {type: string}
+        kind: {type: string, enum: [read, act]}
+        mode: {type: string, enum: [ask, allow]}
+        canAllow: {type: boolean, description: Reset state always asks}
+    AgentConversation:
+      type: object
+      required: [id, mockId, model, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        mockId: {type: string, format: uuid}
+        providerId: {type: string, format: uuid, nullable: true}
+        model: {type: string}
+        effort: {type: string, enum: [low, medium, high], nullable: true}
+        createdAt: {type: string, format: date-time}
+    AgentMessage:
+      type: object
+      required: [seq, role, text, at]
+      properties:
+        seq: {type: integer}
+        role: {type: string, enum: [user, assistant, action]}
+        text: {type: string}
+        at: {type: string, format: date-time}
+    PendingAction:
+      type: object
+      required: [id, tool, summary, status, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        tool: {type: string}
+        summary: {type: string, description: What the action does, in plain words}
+        arguments: {type: object, additionalProperties: true}
+        before: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows before}
+        after: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows after}
+        status: {type: string, enum: [pending, allowed, denied, expired, failed, done]}
+        result: {type: string, nullable: true}
+        expiresAt: {type: string, format: date-time}
+    AgentTurn:
+      type: object
+      required: [conversation, messages, pending, stopped]
+      properties:
+        conversation:
+          $ref: '#/components/schemas/AgentConversation'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMessage'
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingAction'
+        stopped: {type: string, enum: [done, approval_required, limit]}
+        notice: {type: string, nullable: true}
+    AgentConversationDetail:
+      type: object
+      required: [conversation, messages, pending]
+      properties:
+        conversation:
+          $ref: '#/components/schemas/AgentConversation'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMessage'
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingAction'
     AiDraftRequest:
       type: object
       required: [prompt]
@@ -1226,22 +2421,3 @@ components:
           type: string
         attempts:
           type: integer
-    AiChatRequest:
-      type: object
-      required: [prompt]
-      properties:
-        prompt:
-          type: string
-          maxLength: 8000
-        definition:
-          type: object
-          additionalProperties: true
-          description: Optional current draft definition, sent so the model can answer questions about it.
-    ChatReply:
-      type: object
-      required: [answer, model]
-      properties:
-        answer:
-          type: string
-        model:
-          type: string

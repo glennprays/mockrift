@@ -41,9 +41,9 @@ export function Playground({ sandboxId }: { sandboxId: string }) {
   return (
     <Card data-testid="playground">
       <CardHeader>
-        <CardTitle>Playground</CardTitle>
+        <CardTitle>Try it</CardTitle>
         <CardDescription>
-          Sends a request to the mock listener for this sandbox and shows the raw response.
+          Sends a call from the server to this mock and shows the raw response. The call appears in Traffic.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -72,14 +72,14 @@ export function Playground({ sandboxId }: { sandboxId: string }) {
             value={headerKey}
             onChange={(e) => setHeaderKey(e.target.value)}
             placeholder="Header name"
-            className="w-44 font-mono text-xs"
+            className="w-44 font-mono text-small"
             aria-label="Header name"
           />
           <Input
             value={headerValue}
             onChange={(e) => setHeaderValue(e.target.value)}
             placeholder="Header value"
-            className="w-52 font-mono text-xs"
+            className="w-52 font-mono text-small"
             aria-label="Header value"
           />
           <Button variant="outline" size="sm" onClick={addHeader} type="button">
@@ -113,13 +113,13 @@ export function Playground({ sandboxId }: { sandboxId: string }) {
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={3}
-            className="flex w-full rounded-md border bg-transparent p-3 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            className="flex w-full rounded-base border bg-transparent p-3 font-mono text-small  outline-none focus-visible:border-ink focus-visible:/50 focus-visible:ring-[3px]"
             placeholder='{"referenceId":"R-1"}'
           />
         </div>
 
         {run.isError && (
-          <p role="alert" className="text-sm text-destructive" data-testid="playground-error">
+          <p role="alert" className="text-ui text-del" data-testid="playground-error">
             {(run.error as Error).message}
           </p>
         )}
@@ -135,16 +135,16 @@ function ResponsePanel({ result }: { result: PlaygroundResult }) {
     <div className="space-y-2" data-testid="playground-response">
       <div className="flex items-center gap-3">
         <Badge variant={result.status < 400 ? "success" : "destructive"}>HTTP {result.status}</Badge>
-        <span className="text-xs text-muted-foreground">{result.latencyMs} ms</span>
+        <span className="text-small text-muted">{result.latencyMs} ms</span>
       </div>
       <div className="grid gap-3 md:grid-cols-[240px_1fr]">
-        <div className="rounded-md border p-3">
-          <p className="mb-1 text-xs font-medium text-muted-foreground">Response headers</p>
-          <pre className="max-h-40 overflow-auto text-xs">{JSON.stringify(result.headers, null, 2)}</pre>
+        <div className="rounded-base border p-3">
+          <p className="mb-1 text-small font-medium text-muted">Response headers</p>
+          <pre className="max-h-40 overflow-auto text-small">{JSON.stringify(result.headers, null, 2)}</pre>
         </div>
-        <div className="rounded-md border p-3">
-          <p className="mb-1 text-xs font-medium text-muted-foreground">Response body</p>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-xs" data-testid="playground-body">
+        <div className="rounded-base border p-3">
+          <p className="mb-1 text-small font-medium text-muted">Response body</p>
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-small" data-testid="playground-body">
             {result.bodySnippet}
           </pre>
         </div>

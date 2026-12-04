@@ -85,9 +85,9 @@ export function ImportDialog({
   }
 
   return (
-    <section className="space-y-3 rounded-md border p-3" data-testid="import-dialog" aria-label="Import">
+    <section className="space-y-3 rounded-base border p-3" data-testid="import-dialog" aria-label="Import">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Import into this draft</h3>
+        <h3 className="text-ui font-medium">Import into this draft</h3>
         <Button variant="ghost" size="sm" onClick={onClose}>
           Close
         </Button>
@@ -95,7 +95,7 @@ export function ImportDialog({
       <fieldset className="flex gap-4">
         <legend className="sr-only">Source</legend>
         {(["file", "paste", "url"] as const).map((s) => (
-          <label key={s} className="flex items-center gap-1 text-sm">
+          <label key={s} className="flex items-center gap-1 text-ui">
             <input type="radio" name="import-source" value={s} checked={source === s} onChange={() => setSource(s)} />
             {s === "file" ? "File" : s === "paste" ? "Paste" : "URL"}
           </label>
@@ -122,7 +122,7 @@ export function ImportDialog({
             type="file"
             accept=".json,.yaml,.yml,application/json,application/yaml"
             onChange={onFile}
-            className="text-sm"
+            className="text-ui"
           />
         </div>
       )}
@@ -134,7 +134,7 @@ export function ImportDialog({
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={8}
-            className="flex w-full rounded-md border bg-transparent p-3 font-mono text-xs"
+            className="flex w-full rounded-base border bg-transparent p-3 font-mono text-small"
           />
         </div>
       )}
@@ -150,7 +150,7 @@ export function ImportDialog({
         </div>
       )}
       {message && (
-        <p className="text-xs text-muted-foreground" role="status" data-testid="import-message">
+        <p className="text-small text-muted" role="status" data-testid="import-message">
           {message}
         </p>
       )}
@@ -159,8 +159,8 @@ export function ImportDialog({
       </Button>
       {warnings.length > 0 && (
         <div data-testid="import-warnings">
-          <h4 className="text-xs font-medium">Import warnings</h4>
-          <ul className="list-disc pl-5 text-xs text-muted-foreground">
+          <h4 className="text-small font-medium">Import warnings</h4>
+          <ul className="list-disc pl-5 text-small text-muted">
             {warnings.map((w, i) => (
               <li key={i}>{w}</li>
             ))}

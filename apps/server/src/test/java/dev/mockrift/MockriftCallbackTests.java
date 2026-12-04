@@ -154,6 +154,7 @@ class MockriftCallbackTests {
   @Autowired Environment env;
   @Autowired dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listenerPortHolder;
   @Autowired MutableClock clock;
+  @Autowired dev.mockrift.simulation.faults.FaultSwitchService faultSwitches;
   @Autowired TransitionWorker transitionWorker;
   @Autowired DeliveryWorker deliveryWorker;
   @Autowired DeliveryRepository deliveryRepository;
@@ -291,7 +292,7 @@ class MockriftCallbackTests {
     assertThat(d.get("lastErrorCode").asText()).isEqualTo("HTTP_503");
     assertThat(d.get("lastResponseCode").asInt()).isEqualTo(503);
     assertThat(d.get("nextAttemptAt").isNull()).isFalse();
-    String secret = jdbc.queryForObject("SELECT secret FROM sandbox_secrets WHERE sandbox_id = ?", String.class, id);
+    String secret = "test-signing-secret"; // set through the legacy endpoint in publish(); stored encrypted
     assertThat(res.body()).doesNotContain(secret);
     assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries?size=0", null).statusCode()).isEqualTo(400);
     assertThat(mgmt("GET", "/api/v1/sandboxes/" + UUID.randomUUID() + "/deliveries", null).statusCode()).isEqualTo(404);
@@ -318,7 +319,7 @@ class MockriftCallbackTests {
     assertThat(r.headers().get("mockrift-attempt-id")).startsWith("att_");
     String timestamp = r.headers().get("mockrift-timestamp");
     assertThat(Long.parseLong(timestamp)).isEqualTo(clock.instant().getEpochSecond());
-    String secret = jdbc.queryForObject("SELECT secret FROM sandbox_secrets WHERE sandbox_id = ?", String.class, id);
+    String secret = "test-signing-secret"; // set through the legacy endpoint in publish(); stored encrypted
     assertThat(r.headers().get("mockrift-signature")).isEqualTo(CallbackSigner.compute(secret, timestamp, r.body()));
     assertThat(r.headers().get("mockrift-signature")).startsWith("v1=");
     assertThat(r.headers()).doesNotContainKey("transfer-encoding");
@@ -474,25 +475,57 @@ class MockriftCallbackTests {
     DeliveryWorker fresh = new DeliveryWorker(deliveryRepository, callbackClient, signer,
         new org.springframework.transaction.support.TransactionTemplate(
             new org.springframework.jdbc.support.JdbcTransactionManager(jdbc.getDataSource())),
-        clock, 10, 60000);
+        clock, 10, 60000, faultSwitches);
     assertThat(fresh.workerId()).isNotEqualTo(deliveryWorker.workerId());
     assertThat(fresh.runOnce()).isEqualTo(1);
     assertThat(receivedAt("/restart")).hasSize(1);
     assertThat(job("/restart")).containsEntry("status", "DONE");
   }
 
+  private void editDraft2(UUID id, String definition) throws Exception {
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/2", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/2", definition, "If-Match", etag).statusCode())
+        .isEqualTo(200);
+  }
+
   @Test
-  void republishCancelsUndeliveredJobs() throws Exception {
+  void stateChangingRepublishNeedsConfirmationThenCancelsUndeliveredJobs() throws Exception {
     UUID id = publish("cb-republish", definition(hook("/republish"), 3));
     completeOneTransfer("cb-republish");
     assertThat(job("/republish")).containsEntry("status", "PENDING");
 
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
+    editDraft2(id, definition(hook("/republish"), 3).replace("\"afterMs\":1000", "\"afterMs\":2000"));
+    JsonNode preview = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/drafts/2/publish-preview", null).body());
+    assertThat(preview.get("classification").asText()).isEqualTo("state");
+    assertThat(preview.get("needsConfirmation").asBoolean()).isTrue();
+
+    HttpResponse<String> refused = mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null);
+    assertThat(refused.statusCode()).isEqualTo(409);
+    assertThat(job("/republish")).containsEntry("status", "PENDING");
+
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish",
+        "{\"confirmChecksum\":\"" + preview.get("checksum").asText() + "\"}").statusCode()).isEqualTo(200);
 
     assertThat(job("/republish")).containsEntry("status", "CANCELLED");
     assertThat(deliveryWorker.runOnce()).isZero();
     assertThat(receivedAt("/republish")).isEmpty();
+  }
+
+  @Test
+  void hotRepublishKeepsRunAndPendingJobs() throws Exception {
+    UUID id = publish("cb-hot", definition(hook("/hot"), 3));
+    completeOneTransfer("cb-hot");
+    assertThat(job("/hot")).containsEntry("status", "PENDING");
+
+    editDraft2(id, definition(hook("/hot"), 3).replace("\"transferId\"", "\"id\""));
+    JsonNode preview = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/drafts/2/publish-preview", null).body());
+    assertThat(preview.get("classification").asText()).isEqualTo("hot");
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
+
+    assertThat(job("/hot")).containsEntry("status", "PENDING");
+    assertThat(deliveryWorker.runOnce()).isEqualTo(1);
   }
 
   @Test
@@ -505,16 +538,44 @@ class MockriftCallbackTests {
     assertThat(deliveryWorker.runOnce()).isZero();
   }
 
+  /** The failure appears at the cause: publish refuses a receiver host that is not on the allowlist. */
   @Test
-  void nonAllowlistedHostIsBlockedAndNeverCalled() throws Exception {
-    publish("cb-blocked", definition("http://blocked.example.test:" + receiverPort + "/blocked", 3));
-    completeOneTransfer("cb-blocked");
+  void publishRefusesANonAllowlistedReceiverWithAPointerAndNothingIsEverCalled() throws Exception {
+    String id = json(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"cb-blocked\"}").body()).get("id").asText();
+    mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/1",
+        definition("http://blocked.example.test:" + receiverPort + "/blocked", 3), "If-Match", etag).statusCode())
+        .isEqualTo(200);
+
+    HttpResponse<String> published = mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
+    assertThat(published.statusCode()).isEqualTo(422);
+    JsonNode detail = json(published.body()).get("error").get("details").get(0);
+    assertThat(detail.get("code").asText()).isEqualTo("RECEIVER_NOT_ALLOWED");
+    assertThat(detail.get("pointer").asText()).isEqualTo("/webhooks/0/url");
+    assertThat(detail.get("message").asText()).contains("blocked.example.test");
+    assertThat(json(mgmt("GET", "/api/v1/sandboxes/" + id, null).body()).get("liveRevision").isNull()).isTrue();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM delivery_jobs WHERE url LIKE '%/blocked'", Integer.class)).isZero();
+    assertThat(receivedAt("/blocked")).isEmpty();
+  }
+
+  /**
+   * Delivery still checks the dialed host: a host that was allowed when the mock was published but has since left the
+   * allowlist is BLOCKED at send time and never called.
+   */
+  @Test
+  void aHostRemovedFromTheAllowlistAfterPublishIsBlockedAtDelivery() throws Exception {
+    publish("cb-removed", definition(hook("/removed"), 3));
+    completeOneTransfer("cb-removed");
+    jdbc.update("UPDATE delivery_jobs SET url = ? WHERE url LIKE '%/removed'",
+        "http://blocked.example.test:" + receiverPort + "/removed");
 
     deliveryWorker.runOnce();
 
-    Map<String, Object> j = jdbc.queryForMap("SELECT * FROM delivery_jobs WHERE url LIKE '%/blocked'");
+    Map<String, Object> j = jdbc.queryForMap("SELECT * FROM delivery_jobs WHERE url LIKE '%/removed'");
     assertThat(j).containsEntry("status", "DEAD").containsEntry("last_error_code", "BLOCKED").containsEntry("attempts", 1);
-    assertThat(receivedAt("/blocked")).isEmpty();
+    assertThat(receivedAt("/removed")).isEmpty();
   }
 
   @Test

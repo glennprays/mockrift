@@ -15,9 +15,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.http.HttpStatus;
-import java.time.Clock;
-import java.time.OffsetDateTime;
-import dev.mockrift.simulation.delivery.SandboxSecretRepository;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Callback events of the run serving a sandbox's published revision, with delivery state. Never exposes the signing secret. */
@@ -36,26 +33,20 @@ public class DeliveryController {
   private final SandboxService sandboxes;
   private final SimulationRunRepository runs;
   private final DeliveryRepository deliveries;
-  private final SandboxSecretRepository secrets;
-  private final Clock clock;
 
-  public DeliveryController(SandboxService sandboxes, SimulationRunRepository runs, DeliveryRepository deliveries,
-      SandboxSecretRepository secrets, Clock clock) {
+  public DeliveryController(SandboxService sandboxes, SimulationRunRepository runs, DeliveryRepository deliveries) {
     this.sandboxes = sandboxes;
     this.runs = runs;
     this.deliveries = deliveries;
-    this.secrets = secrets;
-    this.clock = clock;
   }
 
   @PutMapping("/callback-signing-secret")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void setSigningSecret(@PathVariable UUID id, @RequestBody SigningSecretRequest request) {
-    sandboxes.get(id);
     if (request.secret() == null || request.secret().isBlank() || request.secret().length() > 128) {
       throw ApiException.badRequest("BAD_REQUEST", "secret must be non-blank and at most 128 characters");
     }
-    secrets.put(id, request.secret(), OffsetDateTime.now(clock));
+    sandboxes.setSigningSecret(id, request.secret());
   }
 
   @GetMapping("/deliveries")

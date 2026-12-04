@@ -42,6 +42,10 @@ public class SimulationRunRepository {
         MAPPER, sandboxId).stream().findFirst();
   }
 
+  public void rebind(UUID sandboxId, UUID revisionId) {
+    jdbc.update("UPDATE simulation_runs SET revision_id = ? WHERE sandbox_id = ? AND status = 'ACTIVE'", revisionId, sandboxId);
+  }
+
   /** Ends the sandbox's ACTIVE run, if any; returns the ids of the runs ended. */
   public List<UUID> endActive(UUID sandboxId, OffsetDateTime now) {
     return jdbc.queryForList(

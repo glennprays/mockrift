@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { IntegerInput } from "@/components/ui/integer-input";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { Select } from "@/components/ui/combo";
+import { DurationInput } from "@/components/ui/duration-input";
 import { FAULT_KINDS, type FaultKind, type FaultProfile, type FaultStep } from "@/lib/api";
 
 const LABELS: Record<FaultKind, string> = {
@@ -56,7 +57,7 @@ export function FaultsEditor({
           size="sm"
           onClick={() => onChange({ mode: "sequence", steps: [{ kind: "status", status: 503 }] })}
         >
-          Add fault profile
+          Add a fault rule
         </Button>
       </div>
     );
@@ -67,34 +68,36 @@ export function FaultsEditor({
   const errors = Object.entries(errorFor).filter(([k]) => k === "faults" || k.startsWith("faults/"));
 
   return (
-    <fieldset className="space-y-2 rounded-md border p-3" data-testid={`faults-${index}`}>
-      <legend className="px-1 text-xs font-medium text-muted-foreground">Fault profile</legend>
+    <fieldset className="space-y-2 rounded-base border p-3" data-testid={`faults-${index}`}>
+      <legend className="px-1 text-small font-medium text-muted">Faults in this revision</legend>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor={`${id}-mode`}>Mode</Label>
           <Select
             id={`${id}-mode`}
+            label="Mode"
             value={faults.mode}
-            onChange={(e) => {
-              const mode = e.target.value as FaultProfile["mode"];
+            onChange={(v) => {
+              const mode = v as FaultProfile["mode"];
               onChange({
                 mode,
                 ...(mode === "sequence" && faults.repeat ? { repeat: true } : {}),
-                steps: faults.steps.map((s) => {
-                  const { weight: _w, ...rest } = s;
+                steps: faults.steps.map((st) => {
+                  const { weight: _w, ...rest } = st;
                   void _w;
                   return mode === "probability" ? { ...rest, weight: 1 } : rest;
                 }),
               });
             }}
-            className="w-40"
-          >
-            <option value="sequence">Sequence</option>
-            <option value="probability">Probability</option>
-          </Select>
+            options={[
+              { value: "sequence", label: "Sequence", hint: "one step per call, in order" },
+              { value: "probability", label: "Probability", hint: "chosen by weight" },
+            ]}
+            className="w-56"
+          />
         </div>
         {!weighted && (
-          <label className="flex items-center gap-1 pb-2 text-sm">
+          <label className="flex items-center gap-1 pb-2 text-ui">
             <input
               type="checkbox"
               checked={faults.repeat === true}
@@ -104,7 +107,7 @@ export function FaultsEditor({
           </label>
         )}
         <Button variant="ghost" size="sm" onClick={() => onChange(undefined)}>
-          Remove fault profile
+          Remove fault rule
         </Button>
       </div>
       {faults.steps.map((step, j) => (
@@ -113,38 +116,30 @@ export function FaultsEditor({
             <Label htmlFor={`${id}-${j}-kind`}>Kind</Label>
             <Select
               id={`${id}-${j}-kind`}
+              label="Kind"
               value={step.kind}
-              onChange={(e) => onChange({ ...faults, steps: faults.steps.map((s, k) => (k === j ? stepFor(e.target.value as FaultKind, s, weighted) : s)) })}
-              className="w-56"
-            >
-              {FAULT_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {LABELS[k]}
-                </option>
-              ))}
-            </Select>
+              onChange={(v) => onChange({ ...faults, steps: faults.steps.map((st, k) => (k === j ? stepFor(v as FaultKind, st, weighted) : st)) })}
+              options={FAULT_KINDS.map((k) => ({ value: k, label: LABELS[k] }))}
+              className="w-64"
+            />
           </div>
           {step.kind === "status" && (
             <>
               <div className="space-y-1">
                 <Label htmlFor={`${id}-${j}-status`}>Status</Label>
-                <Input
+                <IntegerInput
                   id={`${id}-${j}-status`}
-                  type="number"
-                  value={step.status ?? ""}
-                  onChange={(e) => setStep(j, { status: e.target.value === "" ? undefined : Number(e.target.value) })}
+                  value={step.status}
+                  onChange={(v) => setStep(j, { status: v ?? undefined })}
                   className="w-24"
                 />
               </div>
               <div className="space-y-1">
                 <Label htmlFor={`${id}-${j}-retry`}>Retry-After (s)</Label>
-                <Input
+                <IntegerInput
                   id={`${id}-${j}-retry`}
-                  type="number"
-                  value={step.retryAfterSeconds ?? ""}
-                  onChange={(e) =>
-                    setStep(j, { retryAfterSeconds: e.target.value === "" ? undefined : Number(e.target.value) })
-                  }
+                  value={step.retryAfterSeconds}
+                  onChange={(v) => setStep(j, { retryAfterSeconds: v ?? undefined })}
                   className="w-28"
                 />
               </div>
@@ -152,19 +147,19 @@ export function FaultsEditor({
           )}
           {(step.kind === "delay" || step.kind === "timeout") && (
             <div className="space-y-1">
-              <Label htmlFor={`${id}-${j}-delay`}>{step.kind === "delay" ? "Delay (ms)" : "Timeout (ms)"}</Label>
-              <Input
+              <Label htmlFor={`${id}-${j}-delay`}>{step.kind === "delay" ? "Extra delay" : "Hold for"}</Label>
+              <DurationInput
                 id={`${id}-${j}-delay`}
-                type="number"
-                value={step.delayMs ?? ""}
-                placeholder={step.kind === "timeout" ? "30000" : undefined}
-                onChange={(e) => setStep(j, { delayMs: e.target.value === "" ? undefined : Number(e.target.value) })}
+                label={step.kind === "delay" ? "Extra delay" : "Hold for"}
+                valueMs={step.delayMs ?? (step.kind === "timeout" ? 30_000 : 0)}
+                max={60_000}
+                onChange={(ms) => setStep(j, { delayMs: ms })}
                 className="w-28"
               />
             </div>
           )}
           {isCreate && (step.kind === "timeout" || NETWORK.includes(step.kind)) && (
-            <label className="flex items-center gap-1 pb-2 text-sm">
+            <label className="flex items-center gap-1 pb-2 text-ui">
               <input
                 type="checkbox"
                 checked={step.commit ?? step.kind === "timeout"}
@@ -176,12 +171,10 @@ export function FaultsEditor({
           {weighted && (
             <div className="space-y-1">
               <Label htmlFor={`${id}-${j}-weight`}>Weight</Label>
-              <Input
+              <IntegerInput
                 id={`${id}-${j}-weight`}
-                type="number"
-                min={1}
                 value={step.weight ?? 1}
-                onChange={(e) => setStep(j, { weight: Number(e.target.value) })}
+                onChange={(v) => setStep(j, { weight: v ?? 1 })}
                 className="w-24"
               />
             </div>
@@ -205,7 +198,7 @@ export function FaultsEditor({
         Add step
       </Button>
       {errors.map(([k, m]) => (
-        <p key={k} className="text-xs text-destructive" role="alert">
+        <p key={k} className="text-small text-del" role="alert">
           {m}
         </p>
       ))}

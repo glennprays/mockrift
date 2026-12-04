@@ -70,6 +70,11 @@ public class MockRequestLogRepository {
         MAPPER, append(args, (long) page * size, size));
   }
 
+  public java.util.Optional<MockRequestLog> findOne(UUID sandboxId, long id) {
+    return jdbc.query("SELECT * FROM mock_request_log WHERE sandbox_id = ? AND id = ?", MAPPER, sandboxId, id)
+        .stream().findFirst();
+  }
+
   public long countBySandbox(UUID sandboxId, Boolean matched) {
     String where = matched == null
         ? "sandbox_id = ?"

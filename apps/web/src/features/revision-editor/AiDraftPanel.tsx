@@ -1,18 +1,15 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import {
-  askAi,
   enrichAiDraft,
-  fetchAiSettings,
   generateAiDraft,
-  type AiChatReply,
   type AiProposal,
   type ApiErrorBody,
   type Definition,
 } from "@/lib/api";
-import { hostOf } from "@/features/settings/ai-host";
+import { providerDestination, useAiConfig } from "@/features/settings/ai-config";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { diffDefinitions, type DiffChange, type DiffSection } from "./proposal-diff";
@@ -46,65 +43,50 @@ export function AiDraftPanel({
   onClose,
 }: {
   current: Definition;
-  initialMode?: "generate" | "enrich" | "chat";
+  initialMode?: "generate" | "enrich";
   disabled: boolean;
   onApply: (definition: Definition) => void;
   onClose: () => void;
 }) {
-  const settings = useQuery({
-    queryKey: ["ai-settings"],
-    queryFn: ({ signal }) => fetchAiSettings(signal),
-  });
-  const [mode, setMode] = React.useState<"generate" | "enrich" | "chat">(initialMode);
+  const config = useAiConfig();
+  const [mode, setMode] = React.useState<"generate" | "enrich">(initialMode);
   const [prompt, setPrompt] = React.useState("");
   const [proposal, setProposal] = React.useState<AiProposal | null>(null);
-  const [answer, setAnswer] = React.useState<AiChatReply | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const generate = useMutation({
-    mutationFn: async (): Promise<{ proposal: AiProposal } | { reply: AiChatReply }> => {
-      if (mode === "chat") return { reply: await askAi(prompt, current) };
-      return {
-        proposal: await (mode === "enrich"
-          ? enrichAiDraft(current, prompt)
-          : generateAiDraft(prompt)),
-      };
-    },
+    mutationFn: (): Promise<AiProposal> =>
+      mode === "enrich" ? enrichAiDraft(current, prompt) : generateAiDraft(prompt),
     onMutate: () => {
       setError(null);
       setProposal(null);
-      setAnswer(null);
     },
-    onSuccess: (res) => {
-      if ("reply" in res) setAnswer(res.reply);
-      else setProposal(res.proposal);
-    },
+    onSuccess: (res) => setProposal(res),
     onError: (err) => setError(describe(err)),
   });
 
-  const data = settings.data;
+  const ready = config.ready;
   const enriching = mode === "enrich";
-  const chatting = mode === "chat";
   const nothingToEnrich = enriching && current.endpoints.length === 0;
   const diff = proposal ? diffDefinitions(current, proposal.definition as Definition) : [];
 
   return (
     <section
-      className="space-y-3 rounded-md border p-3"
+      className="space-y-3 rounded-base border p-3"
       data-testid="ai-draft-panel"
       aria-label="Generate with AI"
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Generate a draft with AI</h3>
+        <h3 className="text-ui font-medium">Generate a draft with AI</h3>
         <Button variant="ghost" size="sm" onClick={onClose}>
           Close
         </Button>
       </div>
-      {!data?.ready ? (
-        <p className="text-sm text-muted-foreground">
-          {settings.isLoading ? "Loading…" : "Configure an AI provider first."}{" "}
-          {!settings.isLoading && (
-            <Link to="/settings" className="underline">
+      {!ready ? (
+        <p className="text-ui text-muted">
+          {config.isLoading ? "Loading…" : "Connect a model provider first."}{" "}
+          {!config.isLoading && (
+            <Link to="/settings" className="text-ink underline">
               Open Settings
             </Link>
           )}
@@ -113,8 +95,8 @@ export function AiDraftPanel({
         <>
           <fieldset className="flex gap-4">
             <legend className="sr-only">Mode</legend>
-            {(["generate", "enrich", "chat"] as const).map((m) => (
-              <label key={m} className="flex items-center gap-1 text-sm">
+            {(["generate", "enrich"] as const).map((m) => (
+              <label key={m} className="flex items-center gap-1 text-ui">
                 <input
                   type="radio"
                   name="ai-mode"
@@ -123,25 +105,16 @@ export function AiDraftPanel({
                   onChange={() => {
                     setMode(m);
                     setProposal(null);
-                    setAnswer(null);
                     setError(null);
                   }}
                 />
-                {m === "generate"
-                  ? "Describe a new API"
-                  : m === "enrich"
-                    ? "Enrich the current draft"
-                    : "Ask a question"}
+                {m === "generate" ? "Describe a new API" : "Enrich the current draft"}
               </label>
             ))}
           </fieldset>
           <div className="space-y-1">
             <Label htmlFor="ai-prompt">
-              {enriching
-                ? "Optional guidance"
-                : chatting
-                  ? "Ask about this API or Mockrift"
-                  : "Describe the API to mock"}
+              {enriching ? "Optional guidance" : "Describe the API to mock"}
             </Label>
             <textarea
               id="ai-prompt"
@@ -149,15 +122,15 @@ export function AiDraftPanel({
               maxLength={MAX_PROMPT}
               onChange={(e) => setPrompt(e.target.value)}
               rows={5}
-              className="flex w-full rounded-md border bg-transparent p-3 text-sm"
+              className="flex w-full rounded-base border bg-transparent p-3 text-ui"
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            {enriching || chatting ? "The whole draft definition is sent to" : "Sent to"}{" "}
-            {hostOf(data.baseUrl ?? "")} using {data.model}.
+          <p className="text-small text-muted">
+            {enriching ? "The whole draft definition is sent to" : "Sent to"}{" "}
+            {providerDestination(config.provider)} using {config.model}.
           </p>
           {nothingToEnrich && (
-            <p className="text-xs text-muted-foreground">The draft has no endpoints to enrich.</p>
+            <p className="text-small text-muted">The draft has no endpoints to enrich.</p>
           )}
           <Button
             size="sm"
@@ -172,39 +145,30 @@ export function AiDraftPanel({
             {generate.isPending
               ? enriching
                 ? "Enriching…"
-                : chatting
-                  ? "Asking…"
-                  : "Generating…"
+                : "Generating…"
               : enriching
                 ? "Enrich"
-                : chatting
-                  ? "Ask"
-                  : "Generate"}
+                : "Generate"}
           </Button>
         </>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-ui text-del">
           {error}
         </p>
       )}
-      {chatting && answer && (
-        <p className="whitespace-pre-wrap text-sm" data-testid="ai-chat-answer">
-          {answer.answer}
-        </p>
-      )}
-      {!chatting && proposal && (
+      {proposal && (
         <div className="space-y-3" data-testid="ai-proposal">
           {diff.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No differences from the current draft.</p>
+            <p className="text-ui text-muted">No differences from the current draft.</p>
           ) : (
             (["endpoints", "entities", "webhooks"] as const).map((section) => {
               const items = diff.filter((d) => d.section === section);
               if (items.length === 0) return null;
               return (
                 <div key={section}>
-                  <h4 className="text-xs font-medium">{SECTION_LABEL[section]}</h4>
-                  <ul className="list-disc pl-5 text-sm">
+                  <h4 className="text-small font-medium">{SECTION_LABEL[section]}</h4>
+                  <ul className="list-disc pl-5 text-ui">
                     {items.map((d) => (
                       <li key={`${d.change}:${d.key}`}>
                         <span className="font-medium">{CHANGE_LABEL[d.change]}</span>{" "}
@@ -218,8 +182,8 @@ export function AiDraftPanel({
           )}
           {proposal.assumptions.length > 0 && (
             <div>
-              <h4 className="text-xs font-medium">Assumptions</h4>
-              <ul className="list-disc pl-5 text-sm text-muted-foreground">
+              <h4 className="text-small font-medium">Assumptions</h4>
+              <ul className="list-disc pl-5 text-ui text-muted">
                 {proposal.assumptions.map((a, i) => (
                   <li key={i}>{a}</li>
                 ))}
@@ -228,8 +192,8 @@ export function AiDraftPanel({
           )}
           {proposal.warnings.length > 0 && (
             <div>
-              <h4 className="text-xs font-medium">Warnings</h4>
-              <ul className="list-disc pl-5 text-sm text-muted-foreground">
+              <h4 className="text-small font-medium">Warnings</h4>
+              <ul className="list-disc pl-5 text-ui text-muted">
                 {proposal.warnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
@@ -238,8 +202,8 @@ export function AiDraftPanel({
           )}
           {!proposal.valid && (
             <div>
-              <h4 className="text-xs font-medium">Validation errors</h4>
-              <ul className="list-disc pl-5 text-sm text-destructive">
+              <h4 className="text-small font-medium">Validation errors</h4>
+              <ul className="list-disc pl-5 text-ui text-del">
                 {proposal.errors.map((e, i) => (
                   <li key={i}>
                     {e.pointer ?? ""} {e.code} {e.message}
@@ -249,8 +213,8 @@ export function AiDraftPanel({
             </div>
           )}
           <details>
-            <summary className="cursor-pointer text-xs">Raw JSON</summary>
-            <pre className="max-h-64 overflow-auto text-xs">
+            <summary className="cursor-pointer text-small">Raw JSON</summary>
+            <pre className="max-h-64 overflow-auto text-small">
               {JSON.stringify(proposal.definition, null, 2)}
             </pre>
           </details>

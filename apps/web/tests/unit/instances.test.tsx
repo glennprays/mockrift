@@ -50,7 +50,7 @@ describe("Instances", () => {
 
     await waitFor(() => expect(screen.getByTestId("instance-row-k-1")).toBeInTheDocument());
     expect(fetchMock.mock.calls.map((c) => c[0])).toContain("/api/v1/sandboxes/sb-1/instances?page=0&size=20");
-    expect(screen.getByTestId("instances-run")).toHaveTextContent("Run started 2026-01-01T00:00:00Z · revision 3");
+    expect(screen.getByTestId("instances-run")).toHaveTextContent("Since 2026-01-01T00:00:00Z · revision 3");
     const pending = within(screen.getByTestId("instance-row-k-1"));
     expect(pending.getByText("PROCESSING")).toBeInTheDocument();
     expect(pending.getByText("SUCCESS at 2026-01-01T00:00:11Z")).toBeInTheDocument();

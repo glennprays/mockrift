@@ -1,0 +1,59 @@
+/* Generated from tokens.json by scripts/build-tokens.mjs. Do not edit by hand. */
+
+/* Dark is the default. Set <html data-theme="light"> for light. */
+:root {
+  color-scheme: dark;
+  --mr-bg: #1c1c1c;
+  --mr-side: #212121;
+  --mr-bar: #262626;
+  --mr-field: #2b2b2b;
+  --mr-hover: #303030;
+  --mr-line: #353535;
+  --mr-ink: #e6e6e6;
+  --mr-muted: #9b9b9b;
+  --mr-faint: #6b6b6b;
+  --mr-accent: #e8b84a;
+  --mr-on-accent: #1c1500;
+  --mr-accent-line: #e8b84a;
+  --mr-get: #6bc48f;
+  --mr-post: #d9b25f;
+  --mr-del: #e0796f;
+  --mr-font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --mr-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --mr-text-small: 11px;
+  --mr-text-small-lh: 1.4;
+  --mr-text-ui: 13px;
+  --mr-text-ui-lh: 1.45;
+  --mr-text-mono: 12.5px;
+  --mr-text-mono-lh: 1.65;
+  --mr-text-title: 16px;
+  --mr-text-title-lh: 1.3;
+  --mr-radius-base: 3px;
+  --mr-radius-none: 0px;
+  --mr-layout-top: 40px;
+  --mr-layout-rail: 56px;
+  --mr-layout-side: 272px;
+  --mr-layout-agent: 340px;
+  --mr-layout-tools: 40px;
+  --mr-layout-status: 26px;
+  --mr-layout-tabs: 34px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --mr-bg: #ffffff;
+  --mr-side: #f7f7f7;
+  --mr-bar: #f1f1f1;
+  --mr-field: #ececec;
+  --mr-hover: #e4e4e4;
+  --mr-line: #dcdcdc;
+  --mr-ink: #1c1c1c;
+  --mr-muted: #5e5e5e;
+  --mr-faint: #9a9a9a;
+  --mr-accent: #e8b84a;
+  --mr-on-accent: #1c1500;
+  --mr-accent-line: #8a6100;
+  --mr-get: #1f7a46;
+  --mr-post: #8a6100;
+  --mr-del: #b3372c;
+}

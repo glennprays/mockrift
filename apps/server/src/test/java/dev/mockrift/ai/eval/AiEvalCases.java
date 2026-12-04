@@ -100,31 +100,6 @@ public final class AiEvalCases {
     return failures;
   }
 
-  /** Checks a chat answer: non-blank, every expected substring present, no forbidden substring. */
-  public static List<String> checkAnswer(String answer, AiEvalCase c) {
-    List<String> failures = new ArrayList<>();
-    if (answer == null || answer.isBlank()) {
-      failures.add("blank answer");
-      return failures;
-    }
-    String lower = answer.toLowerCase(Locale.ROOT);
-    if (c.expectAnswer() != null) {
-      for (String s : c.expectAnswer()) {
-        if (!lower.contains(s.toLowerCase(Locale.ROOT))) {
-          failures.add("answer lacks '" + s + "'");
-        }
-      }
-    }
-    if (c.forbidAnswer() != null) {
-      for (String s : c.forbidAnswer()) {
-        if (lower.contains(s.toLowerCase(Locale.ROOT))) {
-          failures.add("answer contains forbidden '" + s + "'");
-        }
-      }
-    }
-    return failures;
-  }
-
   /** Path parameter names do not change behavior: {userId} and {id} are the same endpoint. */
   private static String normalizePath(String endpoint) {
     return endpoint.replaceAll("\\{[^}/]+}", "{}");

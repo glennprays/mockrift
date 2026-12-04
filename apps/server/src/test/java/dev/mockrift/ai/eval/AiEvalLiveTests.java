@@ -4,8 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.mockrift.ai.AiProviderClient;
-import dev.mockrift.ai.AiSettingsService;
+import dev.mockrift.ai.AiProviders;
 import dev.mockrift.ai.DraftProposalService;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -37,8 +36,8 @@ class AiEvalLiveTests {
           "MOCKRIFT_EVAL_BASE_URL, MOCKRIFT_EVAL_API_KEY and MOCKRIFT_EVAL_MODEL are all required");
     }
     LiveProposalRunner runner = new LiveProposalRunner(
-        new AiProviderClient(Duration.ofSeconds(120), Duration.ofSeconds(15)),
-        new AiSettingsService.Connection(baseUrl.replaceAll("/+$", ""), apiKey, model));
+        new AiProviders.Connection(java.util.UUID.randomUUID(), "openai-compatible", baseUrl.replaceAll("/+$", ""), apiKey),
+        model);
 
     List<AiEvalCase> cases = AiEvalCases.load().stream().filter(AiEvalCase::liveEligible).toList();
     List<String> summary = new ArrayList<>();
@@ -47,21 +46,17 @@ class AiEvalLiveTests {
       long started = System.nanoTime();
       List<String> failures = new ArrayList<>();
       try {
-        if (c.isChat()) {
-          failures.addAll(AiEvalCases.checkAnswer(runner.chat(c.prompt(), c.definition()), c));
+        Optional<DraftProposalService.Proposal> proposal = runner.draft(c.prompt());
+        if (proposal.isEmpty()) {
+          failures.add("no parseable definition");
         } else {
-          Optional<DraftProposalService.Proposal> proposal = runner.draft(c.prompt());
-          if (proposal.isEmpty()) {
-            failures.add("no parseable definition");
-          } else {
-            if (!proposal.get().valid()) {
-              failures.add("schema/validator errors: " + proposal.get().errors().size());
-            }
-            JsonNode def = MAPPER.valueToTree(proposal.get().definition());
-            failures.addAll(AiEvalCases.check(def, c));
+          if (!proposal.get().valid()) {
+            failures.add("schema/validator errors: " + proposal.get().errors().size());
           }
+          JsonNode def = MAPPER.valueToTree(proposal.get().definition());
+          failures.addAll(AiEvalCases.check(def, c));
         }
-      } catch (RuntimeException | com.fasterxml.jackson.core.JsonProcessingException e) {
+      } catch (RuntimeException e) {
         failures.add("provider call failed: " + e.getMessage());
       }
       long ms = (System.nanoTime() - started) / 1_000_000;

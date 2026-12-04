@@ -8,19 +8,24 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * Fail-closed counterpart of {@link LoopbackWarnListener}: without an admin token the
- * management server must only be bound to loopback addresses (ADR-0005).
+ * Fail-closed counterpart of {@link LoopbackWarnListener}: unless a team password is stored (or bootstrapped)
+ * or an admin token is configured, the management server must only be bound to loopback addresses (ADR-0005).
+ * A new shared deployment without a password therefore refuses to start; nothing is generated.
  */
 @Component
 public class AdminTokenBindEnforcer implements ApplicationListener<WebServerInitializedEvent> {
 
-  static final String MESSAGE = "MOCKRIFT_ADMIN_TOKEN is required when server.address is not loopback";
+  static final String MESSAGE =
+      "a team password (MOCKRIFT_TEAM_PASSWORD) or admin token is required when server.address is not loopback";
 
   @Override
   public void onApplicationEvent(WebServerInitializedEvent event) {
     Environment env = event.getApplicationContext().getEnvironment();
     String token = env.getProperty("mockrift.security.admin-token");
     if (token != null && !token.isBlank()) {
+      return;
+    }
+    if (event.getApplicationContext().getBean(TeamPasswordService.class).configured()) {
       return;
     }
     String configured = env.getProperty("server.address");

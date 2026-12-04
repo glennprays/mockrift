@@ -30,8 +30,8 @@ export function RequestLog({ sandboxId }: { sandboxId: string }) {
     <Card data-testid="request-log">
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <div>
-          <CardTitle>Requests</CardTitle>
-          <CardDescription>Live log of listener traffic; secrets are redacted before storage.</CardDescription>
+          <CardTitle>Calls</CardTitle>
+          <CardDescription>Calls that reached the mock. Secrets are redacted before storage; bodies over 16 KiB are cut.</CardDescription>
         </div>
         <div className="flex gap-1">
           {(
@@ -58,14 +58,14 @@ export function RequestLog({ sandboxId }: { sandboxId: string }) {
       </CardHeader>
       <CardContent>
         {requests.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <p className="text-ui text-muted">Loading…</p>
         ) : requests.isError ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-ui text-del">
             {(requests.error as Error).message}
           </p>
         ) : requests.data.items.length === 0 && total === 0 ? (
-          <p className="text-sm text-muted-foreground" data-testid="request-log-empty">
-            No requests logged yet — hit the mock listener or use the playground.
+          <p className="text-ui text-muted" data-testid="request-log-empty">
+            No calls yet. Send one to the mock URL, or press Try it.
           </p>
         ) : (
           <Table>
@@ -89,7 +89,7 @@ export function RequestLog({ sandboxId }: { sandboxId: string }) {
         )}
         {total > 0 && (
           <div className="mt-4 flex items-center justify-between" data-testid="request-log-pagination">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-small text-muted">
               Page {page + 1} of {pageCount} · {total} total
             </span>
             <div className="flex gap-2">
@@ -125,11 +125,11 @@ function LogRow({ item }: { item: RequestLogItem }) {
         <TableCell>
           <Badge variant={item.matched ? "success" : "destructive"}>{item.matched ? "MATCHED" : "NO_MATCH"}</Badge>
         </TableCell>
-        <TableCell className="font-mono text-xs">{item.method}</TableCell>
-        <TableCell className="font-mono text-xs">{item.url}</TableCell>
+        <TableCell className="font-mono text-small">{item.method}</TableCell>
+        <TableCell className="font-mono text-small">{item.url}</TableCell>
         <TableCell className="font-mono">{item.status}</TableCell>
         <TableCell>{item.latencyMs} ms</TableCell>
-        <TableCell className="font-mono text-xs">{item.endpointRef ?? "—"}</TableCell>
+        <TableCell className="font-mono text-small">{item.endpointRef ?? "—"}</TableCell>
         <TableCell className="text-right">
           <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             {open ? "Hide" : "Details"}
@@ -158,11 +158,11 @@ function Snippet({
   data: { headers: Record<string, string>; bodySnippet: string; truncated: boolean };
 }) {
   return (
-    <div className="rounded-md border p-3">
-      <p className="mb-1 text-xs font-medium text-muted-foreground">
+    <div className="rounded-base border p-3">
+      <p className="mb-1 text-small font-medium text-muted">
         {title} {data.truncated && <Badge variant="secondary">truncated</Badge>}
       </p>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(data, null, 2)}</pre>
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-small">{JSON.stringify(data, null, 2)}</pre>
     </div>
   );
 }

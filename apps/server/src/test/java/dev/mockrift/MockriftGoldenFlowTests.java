@@ -121,6 +121,14 @@ class MockriftGoldenFlowTests {
 
     byte[] aiBody = chatBody(example("scenario.json")).getBytes(StandardCharsets.UTF_8);
     aiProvider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    aiProvider.createContext("/v1/models", exchange -> {
+      exchange.getRequestBody().readAllBytes();
+      byte[] models = "{\"data\":[{\"id\":\"test-model\"}]}".getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().add("Content-Type", "application/json");
+      exchange.sendResponseHeaders(200, models.length);
+      exchange.getResponseBody().write(models);
+      exchange.close();
+    });
     aiProvider.createContext("/v1/chat/completions", exchange -> {
       exchange.getRequestBody().readAllBytes();
       exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -263,10 +271,13 @@ class MockriftGoldenFlowTests {
     start();
     try {
       // A. AI draft -> review -> publish (revision 1)
-      HttpResponse<String> settings = mgmt("PUT", "/api/v1/ai/settings",
-          "{\"baseUrl\":\"http://127.0.0.1:" + aiPort + "/v1\",\"model\":\"test-model\","
-              + "\"apiKey\":\"test-key-not-real\",\"consent\":true}");
-      assertThat(settings.statusCode()).as(settings.body()).isEqualTo(200);
+      HttpResponse<String> provider = mgmt("POST", "/api/v1/ai/providers",
+          "{\"type\":\"openai-compatible\",\"name\":\"golden\",\"baseUrl\":\"http://127.0.0.1:" + aiPort
+              + "/v1\",\"apiKey\":\"test-key-not-real\"}");
+      assertThat(provider.statusCode()).as(provider.body()).isEqualTo(201);
+      HttpResponse<String> defaults = mgmt("PUT", "/api/v1/ai/defaults",
+          "{\"providerId\":\"" + json(provider.body()).get("id").asText() + "\",\"model\":\"test-model\"}");
+      assertThat(defaults.statusCode()).as(defaults.body()).isEqualTo(200);
       ObjectNode promptBody = mapper.createObjectNode().put("prompt", PROMPT);
       HttpResponse<String> proposal = mgmt("POST", "/api/v1/ai/drafts", promptBody.toString());
       assertThat(proposal.statusCode()).as(proposal.body()).isEqualTo(200);

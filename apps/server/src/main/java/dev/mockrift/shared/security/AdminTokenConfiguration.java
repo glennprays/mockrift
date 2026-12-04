@@ -7,20 +7,21 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 
-/** Scopes the admin-token filter to the Tomcat management paths; the WireMock mock port is untouched. */
+/** Scopes the access filter to the Tomcat management paths; the WireMock mock port is untouched. */
 @Configuration
 public class AdminTokenConfiguration {
 
   @Bean
-  FilterRegistrationBean<AdminTokenFilter> adminTokenFilter(
-      @Value("${mockrift.security.admin-token:}") String token) {
-    FilterRegistrationBean<AdminTokenFilter> registration = new FilterRegistrationBean<>(new AdminTokenFilter(token));
+  FilterRegistrationBean<AccessFilter> accessFilter(AccessPolicy policy, SessionService sessions,
+      ApiTokenService tokens) {
+    FilterRegistrationBean<AccessFilter> registration =
+        new FilterRegistrationBean<>(new AccessFilter(policy, sessions, tokens));
     registration.addUrlPatterns("/api/*", "/actuator/*");
     registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
     return registration;
   }
 
-  /** Runs after the token filter so an unauthenticated oversized request gets 401, not 413. */
+  /** Runs after the access filter so an unauthenticated oversized request gets 401, not 413. */
   @Bean
   FilterRegistrationBean<RequestBodySizeFilter> requestBodySizeFilter(
       @Value("${mockrift.security.max-body-bytes:5242880}") long maxBytes) {

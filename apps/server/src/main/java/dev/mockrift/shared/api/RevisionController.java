@@ -91,7 +91,16 @@ public class RevisionController {
   }
 
   @PostMapping("/drafts/{revision}/publish")
-  public ResponseEntity<RevisionDto> publish(@PathVariable UUID id, @PathVariable int revision) {
-    return ResponseEntity.ok(RevisionDto.from(service.publish(id, revision)));
+  public ResponseEntity<RevisionDto> publish(@PathVariable UUID id, @PathVariable int revision,
+      @RequestBody(required = false) PublishRequest request) {
+    return ResponseEntity.ok(RevisionDto.from(service.publish(id, revision, request == null ? null : request.confirmChecksum())));
+  }
+
+  public record PublishRequest(String confirmChecksum) {}
+
+  /** Says whether publishing keeps items (hot) or clears them (state), and lists what changed. Mutates nothing. */
+  @GetMapping("/drafts/{revision}/publish-preview")
+  public SandboxService.PublishPreview preview(@PathVariable UUID id, @PathVariable int revision) {
+    return service.previewPublish(id, revision);
   }
 }

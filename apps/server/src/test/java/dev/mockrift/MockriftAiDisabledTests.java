@@ -17,7 +17,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Without MOCKRIFT_SECRET_KEY the AI settings are disabled and everything else still works (ADR-0010). */
+/** With no provider configured the AI endpoints answer AI_NOT_CONFIGURED and everything else still works (ADR-0010). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 class MockriftAiDisabledTests {
@@ -33,7 +33,6 @@ class MockriftAiDisabledTests {
     registry.add("mockrift.mock-listener.port", () -> 0);
     registry.add("mockrift.simulation.worker.enabled", () -> "false");
     registry.add("mockrift.callbacks.worker.enabled", () -> "false");
-    registry.add("mockrift.security.secret-key", () -> "");
   }
 
   @Autowired Environment env;
@@ -54,16 +53,11 @@ class MockriftAiDisabledTests {
 
   @Test
   void aiIsDisabledButManualPathWorks() throws Exception {
-    assertThat(mapper.readTree(mgmt("GET", "/api/v1/ai/settings", null).body()).get("encryptionAvailable").asBoolean())
-        .isFalse();
-
-    HttpResponse<String> put = mgmt("PUT", "/api/v1/ai/settings", "{\"baseUrl\":\"http://127.0.0.1:9/v1\",\"apiKey\":\"k\"}");
-    assertThat(put.statusCode()).isEqualTo(409);
-    assertThat(mapper.readTree(put.body()).path("error").path("code").asText()).isEqualTo("SECRET_KEY_MISSING");
+    assertThat(mapper.readTree(mgmt("GET", "/api/v1/ai/config", null).body()).get("providers")).isEmpty();
 
     HttpResponse<String> gen = mgmt("POST", "/api/v1/ai/drafts", "{\"prompt\":\"x\"}");
     assertThat(gen.statusCode()).isEqualTo(409);
-    assertThat(mapper.readTree(gen.body()).path("error").path("code").asText()).isEqualTo("AI_NOT_CONFIGURED");
+    assertThat(mapper.readTree(gen.body()).path("error").path("code").asText()).isEqualTo("NO_MODEL");
 
     String created = mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"ai-off\"}").body();
     String id = mapper.readTree(created).get("id").asText();

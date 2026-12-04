@@ -4,6 +4,208 @@
  */
 
 export interface paths {
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Restore the browser session
+         * @description Always 200; signedIn tells the UI whether to show sign-in or the workbench.
+         */
+        get: operations["getSession"];
+        put?: never;
+        /**
+         * Sign in with the team password and a display name
+         * @description Sets an HttpOnly, SameSite=Lax session cookie (Secure except on plain HTTP to loopback) and returns the CSRF token to send as X-CSRF-Token on writes.
+         */
+        post: operations["signIn"];
+        /** Sign out */
+        delete: operations["signOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the team password; every session ends */
+        put: operations["changeTeamPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/sign-out-everyone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End every browser session */
+        post: operations["signOutEveryone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List API tokens (never their secrets) */
+        get: operations["listApiTokens"];
+        put?: never;
+        /** Create a named API token; the secret is shown once */
+        post: operations["createApiToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke an API token */
+        delete: operations["revokeApiToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server name and public base URL of the mock listener */
+        get: operations["getServerInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Starting-point templates for a new mock */
+        get: operations["listTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/slug-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview the address derived from a name */
+        get: operations["checkSlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a mock and its first draft from a template
+         * @description The draft is always created. A receiver host that is not on the operator allowlist is reported in problems (RECEIVER_NOT_ALLOWED with a pointer) and blocks publishing until fixed.
+         */
+        post: operations["createMockFromTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/from-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a mock and its first draft from an OpenAPI or Mockrift document
+         * @description The document is converted first; one that cannot be imported creates nothing.
+         */
+        post: operations["createMockFromImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Activity trail, newest first */
+        get: operations["listActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -188,8 +390,205 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate and publish a draft */
+        /**
+         * Validate and publish a draft
+         * @description A hot change keeps the run and its items. A state change (states or transitions) clears them, so when items exist the call is refused with PUBLISH_NEEDS_CONFIRMATION unless confirmChecksum equals the checksum from publish-preview.
+         */
         post: operations["publishDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/drafts/{revision}/publish-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        /** Say what publishing a draft would do, without doing it */
+        get: operations["previewPublish"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/faults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every fault switch across all mocks */
+        get: operations["listAllFaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/faults/{faultId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faultId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch a fault on or off; takes effect within a second, no publish and no reset */
+        put: operations["setFault"];
+        post?: never;
+        /** Delete a fault switch */
+        delete: operations["deleteFault"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fault-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The exact rules each fault preset applies */
+        get: operations["listFaultPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/faults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        /** Fault switches of one mock */
+        get: operations["listFaults"];
+        put?: never;
+        /** Create a fault switch (off until switched on) */
+        post: operations["createFault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/fault-presets/{preset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                preset: "flaky_provider" | "full_outage" | "slow_day" | "all_off";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a preset to one mock */
+        post: operations["applyFaultPreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calls, state changes and webhooks across mocks, newest first
+         * @description Limited to the request-log retention window.
+         */
+        get: operations["listTraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/receivers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hosts webhooks may be sent to; set by the server operator, read only */
+        get: operations["listReceivers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/requests/{requestId}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                requestId: number;
+            };
+            cookie?: never;
+        };
+        /** Why a recorded call did or did not match, judged against the live revision */
+        get: operations["explainRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/deliveries/{eventId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Every attempt of one webhook event with the headers the receiver saw
+         * @description The signature is recomputed from the mock's current signing secret.
+         */
+        get: operations["listDeliveryAttempts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -331,6 +730,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{id}/signing-secret/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate a new signing secret; returned once
+         * @description Deliveries sign with the secret current at send time.
+         */
+        post: operations["rotateSigningSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{id}/callback-signing-secret": {
         parameters: {
             query?: never;
@@ -341,7 +762,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set or rotate the write-only callback signing secret */
+        /** Set the write-only callback signing secret (legacy; prefer rotate) */
         put: operations["setCallbackSigningSecret"];
         post?: never;
         delete?: never;
@@ -369,20 +790,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ai/settings": {
+    "/api/v1/ai/config": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get the AI provider settings (the API key is never returned) */
-        get: operations["getAiSettings"];
-        /** Save the AI provider settings */
-        put: operations["saveAiSettings"];
+        /** Connected model providers and the defaults new conversations use (keys are never returned) */
+        get: operations["getAiConfig"];
+        put?: never;
         post?: never;
-        /** Remove the AI provider settings and stored key */
-        delete: operations["clearAiSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect a model provider; validated with one cheap call before it is stored */
+        post: operations["createAiProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a provider's key, base URL or name; revalidated before it is stored */
+        put: operations["updateAiProvider"];
+        post?: never;
+        /** Remove a provider and its stored key */
+        delete: operations["deleteAiProvider"];
         options?: never;
         head?: never;
         patch?: never;
@@ -395,10 +851,147 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the provider's models (also the connection test) */
+        /** Models of every connected provider, with whether each takes an effort setting */
         get: operations["listAiModels"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the provider, model and effort new conversations start with */
+        put: operations["setAiDefaults"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/tool-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the agent may do, per tool */
+        get: operations["listAgentToolSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/tool-settings/{tool}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set an act tool to ask every time or allow */
+        put: operations["setAgentToolSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/agent/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an agent conversation scoped to this mock
+         * @description Provider, model and effort default to the stored defaults; the conversation remembers them.
+         */
+        post: operations["createAgentConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** A conversation with its messages and the actions still waiting for a decision */
+        get: operations["getAgentConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message and run the turn until it finishes or needs an approval
+         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Act tools never run before a decision (or an explicit allow setting).
+         */
+        post: operations["sendAgentMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/actions/{actionId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow or deny one pending action; the turn continues once every pending action of the step is decided */
+        post: operations["decideAgentAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -439,31 +1032,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ai/chat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ask a free-form question about the API or Mockrift (single turn, nothing is persisted) */
-        post: operations["aiChat"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Session: {
+            /** @description Shown on the sign-in page and in the top bar. */
+            serverName: string;
+            authRequired: boolean;
+            signedIn: boolean;
+            displayName?: string | null;
+            csrfToken?: string | null;
+        };
+        ApiToken: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Last four characters of the token. */
+            hint: string;
+            createdBy: string;
+            createdAt: string;
+            lastUsedAt?: string | null;
+            revokedAt?: string | null;
+        };
+        Template: {
+            id: string;
+            title: string;
+            summary: string;
+            needsReceiver: boolean;
+        };
+        StartedMock: {
+            mock: components["schemas"]["CreatedSandbox"];
+            /** @description Plain-language notes about what an import skipped. */
+            warnings: string[];
+            /** @description Pointer-anchored problems in the new draft. */
+            problems: components["schemas"]["ValidationError"][];
+        };
+        ActivityEntry: {
+            /** Format: int64 */
+            id: number;
+            occurredAt: string;
+            /** @enum {string} */
+            actorKind: "user" | "token" | "admin-token" | "agent" | "system" | "local";
+            actorName: string;
+            approvedBy?: string | null;
+            action: string;
+            /** Format: uuid */
+            mockId?: string | null;
+            mockSlug?: string | null;
+            details: {
+                [key: string]: unknown;
+            };
+        };
+        CreatedSandbox: components["schemas"]["Sandbox"] & {
+            /** @description Shown exactly once; rotate to get a new one. */
+            signingSecret: string;
+        };
         Health: {
             status: string;
         };
         Sandbox: {
+            /** @description Latest published revision while the mock is active; null when never published or archived. */
+            liveRevision?: number | null;
+            /** @description Open draft revision, if any. */
+            draftRevision?: number | null;
             /** Format: uuid */
             id: string;
             slug: string;
@@ -489,6 +1121,107 @@ export interface components {
         CreateDraftRequest: {
             /** @description Copy this revision's definition; omitted starts from an empty definition. */
             fromRevision?: number;
+        };
+        TrafficPage: {
+            items: components["schemas"]["TrafficRow"][];
+            hasMore: boolean;
+            /** Format: int64 */
+            retentionHours: number;
+        };
+        TrafficRow: {
+            /** @enum {string} */
+            kind: "call" | "state" | "webhook";
+            /** @description Request id for a call */
+            key: string;
+            /** Format: uuid */
+            mockId: string;
+            mockName: string;
+            mockSlug: string;
+            /** Format: date-time */
+            at: string;
+            /** @description HTTP method */
+            label: string;
+            /** @description URL */
+            detail: string;
+            /** @description From and to for a state change */
+            state?: string | null;
+            code?: number | null;
+            ms?: number | null;
+            matched?: boolean | null;
+            errorCode?: string | null;
+        };
+        PublishPreview: {
+            /** @enum {string} */
+            classification: "hot" | "state";
+            changes: {
+                /** @enum {string} */
+                kind: "HOT" | "STATE";
+                pointer: string;
+                summary: string;
+            }[];
+            liveItems: number;
+            needsConfirmation: boolean;
+            checksum: string;
+            liveRevision?: number | null;
+        };
+        Fault: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            mockName: string;
+            mockSlug: string;
+            /** @description Null covers every endpoint of the mock */
+            endpointRef?: string | null;
+            /** @enum {string} */
+            kind: "status" | "delay" | "timeout" | "reset" | "duplicate" | "suppress_delivery" | "webhook_before_response";
+            /** @enum {string} */
+            rule: "every_nth" | "percent" | "next_n";
+            n: number;
+            statusCode?: number | null;
+            delayMs?: number | null;
+            preset?: string | null;
+            on: boolean;
+            switchedBy?: string | null;
+            /** Format: date-time */
+            switchedAt?: string | null;
+            /** Format: date-time */
+            autoOffAt?: string | null;
+            description: string;
+            /**
+             * Format: int64
+             * @description Calls counted in the active run
+             */
+            served: number;
+            /**
+             * Format: int64
+             * @description Calls the fault changed in the active run
+             */
+            fired: number;
+        };
+        FaultSpec: {
+            endpointRef?: string | null;
+            /** @enum {string} */
+            kind: "status" | "delay" | "timeout" | "reset" | "duplicate" | "suppress_delivery" | "webhook_before_response";
+            /** @enum {string} */
+            rule: "every_nth" | "percent" | "next_n";
+            n?: number;
+            statusCode?: number | null;
+            delayMs?: number | null;
+            autoOffMinutes?: number | null;
+        };
+        FaultPresets: {
+            presets?: {
+                [key: string]: {
+                    label?: string;
+                    kind?: string;
+                    rule?: string;
+                    n?: number;
+                }[];
+            };
+        };
+        FaultList: {
+            items?: components["schemas"]["Fault"][];
         };
         Revision: {
             /** Format: uuid */
@@ -656,24 +1389,118 @@ export interface components {
             items: components["schemas"]["Instance"][];
             total: number;
         };
-        AiSettings: {
+        AiProvider: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "openai-compatible" | "anthropic" | "openai" | "google";
+            name: string;
+            /** @description Only openai-compatible providers have one */
             baseUrl?: string | null;
-            model?: string | null;
-            apiKeySet: boolean;
-            consentGiven: boolean;
-            encryptionAvailable: boolean;
-            ready: boolean;
+            keyLast4: string;
+            /** @enum {string} */
+            status: "connected" | "error";
+            statusMessage?: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
-        AiSettingsRequest: {
-            baseUrl: string;
-            model?: string | null;
-            /** @description Omit to keep the stored key (cleared when baseUrl changes) */
+        AiProviderRequest: {
+            /** @enum {string} */
+            type: "openai-compatible" | "anthropic" | "openai" | "google";
+            name: string;
+            baseUrl?: string | null;
+            apiKey: string;
+        };
+        AiProviderUpdate: {
+            name?: string;
+            baseUrl?: string;
             apiKey?: string;
-            /** @default false */
-            consent: boolean;
         };
-        AiModelList: {
-            models: string[];
+        AiDefaults: {
+            /** Format: uuid */
+            providerId?: string | null;
+            model?: string | null;
+            /** @enum {string|null} */
+            effort?: "low" | "medium" | "high" | null;
+        };
+        AiConfig: {
+            providers: components["schemas"]["AiProvider"][];
+            defaults: components["schemas"]["AiDefaults"];
+            encryptionAvailable: boolean;
+        };
+        AiModel: {
+            /** Format: uuid */
+            providerId: string;
+            providerName: string;
+            id: string;
+            supportsEffort: boolean;
+        };
+        AgentToolSetting: {
+            tool: string;
+            label: string;
+            /** @enum {string} */
+            kind: "read" | "act";
+            /** @enum {string} */
+            mode: "ask" | "allow";
+            /** @description Reset state always asks */
+            canAllow: boolean;
+        };
+        AgentConversation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            /** Format: uuid */
+            providerId?: string | null;
+            model: string;
+            /** @enum {string|null} */
+            effort?: "low" | "medium" | "high" | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AgentMessage: {
+            seq: number;
+            /** @enum {string} */
+            role: "user" | "assistant" | "action";
+            text: string;
+            /** Format: date-time */
+            at: string;
+        };
+        PendingAction: {
+            /** Format: uuid */
+            id: string;
+            tool: string;
+            /** @description What the action does */
+            summary: string;
+            arguments?: {
+                [key: string]: unknown;
+            };
+            /** @description For edit_draft */
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description For edit_draft */
+            after?: {
+                [key: string]: unknown;
+            } | null;
+            /** @enum {string} */
+            status: "pending" | "allowed" | "denied" | "expired" | "failed" | "done";
+            result?: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        AgentTurn: {
+            conversation: components["schemas"]["AgentConversation"];
+            messages: components["schemas"]["AgentMessage"][];
+            pending: components["schemas"]["PendingAction"][];
+            /** @enum {string} */
+            stopped: "done" | "approval_required" | "limit";
+            notice?: string | null;
+        };
+        AgentConversationDetail: {
+            conversation: components["schemas"]["AgentConversation"];
+            messages: components["schemas"]["AgentMessage"][];
+            pending: components["schemas"]["PendingAction"][];
         };
         AiDraftRequest: {
             prompt: string;
@@ -695,20 +1522,9 @@ export interface components {
             model: string;
             attempts: number;
         };
-        AiChatRequest: {
-            prompt: string;
-            /** @description Optional current draft definition, sent so the model can answer questions about it. */
-            definition?: {
-                [key: string]: unknown;
-            };
-        };
-        ChatReply: {
-            answer: string;
-            model: string;
-        };
     };
     responses: {
-        /** @description Admin token missing or invalid (only when MOCKRIFT_ADMIN_TOKEN is configured) */
+        /** @description Authentication missing or invalid (only when a team password or admin token is configured) */
         Unauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -805,6 +1621,410 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current session state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description INVALID_CREDENTIALS */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            /** @description TOO_MANY_ATTEMPTS; Retry-After says how long to wait */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    signOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session invalidated and cookie cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CSRF_REJECTED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    changeTeamPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currentPassword: string;
+                    newPassword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Password changed; all sessions invalidated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description PASSWORD_INCORRECT, CSRF_REJECTED, or the caller is an API token */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    signOutEveryone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Number of sessions ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signedOut: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listApiTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tokens, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ApiToken"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        token: components["schemas"]["ApiToken"];
+                        secret: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    revokeApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked (idempotent) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getServerInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server facts for the UI */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        serverName: string;
+                        /** @description Mock URLs are this value plus /s/{slug}. */
+                        listenerBaseUrl: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The five synthetic templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Template"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    checkSlug: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The derived address, whether it is free, and the first free alternative */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        slug: string;
+                        available: boolean;
+                        suggestion: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createMockFromTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    templateId: string;
+                    name: string;
+                    receiverUrl?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedMock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createMockFromImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    content: string;
+                    /** @enum {string} */
+                    format?: "auto" | "mockrift" | "openapi";
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedMock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listActivity: {
+        parameters: {
+            query?: {
+                mock?: string;
+                /** @description Id of the last entry of the previous page. */
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ActivityEntry"][];
+                        /**
+                         * Format: int64
+                         * @description Pass as before for the next page; -1 when there are no more.
+                         */
+                        next: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -865,13 +2085,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Sandbox created */
+            /** @description Sandbox created; the generated signing secret is returned this once */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Sandbox"];
+                    "application/json": components["schemas"]["CreatedSandbox"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -1110,7 +2330,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    confirmChecksum?: string;
+                };
+            };
+        };
         responses: {
             /** @description The published revision */
             200: {
@@ -1125,6 +2351,327 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    previewPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Classification (hot keeps items, state clears them), the changes, and a checksum to confirm with */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishPreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAllFaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fault switches with their state and counts for the active run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setFault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    on: boolean;
+                    autoOffMinutes?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The updated switch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteFault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFaultPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presets by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultPresets"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listFaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fault switches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaultSpec"];
+            };
+        };
+        responses: {
+            /** @description The new switch */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    applyFaultPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                preset: "flaky_provider" | "full_outage" | "slow_day" | "all_off";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resulting switches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTraffic: {
+        parameters: {
+            query?: {
+                mockId?: string;
+                kind?: "all" | "call" | "state" | "webhook";
+                /** @description Calls that matched no endpoint; excludes state changes and webhooks */
+                unmatched?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the feed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listReceivers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Allowed receiver hosts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowedHosts: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    explainRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                requestId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The closest endpoint and the rules that failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        matched: boolean;
+                        closestEndpoint?: string | null;
+                        reasons: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDeliveryAttempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempts, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        eventId: string;
+                        payload: string;
+                        items: {
+                            attemptId: string;
+                            /** Format: date-time */
+                            startedAt: string;
+                            outcome: string;
+                            responseCode?: number | null;
+                            /** Format: int64 */
+                            durationMs?: number | null;
+                            headers: {
+                                [key: string]: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getActiveRun: {
@@ -1334,6 +2881,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    rotateSigningSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signingSecret: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     setCallbackSigningSecret: {
         parameters: {
             query?: never;
@@ -1393,7 +2966,7 @@ export interface operations {
             502: components["responses"]["BadGateway"];
         };
     };
-    getAiSettings: {
+    getAiConfig: {
         parameters: {
             query?: never;
             header?: never;
@@ -1402,19 +2975,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current settings */
+            /** @description Providers and defaults */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AiSettings"];
+                    "application/json": components["schemas"]["AiConfig"];
                 };
             };
             401: components["responses"]["Unauthorized"];
         };
     };
-    saveAiSettings: {
+    createAiProvider: {
         parameters: {
             query?: never;
             header?: never;
@@ -1423,34 +2996,67 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AiSettingsRequest"];
+                "application/json": components["schemas"]["AiProviderRequest"];
             };
         };
         responses: {
-            /** @description Settings saved */
-            200: {
+            /** @description The connected provider */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AiSettings"];
+                    "application/json": components["schemas"]["AiProvider"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["AiProviderFailed"];
         };
     };
-    clearAiSettings: {
+    updateAiProvider: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiProviderUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated provider */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            502: components["responses"]["AiProviderFailed"];
+        };
+    };
+    deleteAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Settings removed */
+            /** @description Removed */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1458,6 +3064,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listAiModels: {
@@ -1469,17 +3076,224 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Model ids, sorted */
+            /** @description Models */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AiModelList"];
+                    "application/json": {
+                        items: components["schemas"]["AiModel"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setAiDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDefaults"];
+            };
+        };
+        responses: {
+            /** @description The stored defaults */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDefaults"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentToolSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per tool; reading is always allowed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentToolSetting"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setAgentToolSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "ask" | "allow";
+                };
+            };
+        };
+        responses: {
+            /** @description The stored setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentToolSetting"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    providerId?: string | null;
+                    model?: string | null;
+                    /** @enum {string|null} */
+                    effort?: "low" | "medium" | "high" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The conversation */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendAgentMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What the turn produced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTurn"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["AiProviderFailed"];
+        };
+    };
+    decideAgentAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    allow: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What the turn produced after the decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTurn"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             502: components["responses"]["AiProviderFailed"];
         };
@@ -1539,34 +3353,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
-            502: components["responses"]["AiProviderFailed"];
-        };
-    };
-    aiChat: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiChatRequest"];
-            };
-        };
-        responses: {
-            /** @description The model's answer */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChatReply"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
             502: components["responses"]["AiProviderFailed"];
         };
     };

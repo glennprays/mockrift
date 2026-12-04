@@ -31,10 +31,15 @@ public class FaultExtension implements ResponseDefinitionTransformerV2 {
 
   private static final Logger log = LoggerFactory.getLogger(FaultExtension.class);
 
-  private final FaultCounterRepository counters;
+  /** Header on every faulted response that can carry one; network-level faults are recorded in Traffic instead. */
+  public static final String FAULT_HEADER = "Mockrift-Fault";
 
-  public FaultExtension(FaultCounterRepository counters) {
+  private final FaultCounterRepository counters;
+  private final dev.mockrift.simulation.faults.FaultSwitchService switches;
+
+  public FaultExtension(FaultCounterRepository counters, dev.mockrift.simulation.faults.FaultSwitchService switches) {
     this.counters = counters;
+    this.switches = switches;
   }
 
   @Override
@@ -61,13 +66,32 @@ public class FaultExtension implements ResponseDefinitionTransformerV2 {
       String endpointRef = (String) plan.get("endpointRef");
       long seed = ((Number) plan.get("seed")).longValue();
       List<Map<String, Object>> steps = (List<Map<String, Object>>) plan.get("steps");
-      long n = counters.next(runId, endpointRef);
-      Map<String, Object> step = pick(plan, steps, seed, endpointRef, n);
-      if (step == null) {
-        return def;
+      Map<String, Object> step = null;
+      if (!steps.isEmpty()) {
+        long n = counters.next(runId, endpointRef);
+        step = pick(plan, steps, seed, endpointRef, n);
       }
-      String kind = (String) step.get("kind");
-      if ("none".equals(kind)) {
+      String kind = step == null ? "none" : (String) step.get("kind");
+      String source = "revision";
+      // Runtime switches (ADR-0013) are resolved on every matching request and override the revision profile.
+      var runtime = plan.get("sandboxId") instanceof String sid
+          ? switches.decideHttp(UUID.fromString(sid), endpointRef, runId, seed) : java.util.Optional.<dev.mockrift.simulation.faults.FaultSwitchService.Decision>empty();
+      if (runtime.isPresent()) {
+        var d = runtime.get();
+        step = new java.util.LinkedHashMap<>();
+        switch (d.kind()) {
+          case STATUS -> { step.put("kind", "status"); step.put("status", d.statusCode() == null ? 503 : d.statusCode()); }
+          case DELAY -> { step.put("kind", "delay"); step.put("delayMs", d.delayMs() == null ? 2000 : d.delayMs()); }
+          case TIMEOUT -> { step.put("kind", "timeout"); step.put("delayMs", d.delayMs() == null ? DEFAULT_TIMEOUT_MS : d.delayMs()); }
+          case RESET -> step.put("kind", "connection_reset");
+          default -> step = null;
+        }
+        if (step != null) {
+          kind = (String) step.get("kind");
+          source = "runtime";
+        }
+      }
+      if (step == null || "none".equals(kind)) {
         return def;
       }
       boolean create = Boolean.TRUE.equals(plan.get("create"));
@@ -96,7 +120,10 @@ public class FaultExtension implements ResponseDefinitionTransformerV2 {
           return def;
         }
       }
-      event.appendSubEvent(SUB_EVENT, Map.of("kind", kind, "index", n));
+      event.appendSubEvent(SUB_EVENT, Map.of("kind", kind, "source", source));
+      if (!network) {
+        b.withHeader(FAULT_HEADER, kind);
+      }
       if (create) {
         boolean commit = "timeout".equals(kind)
             || (network && Boolean.TRUE.equals(step.get("commit")));

@@ -4,9 +4,9 @@ export function describeError(code: string | null | undefined): string | null {
   if (code.startsWith("HTTP_")) return `Receiver answered ${code.slice(5)}`;
   switch (code) {
     case "BLOCKED":
-      return "Destination not allowed: add the host to MOCKRIFT_CALLBACKS_ALLOWED_HOSTS (link-local and metadata addresses are always refused)";
+      return "Not delivered: receiver host is not on the allowed list. Ask the server operator to add it.";
     case "SIGNING_SECRET_MISSING":
-      return "Not sent: set a signing secret above";
+      return "Not sent: this mock has no signing secret. Rotate it in Webhooks.";
     case "TIMEOUT":
       return "Receiver did not answer in time";
     case "CONNECT_FAILED":

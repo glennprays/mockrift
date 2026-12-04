@@ -36,7 +36,7 @@ class AdminTokenBindEnforcerTests {
   @Test
   void tokenlessAllInterfacesBindFailsStartup() {
     assertThatThrownBy(() -> start("0.0.0.0", "").close())
-        .hasStackTraceContaining("MOCKRIFT_ADMIN_TOKEN is required when server.address is not loopback");
+        .hasStackTraceContaining("a team password (MOCKRIFT_TEAM_PASSWORD) or admin token is required");
   }
 
   @Test

@@ -78,6 +78,11 @@ public class ServingService {
    * has no published revision.
    */
   public void installSandbox(UUID sandboxId) {
+    installSandbox(sandboxId, false);
+  }
+
+  /** keepState: a hot publish; the active run and its instances stay and are rebound to the new revision. */
+  public void installSandbox(UUID sandboxId, boolean keepState) {
     Sandbox sandbox = sandboxes.findById(sandboxId).orElse(null);
     SandboxRevision latest = sandbox == null || sandbox.isArchived()
         ? null
@@ -90,7 +95,7 @@ public class ServingService {
       removeSandbox(sandboxId);
       return;
     }
-    SimulationRun run = runs.ensureActiveRun(sandboxId, latest.getId());
+    SimulationRun run = keepState ? runs.rebindActiveRun(sandboxId, latest.getId()) : runs.ensureActiveRun(sandboxId, latest.getId());
     replaceStubs(sandbox, latest, run);
   }
 
@@ -266,8 +271,8 @@ public class ServingService {
 
     // Entity endpoints carry their compiled plan (bound to this run) as a stub
     // parameter; InstanceStateExtension runs only on stubs naming it.
-    Map<String, Object> plan = EntityPlan.forEndpoint(definition, ep, runId, endpointRef);
-    Map<String, Object> faultPlan = endpointRef == null ? null : FaultPlan.forEndpoint(ep, runId, seed, endpointRef);
+    Map<String, Object> plan = EntityPlan.forEndpoint(definition, ep, runId, sandboxId, endpointRef);
+    Map<String, Object> faultPlan = endpointRef == null ? null : FaultPlan.forEndpoint(ep, runId, sandboxId, seed, endpointRef);
     // WireMock runs transformers in registration order (fault before instance state); names here only select them.
     List<String> transformers = new ArrayList<>();
     if (faultPlan != null) {

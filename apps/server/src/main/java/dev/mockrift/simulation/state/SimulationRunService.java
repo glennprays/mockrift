@@ -20,10 +20,12 @@ public class SimulationRunService {
   private final dev.mockrift.simulation.delivery.OutboxRepository outbox;
   private final TransactionTemplate tx;
   private final Clock clock;
+  private final dev.mockrift.activity.ActivityService activity;
 
   public SimulationRunService(SimulationRunRepository runs, ScheduledTransitionRepository transitions,
       dev.mockrift.simulation.delivery.OutboxRepository outbox,
-      TransactionTemplate tx, Clock clock) {
+      TransactionTemplate tx, Clock clock, dev.mockrift.activity.ActivityService activity) {
+    this.activity = activity;
     this.runs = runs;
     this.transitions = transitions;
     this.outbox = outbox;
@@ -46,6 +48,18 @@ public class SimulationRunService {
     });
   }
 
+  /** Keeps the ACTIVE run (instances, counters, seed) and points it at a new revision; starts one if none is active. */
+  public SimulationRun rebindActiveRun(UUID sandboxId, UUID revisionId) {
+    return tx.execute(status -> {
+      runs.lockSandbox(sandboxId);
+      if (runs.findActive(sandboxId).isEmpty()) {
+        return ensureActiveRun(sandboxId, revisionId);
+      }
+      runs.rebind(sandboxId, revisionId);
+      return runs.findActive(sandboxId).orElseThrow();
+    });
+  }
+
   private static long randomSeed() {
     return new java.security.SecureRandom().nextLong() & Long.MAX_VALUE;
   }
@@ -64,6 +78,7 @@ public class SimulationRunService {
       endRun(sandboxId, now);
       runs.insert(UUID.randomUUID(), sandboxId, current.revisionId(), seed != null ? seed : randomSeed(),
           current.id(), now);
+      activity.record("state.reset", sandboxId, seed == null ? java.util.Map.of() : java.util.Map.of("seed", seed));
       return runs.findActive(sandboxId).orElseThrow();
     });
   }

@@ -32,6 +32,7 @@ public class DeliveryWorker {
   private final DeliveryRepository jobs;
   private final CallbackClient client;
   private final CallbackSigner signer;
+  private final dev.mockrift.simulation.faults.FaultSwitchService faults;
   private final TransactionTemplate tx;
   private final Clock clock;
   private final int batchSize;
@@ -40,7 +41,9 @@ public class DeliveryWorker {
 
   public DeliveryWorker(DeliveryRepository jobs, CallbackClient client, CallbackSigner signer, TransactionTemplate tx,
       Clock clock, @Value("${mockrift.callbacks.worker.batch-size:10}") int batchSize,
-      @Value("${mockrift.callbacks.worker.lease-ms:60000}") long leaseMs) {
+      @Value("${mockrift.callbacks.worker.lease-ms:60000}") long leaseMs,
+      dev.mockrift.simulation.faults.FaultSwitchService faults) {
+    this.faults = faults;
     this.jobs = jobs;
     this.client = client;
     this.signer = signer;
@@ -91,7 +94,13 @@ public class DeliveryWorker {
     headers.put("Mockrift-Timestamp", timestamp);
     var signature = signer.sign(job.sandboxId(), timestamp, job.payload());
     SendResult result;
-    if (signature.isEmpty()) {
+    // Runtime fault: the event is accepted and recorded but never put on the wire (webhook never sent).
+    boolean suppressed = job.duplicatesSent() == 0 && job.attempts() == 1
+        && faults.fireWebhookSide(job.sandboxId(), dev.mockrift.simulation.faults.FaultSwitch.Kind.SUPPRESS_DELIVERY,
+            job.runId(), job.seed());
+    if (suppressed) {
+      result = new SendResult(SendResult.Kind.TERMINAL, null, "SUPPRESSED_BY_FAULT");
+    } else if (signature.isEmpty()) {
       result = new SendResult(SendResult.Kind.RETRYABLE, null, "SIGNING_SECRET_MISSING");
     } else {
       headers.put("Mockrift-Signature", signature.get());
@@ -104,9 +113,17 @@ public class DeliveryWorker {
       jobs.insertAttempt(job.id(), attemptId, startedAt, finishedAt, result.kind().name(), result.httpStatus(),
           durationMs);
       boolean success = result.kind() == SendResult.Kind.SUCCESS;
-      if (job.duplicatesSent() > 0 || (success && job.duplicates() > 0)) {
+      // Duplicates come from the revision (webhooks[].duplicates) and from a runtime "duplicate webhook" switch.
+      int duplicates = job.duplicates();
+      if (success && job.duplicatesSent() == 0 && duplicates == 0
+          && faults.fireWebhookSide(job.sandboxId(), dev.mockrift.simulation.faults.FaultSwitch.Kind.DUPLICATE,
+              job.runId(), job.seed())) {
+        duplicates = 1;
+        jobs.raiseDuplicates(job.id(), duplicates);
+      }
+      if (job.duplicatesSent() > 0 || (success && duplicates > 0)) {
         // The logical event was delivered by the first success; later attempts are duplicates (ADR-0009).
-        boolean sendAnother = success && job.duplicatesSent() < job.duplicates();
+        boolean sendAnother = success && job.duplicatesSent() < Math.max(duplicates, job.duplicates());
         boolean ok = sendAnother
             ? jobs.finishDuplicate(job.id(), workerId, finishedAt)
             : jobs.finish(job.id(), workerId, "DONE", null, success ? null : result.errorCode());

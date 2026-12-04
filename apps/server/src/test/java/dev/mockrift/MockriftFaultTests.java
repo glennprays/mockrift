@@ -161,7 +161,7 @@ class MockriftFaultTests {
 
   private String readDef(String faults) {
     return "{\"schemaVersion\":\"0.3\",\"name\":\"f\",\"endpoints\":[{\"method\":\"GET\",\"path\":\"/ping\","
-        + "\"faults\":" + faults + ",\"response\":{\"status\":200,\"body\":\"ok\"}}]}";
+        + (faults.equals("{}") ? "" : "\"faults\":" + faults + ",") + "\"response\":{\"status\":200,\"body\":\"ok\"}}]}";
   }
 
   private HttpResponse<String> mgmt(String method, String path, String body, String... headers) throws Exception {
@@ -379,5 +379,146 @@ class MockriftFaultTests {
     assertThat(call("GET", "/s/f-log/ping").statusCode()).isEqualTo(503);
     JsonNode items = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/requests", null).body()).get("items");
     assertThat(items.get(0).at("/response/fault").asText()).isEqualTo("status");
+  }
+
+  // --- runtime fault switches (ADR-0013) ---
+
+  private JsonNode createFault(UUID id, String body) throws Exception {
+    HttpResponse<String> r = mgmt("POST", "/api/v1/sandboxes/" + id + "/faults", body);
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
+    return json(r.body());
+  }
+
+  private void setFault(String faultId, boolean on, Integer autoOffMinutes) throws Exception {
+    HttpResponse<String> r = mgmt("PUT", "/api/v1/faults/" + faultId,
+        "{\"on\":" + on + (autoOffMinutes == null ? "" : ",\"autoOffMinutes\":" + autoOffMinutes) + "}");
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+  }
+
+  @Test
+  void runtimeSwitchTakesEffectWithoutPublishAndTurnsOff() throws Exception {
+    UUID id = publish("f-rt", readDef("{}"));
+    assertThat(call("GET", "/s/f-rt/ping").statusCode()).isEqualTo(200);
+    JsonNode fault = createFault(id, "{\"kind\":\"status\",\"rule\":\"every_nth\",\"n\":1,\"statusCode\":503}");
+    assertThat(call("GET", "/s/f-rt/ping").statusCode()).as("created switches are off").isEqualTo(200);
+
+    setFault(fault.get("id").asText(), true, null);
+    assertThat(call("GET", "/s/f-rt/ping").statusCode()).isEqualTo(503);
+    assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/runs/active", null).statusCode()).isEqualTo(200);
+
+    setFault(fault.get("id").asText(), false, null);
+    assertThat(call("GET", "/s/f-rt/ping").statusCode()).isEqualTo(200);
+    assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions", null).body()).doesNotContain("\"revision\":2");
+  }
+
+  @Test
+  void runtimeSwitchAutoOffsAfterItsWindow() throws Exception {
+    UUID id = publish("f-auto", readDef("{}"));
+    JsonNode fault = createFault(id, "{\"kind\":\"status\",\"rule\":\"every_nth\",\"n\":1,\"statusCode\":502}");
+    setFault(fault.get("id").asText(), true, 5);
+    assertThat(call("GET", "/s/f-auto/ping").statusCode()).isEqualTo(502);
+    clock.advance(Duration.ofMinutes(6));
+    Thread.sleep(700); // outlasts the short switch cache
+    assertThat(call("GET", "/s/f-auto/ping").statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void runtimeDuplicateAndSuppressActOnDeliveries() throws Exception {
+    UUID dup = publish("f-rtdup", hookDef(0, "/rtdup"));
+    JsonNode d = createFault(dup, "{\"kind\":\"duplicate\",\"rule\":\"every_nth\",\"n\":1}");
+    setFault(d.get("id").asText(), true, null);
+    call("POST", "/s/f-rtdup/transfers");
+    clock.advance(Duration.ofSeconds(1));
+    transitionWorker.runOnce();
+    for (int i = 0; i < 4; i++) {
+      deliveryWorker.runOnce();
+    }
+    synchronized (received) {
+      assertThat(received.stream().filter(r -> r.path().equals("/rtdup")).count()).isEqualTo(2);
+    }
+
+    UUID sup = publish("f-rtsup", hookDef(0, "/rtsup"));
+    JsonNode x = createFault(sup, "{\"kind\":\"suppress_delivery\",\"rule\":\"every_nth\",\"n\":1}");
+    setFault(x.get("id").asText(), true, null);
+    call("POST", "/s/f-rtsup/transfers");
+    clock.advance(Duration.ofSeconds(1));
+    transitionWorker.runOnce();
+    for (int i = 0; i < 3; i++) {
+      deliveryWorker.runOnce();
+    }
+    synchronized (received) {
+      assertThat(received.stream().filter(r -> r.path().equals("/rtsup"))).isEmpty();
+    }
+    assertThat(jdbc.queryForMap("SELECT * FROM delivery_jobs WHERE url LIKE '%/rtsup'")).containsEntry("status", "DEAD").containsEntry("last_error_code", "SUPPRESSED_BY_FAULT");
+  }
+
+  @Test
+  void webhookBeforeResponseIsRefusedWhereItCannotApply() throws Exception {
+    UUID id = publish("f-wbr", hookDef(0, "/wbr")); // first transition waits 1000 ms: not immediate
+    HttpResponse<String> r = mgmt("POST", "/api/v1/sandboxes/" + id + "/faults",
+        "{\"kind\":\"webhook_before_response\",\"rule\":\"every_nth\",\"n\":1}");
+    assertThat(r.statusCode()).isEqualTo(409);
+    assertThat(r.body()).contains("FAULT_NOT_APPLICABLE");
+  }
+
+  // --- traffic read model ---
+
+  @Test
+  void trafficFeedMergesCallsStateChangesAndWebhooksNewestFirst() throws Exception {
+    UUID id = publish("f-feed", hookDef(0, "/feed"));
+    call("POST", "/s/f-feed/transfers");
+    call("GET", "/s/f-feed/not-a-route");
+    clock.advance(Duration.ofSeconds(1));
+    transitionWorker.runOnce();
+    deliveryWorker.runOnce();
+
+    JsonNode all = json(mgmt("GET", "/api/v1/traffic?mockId=" + id, null).body());
+    List<String> kinds = new ArrayList<>();
+    all.get("items").forEach(r -> kinds.add(r.get("kind").asText()));
+    assertThat(kinds).contains("call", "state", "webhook");
+    assertThat(all.get("items").get(0).get("mockSlug").asText()).isEqualTo("f-feed");
+
+    JsonNode hooks = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&kind=webhook", null).body());
+    assertThat(hooks.get("items")).hasSize(1);
+    assertThat(hooks.get("items").get(0).get("state").asText()).isEqualTo("DONE");
+
+    JsonNode unmatched = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&unmatched=true", null).body());
+    assertThat(unmatched.get("items")).hasSize(1);
+    assertThat(unmatched.get("items").get(0).get("matched").asBoolean()).isFalse();
+  }
+
+  @Test
+  void unmatchedCallExplainsItselfAndWebhookAttemptsCarrySignatureHeaders() throws Exception {
+    UUID id = publish("f-detail", hookDef(0, "/detail"));
+    call("GET", "/s/f-detail/transfers"); // wrong method for the only endpoint
+    JsonNode miss = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&unmatched=true", null).body()).get("items").get(0);
+    JsonNode why = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/requests/" + miss.get("key").asText() + "/explanation", null).body());
+    assertThat(why.get("matched").asBoolean()).isFalse();
+    assertThat(why.get("closestEndpoint").asText()).isEqualTo("POST /transfers");
+    assertThat(why.get("reasons").get(0).asText()).contains("answers POST").contains("was GET");
+
+    call("POST", "/s/f-detail/transfers");
+    clock.advance(Duration.ofSeconds(1));
+    transitionWorker.runOnce();
+    deliveryWorker.runOnce();
+    JsonNode hook = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&kind=webhook", null).body()).get("items").get(0);
+    JsonNode attempts = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries/" + hook.get("key").asText() + "/attempts", null).body());
+    JsonNode headers = attempts.get("items").get(0).get("headers");
+    assertThat(headers.get("Mockrift-Signature").asText()).startsWith("v1=");
+    String sent;
+    synchronized (received) {
+      sent = received.stream().filter(r -> r.path().equals("/detail")).findFirst().orElseThrow().headers().get("mockrift-signature");
+    }
+    assertThat(headers.get("Mockrift-Signature").asText()).isEqualTo(sent);
+
+    assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries/evt_missing/attempts", null).statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void receiversListsTheOperatorAllowlist() throws Exception {
+    JsonNode hosts = json(mgmt("GET", "/api/v1/receivers", null).body()).get("allowedHosts");
+    List<String> names = new ArrayList<>();
+    hosts.forEach(h -> names.add(h.asText()));
+    assertThat(names).contains("localhost", "127.0.0.1");
   }
 }
