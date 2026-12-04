@@ -4,14 +4,14 @@
 # stage 1 builds the web UI with Bun, stage 2 packages it into the Spring Boot
 # jar, stage 3 runs the jar on a JRE-only image as a non-root user.
 
-FROM oven/bun:1.4 AS web-build
+FROM oven/bun:1.4@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS web-build
 WORKDIR /app
 COPY apps/web/package.json apps/web/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY apps/web ./
 RUN bun run build
 
-FROM maven:3.9-eclipse-temurin-25 AS server-build
+FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS server-build
 WORKDIR /build
 COPY apps/server/pom.xml ./
 RUN mvn -B -q dependency:go-offline
@@ -19,7 +19,7 @@ COPY apps/server/src ./src
 COPY --from=web-build /app/dist ./src/main/resources/static
 RUN mvn -B -q -DskipTests package
 
-FROM eclipse-temurin:25-jre AS runtime
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
