@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   createDraft,
-  exportUrl,
+  downloadRevision,
   importIntoDraft,
   fetchRevisions,
   fetchRevision,
@@ -443,6 +443,22 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
   const saving = save.isPending || validate.isPending || publish.isPending;
   const inputsDisabled = !identityReady || saving;
 
+  async function download(format: "json" | "yaml") {
+    const latest = revisions.data?.items[0];
+    if (!latest) return;
+    try {
+      const blob = await downloadRevision(sandboxId, latest.revision, format);
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = `revision-${latest.revision}.${format}`;
+      link.click();
+      URL.revokeObjectURL(href);
+    } catch (err) {
+      setActionError(errorSummary(err));
+    }
+  }
+
   const actionButtons = openDraft ? (
     <div className="flex gap-2">
       <Button
@@ -526,12 +542,12 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
         <div className="flex items-center gap-3">
           {revisions.data.items.length > 0 && (
             <span className="flex gap-2 text-xs" data-testid="export-links">
-              <a className="underline" download href={exportUrl(sandboxId, revisions.data.items[0]!.revision, "json")}>
+              <button type="button" className="underline" onClick={() => void download("json")}>
                 Download JSON
-              </a>
-              <a className="underline" download href={exportUrl(sandboxId, revisions.data.items[0]!.revision, "yaml")}>
+              </button>
+              <button type="button" className="underline" onClick={() => void download("yaml")}>
                 Download YAML
-              </a>
+              </button>
             </span>
           )}
           {revisions.data.items.slice(0, 5).map((r) => (
