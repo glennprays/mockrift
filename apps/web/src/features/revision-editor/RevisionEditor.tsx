@@ -7,6 +7,7 @@ import {
   importIntoDraft,
   fetchRevisions,
   fetchRevision,
+  previewPublish,
   publishDraft,
   updateDraft,
   validateDraft,
@@ -395,7 +396,15 @@ export function RevisionEditor({
           return null; // superseded; onSuccess drops it
         }
       }
-      await withRequestKey(key, () => publishDraft(sandboxId, openDraft!.revision));
+      const preview = await withRequestKey(key, () => previewPublish(sandboxId, openDraft!.revision));
+      const changes = preview.changes.map((c) => `- ${c.summary}`).join("\n");
+      const question = preview.needsConfirmation
+        ? `This change restarts the mock and clears ${preview.liveItems} items.\n${changes}\n\nPublish anyway?`
+        : `Publish freezes this revision and installs it on the mock listener. Items and fault switches are kept.${changes ? "\n" + changes : ""}`;
+      if (!window.confirm(question)) {
+        return null;
+      }
+      await withRequestKey(key, () => publishDraft(sandboxId, openDraft!.revision, preview.needsConfirmation ? preview.checksum : undefined));
       return key;
     },
     onSuccess: (key) => {
@@ -540,11 +549,7 @@ export function RevisionEditor({
       </Button>
       <Button
         size="sm"
-        onClick={() => {
-          if (window.confirm("Publish freezes this revision and installs it on the mock listener.")) {
-            publish.mutate();
-          }
-        }}
+        onClick={() => publish.mutate()}
         disabled={!identityReady || saving || invalidBodies.length > 0 || offline}
       >
         {publish.isPending ? "Publishing…" : "Publish"}

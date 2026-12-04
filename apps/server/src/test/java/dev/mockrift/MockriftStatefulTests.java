@@ -153,6 +153,20 @@ class MockriftStatefulTests {
     return mapper.readTree(body);
   }
 
+
+  /** Publishes revision 2 of a draft that changes a transition's timing, confirming the state restart. */
+  private void republishWithStateChange(String id, String definition, String from, String to) throws Exception {
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/2", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/2", definition.replace(from, to), "If-Match", etag)
+        .statusCode()).isEqualTo(200);
+    String checksum = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/drafts/2/publish-preview", null).body())
+        .get("checksum").asText();
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish",
+        "{\"confirmChecksum\":\"" + checksum + "\"}").statusCode()).isEqualTo(200);
+  }
+
   private String publishDefinition(String slug, String definition) throws Exception {
     String id = json(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"" + slug + "\"}").body())
         .get("id").asText();
@@ -280,8 +294,7 @@ class MockriftStatefulTests {
     String id = publishDefinition("st-republish", STATEFUL);
     String key = create("st-republish");
 
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
+    republishWithStateChange(id, STATEFUL, "\"afterMs\":10000", "\"afterMs\":10001");
 
     HttpResponse<String> old = read("st-republish", key);
     assertThat(old.statusCode()).isEqualTo(404);

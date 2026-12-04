@@ -12,22 +12,25 @@ public final class FaultPlan {
 
   private FaultPlan() {}
 
-  /** Null when the endpoint has no fault profile. */
-  public static Map<String, Object> forEndpoint(JsonNode endpoint, UUID runId, long seed, String endpointRef) {
+  /**
+   * Always a plan: runtime fault switches apply to every endpoint, with or without a revision-defined profile.
+   * {@code steps} is empty when the revision defines no profile.
+   */
+  public static Map<String, Object> forEndpoint(JsonNode endpoint, UUID runId, UUID sandboxId, long seed,
+      String endpointRef) {
     JsonNode faults = endpoint.get("faults");
-    if (faults == null || !faults.isObject()) {
-      return null;
-    }
+    boolean hasProfile = faults != null && faults.isObject();
     boolean create = "create".equals(endpoint.path("entity").path("action").asText());
     Map<String, Object> plan = new LinkedHashMap<>();
     plan.put("runId", runId.toString());
+    plan.put("sandboxId", sandboxId.toString());
     plan.put("endpointRef", endpointRef);
     plan.put("seed", seed);
-    plan.put("mode", faults.path("mode").asText());
-    plan.put("repeat", faults.path("repeat").asBoolean(false));
+    plan.put("mode", hasProfile ? faults.path("mode").asText() : "sequence");
+    plan.put("repeat", hasProfile && faults.path("repeat").asBoolean(false));
     plan.put("create", create);
     List<Map<String, Object>> steps = new ArrayList<>();
-    for (JsonNode s : faults.path("steps")) {
+    for (JsonNode s : hasProfile ? faults.path("steps") : com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode()) {
       Map<String, Object> step = new LinkedHashMap<>();
       step.put("kind", s.path("kind").asText());
       if (s.has("status")) step.put("status", s.get("status").asInt());
