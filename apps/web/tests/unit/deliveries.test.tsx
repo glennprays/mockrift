@@ -75,7 +75,7 @@ describe("Deliveries", () => {
 
     const blocked = within(screen.getByTestId("delivery-row-evt_blocked"));
     expect(blocked.getByText("Failed")).toBeInTheDocument();
-    expect(blocked.getByText(/MOCKRIFT_CALLBACKS_ALLOWED_HOSTS/)).toBeInTheDocument();
+    expect(blocked.getByText(/receiver host is not on the allowed list/)).toBeInTheDocument();
     expect(blocked.getByText("(BLOCKED)")).toBeInTheDocument();
   });
 

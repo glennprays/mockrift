@@ -67,8 +67,8 @@ export function FaultsEditor({
   const errors = Object.entries(errorFor).filter(([k]) => k === "faults" || k.startsWith("faults/"));
 
   return (
-    <fieldset className="space-y-2 rounded-md border p-3" data-testid={`faults-${index}`}>
-      <legend className="px-1 text-xs font-medium text-muted-foreground">Fault profile</legend>
+    <fieldset className="space-y-2 rounded-base border p-3" data-testid={`faults-${index}`}>
+      <legend className="px-1 text-small font-medium text-muted">Fault profile</legend>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor={`${id}-mode`}>Mode</Label>
@@ -94,7 +94,7 @@ export function FaultsEditor({
           </Select>
         </div>
         {!weighted && (
-          <label className="flex items-center gap-1 pb-2 text-sm">
+          <label className="flex items-center gap-1 pb-2 text-ui">
             <input
               type="checkbox"
               checked={faults.repeat === true}
@@ -164,7 +164,7 @@ export function FaultsEditor({
             </div>
           )}
           {isCreate && (step.kind === "timeout" || NETWORK.includes(step.kind)) && (
-            <label className="flex items-center gap-1 pb-2 text-sm">
+            <label className="flex items-center gap-1 pb-2 text-ui">
               <input
                 type="checkbox"
                 checked={step.commit ?? step.kind === "timeout"}
@@ -205,7 +205,7 @@ export function FaultsEditor({
         Add step
       </Button>
       {errors.map(([k, m]) => (
-        <p key={k} className="text-xs text-destructive" role="alert">
+        <p key={k} className="text-small text-del" role="alert">
           {m}
         </p>
       ))}

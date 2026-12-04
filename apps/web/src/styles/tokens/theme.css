@@ -1,0 +1,54 @@
+/* Generated from tokens.json by scripts/build-tokens.mjs. Do not edit by hand. */
+
+/* Tailwind CSS v4 theme for Mockrift.
+     @import "tailwindcss";
+     @import "./tokens.css";
+     @import "./theme.css";
+   Tailwind defaults for color, font, text size, radius, shadow and breakpoints are reset:
+   only Mockrift values compile. There is no shadow scale on purpose. */
+
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --breakpoint-*: initial;
+  --spacing: 4px;
+  --breakpoint-overlay: 1180px;
+  --breakpoint-stack: 760px;
+  --text-small: 11px;
+  --text-small--line-height: 1.4;
+  --text-ui: 13px;
+  --text-ui--line-height: 1.45;
+  --text-mono: 12.5px;
+  --text-mono--line-height: 1.65;
+  --text-title: 16px;
+  --text-title--line-height: 1.3;
+  --radius-base: 3px;
+  --radius-none: 0px;
+}
+
+@theme inline {
+  --default-font-family: var(--mr-font-ui);
+  --default-mono-font-family: var(--mr-font-mono);
+  --font-ui: var(--mr-font-ui);
+  --font-mono: var(--mr-font-mono);
+  --color-bg: var(--mr-bg);
+  --color-side: var(--mr-side);
+  --color-bar: var(--mr-bar);
+  --color-field: var(--mr-field);
+  --color-hover: var(--mr-hover);
+  --color-line: var(--mr-line);
+  --color-ink: var(--mr-ink);
+  --color-muted: var(--mr-muted);
+  --color-faint: var(--mr-faint);
+  --color-accent: var(--mr-accent);
+  --color-on-accent: var(--mr-on-accent);
+  --color-accent-line: var(--mr-accent-line);
+  --color-get: var(--mr-get);
+  --color-post: var(--mr-post);
+  --color-del: var(--mr-del);
+}

@@ -35,20 +35,20 @@ export function RunPanel({ sandboxId }: { sandboxId: string }) {
   const seedInvalid = seed.trim() !== "" && !/^\d+$/.test(seed.trim());
 
   return (
-    <div className="mb-4 space-y-2 rounded-md border p-3" data-testid="run-panel">
+    <div className="mb-4 space-y-2 rounded-base border p-3" data-testid="run-panel">
       {run.isPending ? (
-        <p className="text-sm text-muted-foreground">Loading run…</p>
+        <p className="text-ui text-muted">Loading run…</p>
       ) : noRun ? (
-        <p className="text-sm text-muted-foreground" data-testid="run-none">
-          No published revision is being served.
+        <p className="text-ui text-muted" data-testid="run-none">
+          Not published. There is no state to reset.
         </p>
       ) : run.isError ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-ui text-del">
           {(run.error as Error).message}
         </p>
       ) : (
-        <p className="text-sm" data-testid="run-info">
-          Run started {run.data.startedAt} · revision {run.data.revision} · seed {run.data.seed}
+        <p className="text-ui" data-testid="run-info">
+          State since {run.data.startedAt} · revision {run.data.revision} · seed {run.data.seed}
         </p>
       )}
       <div className="flex flex-wrap items-end gap-2">
@@ -71,18 +71,18 @@ export function RunPanel({ sandboxId }: { sandboxId: string }) {
           onClick={() => {
             if (
               window.confirm(
-                "Reset starts a new run: current instances stop, pending transitions and callbacks are cancelled. History is kept.",
+                "Reset state? Current state is cleared: items stop, pending state changes and webhooks are cancelled. History is kept.",
               )
             ) {
               reset.mutate();
             }
           }}
         >
-          {reset.isPending ? "Resetting…" : "Reset run"}
+          {reset.isPending ? "Resetting…" : "Reset state"}
         </Button>
       </div>
       {error && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="text-small text-del">
           {error}
         </p>
       )}

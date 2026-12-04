@@ -1,0 +1,112 @@
+/*
+ * Workbench layout. Mirrors mockrift-design/preview/index.html pixel for pixel (preview wins over prose),
+ * driven by the --mr-layout-* tokens. Utility classes handle everything inside the regions.
+ *   >= 1180px  rail 56, tree 272, main, agent 340, tools 40
+ *   <  1180px  tree 220, agent overlays the editor
+ *   <  760px   everything stacks; the rail becomes a horizontal bar so navigation stays reachable
+ */
+.app {
+  display: grid;
+  height: 100dvh;
+  grid-template-areas:
+    "top top top top top"
+    "rail side main agent tools"
+    "foot foot foot foot foot";
+  grid-template-rows: var(--mr-layout-top) minmax(0, 1fr) var(--mr-layout-status);
+  grid-template-columns:
+    var(--mr-layout-rail) var(--mr-layout-side) minmax(0, 1fr) var(--mr-layout-agent)
+    var(--mr-layout-tools);
+}
+.app[data-agent="off"] {
+  grid-template-columns: var(--mr-layout-rail) var(--mr-layout-side) minmax(0, 1fr) 0 var(--mr-layout-tools);
+}
+.app[data-agent="off"] .w-agent {
+  display: none;
+}
+/* Full-width pages (Traffic, Activity, Settings) replace tree, editor and agent. */
+.app[data-page="full"] .w-side,
+.app[data-page="full"] .w-agent {
+  display: none;
+}
+.app[data-page="full"] {
+  grid-template-columns: var(--mr-layout-rail) minmax(0, 1fr) var(--mr-layout-tools);
+  grid-template-areas:
+    "top top top"
+    "rail main tools"
+    "foot foot foot";
+}
+.w-top { grid-area: top; }
+.w-rail { grid-area: rail; }
+.w-side { grid-area: side; }
+.w-main { grid-area: main; }
+.w-agent { grid-area: agent; }
+.w-tools { grid-area: tools; }
+.w-foot { grid-area: foot; }
+
+@media (max-width: 1180px) {
+  .app,
+  .app[data-agent="off"] {
+    grid-template-columns: var(--mr-layout-rail) 220px minmax(0, 1fr) 0 var(--mr-layout-tools);
+  }
+  .app[data-page="full"] {
+    grid-template-columns: var(--mr-layout-rail) minmax(0, 1fr) var(--mr-layout-tools);
+  }
+  .w-agent {
+    position: fixed;
+    right: var(--mr-layout-tools);
+    top: var(--mr-layout-top);
+    bottom: var(--mr-layout-status);
+    width: min(var(--mr-layout-agent), calc(100vw - 96px));
+    z-index: 5;
+    box-shadow: -12px 0 24px #0008; /* the one shadow in the app: an overlay, not a panel */
+  }
+}
+
+@media (max-width: 760px) {
+  .app,
+  .app[data-agent="off"],
+  .app[data-page="full"] {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+  }
+  .w-rail {
+    flex-direction: row !important;
+    overflow-x: auto;
+    padding: 0 !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--mr-line);
+    order: 1;
+  }
+  .w-rail button { grid-auto-flow: column; padding: 8px 12px !important; border-left: 0 !important; border-bottom: 2px solid transparent; }
+  .w-rail button[aria-current="true"] { border-bottom-color: var(--mr-accent) !important; }
+  .w-rail .rail-end { margin-top: 0 !important; margin-left: auto; }
+  .w-top { order: 0; }
+  .w-side { order: 2; max-height: 40vh; border-right: 0 !important; border-bottom: 1px solid var(--mr-line); }
+  .w-main { order: 3; }
+  .w-agent {
+    position: static;
+    width: auto;
+    box-shadow: none;
+    border-left: 0 !important;
+    border-top: 1px solid var(--mr-line);
+    order: 4;
+    min-height: 320px;
+  }
+  .w-tools { display: none; }
+  .w-foot { order: 5; flex-wrap: wrap; height: auto; min-height: var(--mr-layout-status); padding-block: 4px; }
+}
+
+/* Switch: 30x16, 2px radius, square 12px knob; on = accent. */
+.mr-switch { width: 30px; height: 16px; border-radius: 2px; background: var(--mr-hover); position: relative; flex: none; }
+.mr-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 1px; background: var(--mr-muted); transition: transform 0.12s; }
+.mr-switch[aria-checked="true"] { background: var(--mr-accent); }
+.mr-switch[aria-checked="true"]::after { transform: translateX(14px); background: var(--mr-on-accent); }
+.mr-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Code view: mono 12.5px, line numbers in faint, template variables in accent-line. */
+.mr-code { font: var(--mr-text-mono) / 1.65 var(--mr-font-mono); counter-reset: l; margin: 0; white-space: pre; overflow: auto; }
+.mr-code > span { display: block; }
+.mr-code > span::before { counter-increment: l; content: counter(l); display: inline-block; width: 26px; margin-right: 14px; text-align: right; color: var(--mr-faint); }
+.mr-code em { font-style: normal; color: var(--mr-accent-line); }

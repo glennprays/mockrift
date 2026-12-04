@@ -58,14 +58,14 @@ export function EntitiesEditor({
   return (
     <Card data-testid="entities-editor">
       <CardHeader>
-        <CardTitle className="text-sm">State model</CardTitle>
-        <CardDescription className="text-xs">
+        <CardTitle className="text-ui">State model</CardTitle>
+        <CardDescription className="text-small">
           Each request to a create endpoint starts one instance; a background worker moves it through these states.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {entities.length === 0 ? (
-          <p className="text-sm text-muted-foreground" data-testid="entities-empty">
+          <p className="text-ui text-muted" data-testid="entities-empty">
             No state model. Endpoints return fixed responses.
           </p>
         ) : (
@@ -132,12 +132,12 @@ function EntitySection({
 
   return (
     <section
-      className="space-y-3 rounded-md border p-3"
+      className="space-y-3 rounded-base border p-3"
       aria-labelledby={`entity-${index}-heading`}
       data-testid={`entity-section-${index}`}
     >
       <div className="flex items-center justify-between">
-        <h3 id={`entity-${index}-heading`} className="text-sm font-medium">
+        <h3 id={`entity-${index}-heading`} className="text-ui font-medium">
           Entity {index + 1}
         </h3>
         <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove entity ${index + 1}`}>
@@ -147,7 +147,7 @@ function EntitySection({
       {sectionErrors.length > 0 && (
         <div role="alert" className="space-y-0.5">
           {sectionErrors.map(([field, message]) => (
-            <p key={field} className="text-xs text-destructive">
+            <p key={field} className="text-small text-del">
               {message}
             </p>
           ))}
@@ -167,7 +167,7 @@ function EntitySection({
             aria-describedby={errorFor["type"] != null ? errorId(index, "type") : undefined}
           />
           {errorFor["type"] && (
-            <p id={errorId(index, "type")} className="text-xs text-destructive">
+            <p id={errorId(index, "type")} className="text-small text-del">
               {errorFor["type"]}
             </p>
           )}
@@ -198,7 +198,7 @@ function EntitySection({
             aria-describedby={statesError != null ? errorId(index, "states") : undefined}
           />
           {statesError && (
-            <p id={errorId(index, "states")} className="text-xs text-destructive">
+            <p id={errorId(index, "states")} className="text-small text-del">
               {statesError}
             </p>
           )}
@@ -225,16 +225,16 @@ function EntitySection({
           ))}
         </Select>
         {errorFor["initialState"] && (
-          <p id={errorId(index, "initialState")} className="text-xs text-destructive">
+          <p id={errorId(index, "initialState")} className="text-small text-del">
             {errorFor["initialState"]}
           </p>
         )}
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="text-xs font-medium text-muted-foreground">Transitions</legend>
+        <legend className="text-small font-medium text-muted">Transitions</legend>
         {transitions.length === 0 && (
-          <p className="text-xs text-muted-foreground">No transitions: instances stay in their initial state.</p>
+          <p className="text-small text-muted">No transitions: instances stay in their initial state.</p>
         )}
         {transitions.map((t, j) => (
           <TransitionRow
@@ -380,7 +380,7 @@ function TransitionRow({
       {TRANSITION_FIELDS.map(({ key }) => {
         const field = `transitions/${index}/${key}`;
         return errorFor[field] ? (
-          <p key={key} id={errorId(entityIndex, field)} className="text-xs text-destructive">
+          <p key={key} id={errorId(entityIndex, field)} className="text-small text-del">
             {errorFor[field]}
           </p>
         ) : null;

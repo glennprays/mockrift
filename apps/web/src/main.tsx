@@ -1,43 +1,30 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { rootRoute } from "@/routes/__root";
-import { indexRoute } from "@/routes/index";
-import {
-  sandboxDefinitionRoute,
-  sandboxDeliveriesRoute,
-  sandboxInstancesRoute,
-  sandboxPlaygroundRoute,
-  sandboxRequestsRoute,
-} from "@/routes/sandboxes";
-import { settingsRoute } from "@/routes/settings";
+import { RouterProvider } from "@tanstack/react-router";
+
+import { AuthProvider } from "@/shell/auth";
+import { router } from "@/routes/router";
+import { applyTheme, storedTheme } from "@/lib/theme";
 import "@/styles/globals.css";
 
-const queryClient = new QueryClient();
+applyTheme(storedTheme());
 
-const router = createRouter({
-  routeTree: rootRoute.addChildren([
-    indexRoute,
-    sandboxDefinitionRoute,
-    sandboxRequestsRoute,
-    sandboxInstancesRoute,
-    sandboxDeliveriesRoute,
-    sandboxPlaygroundRoute,
-    settingsRoute,
-  ]),
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // A 401 is handled by the session gate; do not hammer the server with retries.
+      retry: (count, err) => (err as { code?: string })?.code !== "UNAUTHORIZED" && count < 2,
+    },
+  },
 });
-
-declare module "@tanstack/react-router" {
-  interface Register {
-    router: typeof router;
-  }
-}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,
 );
