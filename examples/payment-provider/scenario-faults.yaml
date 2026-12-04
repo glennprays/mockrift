@@ -34,6 +34,9 @@ endpoints:
         - kind: status
           status: 503
           retryAfterSeconds: 1
+        - kind: timeout
+          delayMs: 15000
+          commit: true
     response:
       status: 202
       bodyJson:
