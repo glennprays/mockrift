@@ -48,6 +48,18 @@ public class SimulationRunService {
     });
   }
 
+  /** Keeps the ACTIVE run (instances, counters, seed) and points it at a new revision; starts one if none is active. */
+  public SimulationRun rebindActiveRun(UUID sandboxId, UUID revisionId) {
+    return tx.execute(status -> {
+      runs.lockSandbox(sandboxId);
+      if (runs.findActive(sandboxId).isEmpty()) {
+        return ensureActiveRun(sandboxId, revisionId);
+      }
+      runs.rebind(sandboxId, revisionId);
+      return runs.findActive(sandboxId).orElseThrow();
+    });
+  }
+
   private static long randomSeed() {
     return new java.security.SecureRandom().nextLong() & Long.MAX_VALUE;
   }

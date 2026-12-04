@@ -475,25 +475,57 @@ class MockriftCallbackTests {
     DeliveryWorker fresh = new DeliveryWorker(deliveryRepository, callbackClient, signer,
         new org.springframework.transaction.support.TransactionTemplate(
             new org.springframework.jdbc.support.JdbcTransactionManager(jdbc.getDataSource())),
-        clock, 10, 60000);
+        clock, 10, 60000, faultSwitches);
     assertThat(fresh.workerId()).isNotEqualTo(deliveryWorker.workerId());
     assertThat(fresh.runOnce()).isEqualTo(1);
     assertThat(receivedAt("/restart")).hasSize(1);
     assertThat(job("/restart")).containsEntry("status", "DONE");
   }
 
+  private void editDraft2(UUID id, String definition) throws Exception {
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/2", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/2", definition, "If-Match", etag).statusCode())
+        .isEqualTo(200);
+  }
+
   @Test
-  void republishCancelsUndeliveredJobs() throws Exception {
+  void stateChangingRepublishNeedsConfirmationThenCancelsUndeliveredJobs() throws Exception {
     UUID id = publish("cb-republish", definition(hook("/republish"), 3));
     completeOneTransfer("cb-republish");
     assertThat(job("/republish")).containsEntry("status", "PENDING");
 
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
+    editDraft2(id, definition(hook("/republish"), 3).replace("\"afterMs\":1000", "\"afterMs\":2000"));
+    JsonNode preview = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/drafts/2/publish-preview", null).body());
+    assertThat(preview.get("classification").asText()).isEqualTo("state");
+    assertThat(preview.get("needsConfirmation").asBoolean()).isTrue();
+
+    HttpResponse<String> refused = mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null);
+    assertThat(refused.statusCode()).isEqualTo(409);
+    assertThat(job("/republish")).containsEntry("status", "PENDING");
+
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish",
+        "{\"confirmChecksum\":\"" + preview.get("checksum").asText() + "\"}").statusCode()).isEqualTo(200);
 
     assertThat(job("/republish")).containsEntry("status", "CANCELLED");
     assertThat(deliveryWorker.runOnce()).isZero();
     assertThat(receivedAt("/republish")).isEmpty();
+  }
+
+  @Test
+  void hotRepublishKeepsRunAndPendingJobs() throws Exception {
+    UUID id = publish("cb-hot", definition(hook("/hot"), 3));
+    completeOneTransfer("cb-hot");
+    assertThat(job("/hot")).containsEntry("status", "PENDING");
+
+    editDraft2(id, definition(hook("/hot"), 3).replace("\"transferId\"", "\"id\""));
+    JsonNode preview = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/drafts/2/publish-preview", null).body());
+    assertThat(preview.get("classification").asText()).isEqualTo("hot");
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
+
+    assertThat(job("/hot")).containsEntry("status", "PENDING");
+    assertThat(deliveryWorker.runOnce()).isEqualTo(1);
   }
 
   @Test

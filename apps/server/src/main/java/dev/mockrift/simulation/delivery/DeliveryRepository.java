@@ -40,7 +40,7 @@ public class DeliveryRepository {
             + " FROM chosen, webhook_events e, simulation_runs r"
             + " WHERE d.id = chosen.id AND e.id = d.event_id AND r.id = e.run_id"
             + " RETURNING d.id, d.url, d.attempts, d.max_attempts, d.initial_delay_ms, d.max_delay_ms,"
-            + " d.timeout_ms, d.duplicates, d.duplicates_sent, e.event_id, e.payload, r.sandbox_id, r.seed",
+            + " d.timeout_ms, d.duplicates, d.duplicates_sent, e.event_id, e.payload, r.sandbox_id, r.seed, r.id AS run_id",
         (rs, n) -> new DueJob(
             rs.getObject("id", UUID.class),
             rs.getString("url"),
@@ -54,7 +54,8 @@ public class DeliveryRepository {
             rs.getObject("sandbox_id", UUID.class),
             rs.getLong("seed"),
             rs.getInt("duplicates"),
-            rs.getInt("duplicates_sent")),
+            rs.getInt("duplicates_sent"),
+            rs.getObject("run_id", UUID.class)),
         now, now, limit, workerId, leaseUntil);
   }
 
@@ -68,6 +69,11 @@ public class DeliveryRepository {
         "UPDATE delivery_jobs SET status = ?, due_at = COALESCE(?, due_at), lease_owner = NULL, lease_until = NULL, "
             + "last_error_code = ? WHERE id = ? AND lease_owner = ? AND status = 'LEASED'",
         status, dueAt, errorCode, jobId, workerId) == 1;
+  }
+
+  /** A runtime duplicate switch raises the job's duplicate count (never lowers it). */
+  public void raiseDuplicates(UUID jobId, int duplicates) {
+    jdbc.update("UPDATE delivery_jobs SET duplicates = GREATEST(duplicates, ?) WHERE id = ?", duplicates, jobId);
   }
 
   /** Sends the next duplicate: the job is immediately due again; the logical event was already delivered. */

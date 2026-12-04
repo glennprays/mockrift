@@ -158,6 +158,20 @@ class MockriftIdempotencyTests {
   }
 
   /** Publishes DEFINITION under slug; returns the sandbox id. */
+
+  /** Publishes revision 2 of a draft that changes a transition's timing, confirming the state restart. */
+  private void republishWithStateChange(String id, String definition, String from, String to) throws Exception {
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/2", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/2", definition.replace(from, to), "If-Match", etag)
+        .statusCode()).isEqualTo(200);
+    String checksum = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/drafts/2/publish-preview", null).body())
+        .get("checksum").asText();
+    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish",
+        "{\"confirmChecksum\":\"" + checksum + "\"}").statusCode()).isEqualTo(200);
+  }
+
   private UUID publish(String slug) throws Exception {
     String id = json(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"" + slug + "\"}").body())
         .get("id").asText();
@@ -390,8 +404,7 @@ class MockriftIdempotencyTests {
     assertThat(errorCode(limited)).isEqualTo("INSTANCE_LIMIT_REACHED");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM idempotency_records", Integer.class)).isZero();
 
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}").statusCode()).isEqualTo(201);
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/2/publish", null).statusCode()).isEqualTo(200);
+    republishWithStateChange(id.toString(), DEFINITION, "\"afterMs\":10000", "\"afterMs\":10001");
     HttpResponse<String> fresh = post("idem-limit", "/transfers", "{}", "Idempotency-Key", "K-LIMIT");
     assertThat(fresh.statusCode()).isEqualTo(202);
     assertThat(replayed(fresh)).isNull();

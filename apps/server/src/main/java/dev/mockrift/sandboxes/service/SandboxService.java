@@ -281,7 +281,43 @@ public class SandboxService {
     });
   }
 
+  /** What publishing this draft would do, without doing it. */
+  public record PublishPreview(String classification, List<PublishClassifier.Change> changes, int liveItems,
+      boolean needsConfirmation, String checksum, Integer liveRevision) {}
+
+  public PublishPreview previewPublish(UUID sandboxId, int revision) {
+    SandboxRevision draft = revision(sandboxId, revision);
+    SandboxRevision live = revisions.findFirstBySandboxIdAndStatusOrderByRevisionDesc(sandboxId, SandboxRevision.STATUS_PUBLISHED)
+        .orElse(null);
+    PublishClassifier.Diff diff = PublishClassifier.diff(live == null ? null : live.definitionAsMap(), draft.definitionAsMap());
+    int items = activeItems(sandboxId);
+    return new PublishPreview(diff.classification().wire(), diff.changes(), items,
+        diff.classification() == PublishClassifier.Class.STATE && items > 0,
+        PublishClassifier.checksum(draft.definitionAsMap()), live == null ? null : live.getRevision());
+  }
+
+  private int activeItems(UUID sandboxId) {
+    Integer n = jdbc.queryForObject(
+        "SELECT COALESCE(SUM(instance_count), 0) FROM simulation_runs WHERE sandbox_id = ? AND status = 'ACTIVE'",
+        Integer.class, sandboxId);
+    return n == null ? 0 : n;
+  }
+
   public SandboxRevision publish(UUID sandboxId, int revision) {
+    return publish(sandboxId, revision, null);
+  }
+
+  /**
+   * Publishes a draft. A change that alters state flows clears the run, so when items exist it must be confirmed:
+   * pass the checksum from the preview. A hot change keeps the run and its items.
+   */
+  public SandboxRevision publish(UUID sandboxId, int revision, String confirmChecksum) {
+    PublishPreview preview = previewPublish(sandboxId, revision);
+    if (preview.needsConfirmation() && !preview.checksum().equals(confirmChecksum)) {
+      throw ApiException.conflict("PUBLISH_NEEDS_CONFIRMATION", "this change restarts the mock and clears "
+          + preview.liveItems() + " items; review the changes and confirm");
+    }
+    boolean keepState = "hot".equals(preview.classification()) && preview.liveRevision() != null;
     SandboxRevision r = revision(sandboxId, revision);
     if (!r.isDraft()) {
       throw ApiException.conflict("REVISION_IMMUTABLE", "revision " + revision + " is already published");
@@ -298,11 +334,12 @@ public class SandboxService {
     r.publish(now());
     SandboxRevision saved = tx.execute(status -> {
       SandboxRevision published = revisions.save(r);
-      activity.record("mock.publish", sandboxId, Map.of("revision", revision));
+      activity.record("mock.publish", sandboxId, Map.of("revision", revision, "classification", preview.classification(),
+          "itemsCleared", keepState ? 0 : preview.liveItems()));
       return published;
     });
     events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(sandboxId,
-        dev.mockrift.simulation.service.ServingEvent.Type.PUBLISH));
+        dev.mockrift.simulation.service.ServingEvent.Type.PUBLISH, keepState));
     return saved;
   }
 

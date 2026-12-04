@@ -41,7 +41,7 @@ public class ServingEventListener {
    */
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
   public void onServingEvent(ServingEvent event) {
-    serving.installSandbox(event.sandboxId());
+    serving.installSandbox(event.sandboxId(), event.keepState());
   }
 
   /**

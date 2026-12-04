@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.10.0
+  version: 0.11.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -632,7 +632,20 @@ paths:
       - $ref: '#/components/parameters/RevisionNumber'
     post:
       summary: Validate and publish a draft
+      description: >-
+        A hot change keeps the run and its items. A state change (states or transitions) clears them, so when items
+        exist the call is refused with PUBLISH_NEEDS_CONFIRMATION unless confirmChecksum equals the checksum from
+        publish-preview.
       operationId: publishDraft
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmChecksum:
+                  type: string
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -648,6 +661,159 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /api/v1/sandboxes/{id}/drafts/{revision}/publish-preview:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/RevisionNumber'
+    get:
+      summary: Say what publishing a draft would do, without doing it
+      operationId: previewPublish
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Classification (hot keeps items, state clears them), the changes, and a checksum to confirm with
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishPreview'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/faults:
+    get:
+      summary: Every fault switch across all mocks
+      operationId: listAllFaults
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Fault switches with their state and counts for the active run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaultList'
+  /api/v1/faults/{faultId}:
+    parameters:
+      - name: faultId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Switch a fault on or off; takes effect within a second, no publish and no reset
+      operationId: setFault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on:
+                  type: boolean
+                autoOffMinutes:
+                  type: integer
+                  nullable: true
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The updated switch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fault'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Delete a fault switch
+      operationId: deleteFault
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '204':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/fault-presets:
+    get:
+      summary: The exact rules each fault preset applies
+      operationId: listFaultPresets
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Presets by name
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/sandboxes/{id}/faults:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    get:
+      summary: Fault switches of one mock
+      operationId: listFaults
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Fault switches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaultList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Create a fault switch (off until switched on)
+      operationId: createFault
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The new switch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fault'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/sandboxes/{id}/fault-presets/{preset}:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: preset
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [flaky_provider, full_outage, slow_day, all_off]
+    post:
+      summary: Apply a preset to one mock
+      operationId: applyFaultPreset
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Resulting switches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaultList'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/sandboxes/{id}/runs/active:
     parameters:
       - $ref: '#/components/parameters/SandboxId'
@@ -1332,6 +1498,34 @@ components:
         fromRevision:
           type: integer
           description: Copy this revision's definition; omitted starts from an empty definition.
+    PublishPreview:
+      type: object
+      properties:
+        classification:
+          type: string
+          enum: [hot, state]
+        changes:
+          type: array
+          items:
+            type: object
+        liveItems:
+          type: integer
+        needsConfirmation:
+          type: boolean
+        checksum:
+          type: string
+        liveRevision:
+          type: integer
+          nullable: true
+    Fault:
+      type: object
+    FaultList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Fault'
     Revision:
       type: object
       required: [sandboxId, revision, status, schemaVersion, checksum, definition, publishedAt, updatedAt]

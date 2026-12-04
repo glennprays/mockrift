@@ -65,9 +65,14 @@ public class InstanceStateExtension
 
   private final InstanceService instances;
   private final int maxSnapshotBytes;
+  private final dev.mockrift.simulation.faults.FaultSwitchService faults;
+  private final TransitionWorker transitionWorker;
 
   public InstanceStateExtension(InstanceService instances,
-      @Value("${mockrift.simulation.idempotency.max-snapshot-bytes:65536}") int maxSnapshotBytes) {
+      @Value("${mockrift.simulation.idempotency.max-snapshot-bytes:65536}") int maxSnapshotBytes,
+      dev.mockrift.simulation.faults.FaultSwitchService faults, TransitionWorker transitionWorker) {
+    this.faults = faults;
+    this.transitionWorker = transitionWorker;
     this.instances = instances;
     this.maxSnapshotBytes = maxSnapshotBytes;
   }
@@ -145,6 +150,7 @@ public class InstanceStateExtension
     return switch (instances.create(runId, entityType, initialState, steps, key)) {
       case InstanceService.Created created -> {
         publish(event, created.instance());
+        enqueueBeforeResponse(plan, runId, steps);
         if (created.recordId() != null) {
           event.appendSubEvent(IDEMPOTENCY_EVENT, Map.of("recordId", created.recordId().toString()));
         }
@@ -169,6 +175,25 @@ public class InstanceStateExtension
       case InstanceService.LimitReached limit ->
           envelope(429, "INSTANCE_LIMIT_REACHED", "instance limit reached for this run", event);
     };
+  }
+
+  /**
+   * Fault "webhook before response": when the switch is armed and the first transition has no delay and emits, that
+   * transition is committed now, so its webhook event and delivery job exist durably before this response returns.
+   * This is durable enqueue, not guaranteed network delivery: the delivery worker still sends it asynchronously.
+   * Other transitions that happen to be due are committed too, which is what the worker would do next anyway.
+   */
+  private void enqueueBeforeResponse(Map<String, Object> plan, UUID runId, List<TransitionStep> steps) {
+    if (steps.isEmpty() || steps.get(0).afterMs() != 0 || steps.get(0).emit() == null
+        || !(plan.get("sandboxId") instanceof String sandboxId)) {
+      return;
+    }
+    if (faults.isArmed(UUID.fromString(sandboxId), (String) plan.get("endpointRef"),
+        dev.mockrift.simulation.faults.FaultSwitch.Kind.WEBHOOK_BEFORE_RESPONSE)
+        && faults.fireWebhookSide(UUID.fromString(sandboxId),
+            dev.mockrift.simulation.faults.FaultSwitch.Kind.WEBHOOK_BEFORE_RESPONSE, runId, 0L)) {
+      transitionWorker.runOnce();
+    }
   }
 
   @Override
