@@ -19,3 +19,7 @@ Thumbs.db
 .idea/
 *.iml
 .vscode/
+
+# Local data volume (generated master key)
+/data/
+apps/server/data/

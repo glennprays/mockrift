@@ -45,10 +45,23 @@ public class SandboxController {
     }
   }
 
+  /** Create response: the mock plus its generated signing secret, shown exactly once. */
+  public record CreatedSandboxDto(UUID id, String slug, String name, String status, String createdAt,
+      String updatedAt, String signingSecret) {}
+
+  public record SigningSecretDto(String signingSecret) {}
+
   @PostMapping
-  public ResponseEntity<SandboxDto> create(@Valid @RequestBody CreateSandboxRequest req) {
-    Sandbox s = service.create(req.slug(), req.name());
-    return ResponseEntity.status(HttpStatus.CREATED).body(SandboxDto.from(s));
+  public ResponseEntity<CreatedSandboxDto> create(@Valid @RequestBody CreateSandboxRequest req) {
+    SandboxService.Created created = service.create(req.slug(), req.name());
+    SandboxDto s = SandboxDto.from(created.sandbox());
+    return ResponseEntity.status(HttpStatus.CREATED).body(new CreatedSandboxDto(s.id(), s.slug(), s.name(),
+        s.status(), s.createdAt(), s.updatedAt(), created.signingSecret()));
+  }
+
+  @PostMapping("/{id}/signing-secret/rotate")
+  public SigningSecretDto rotateSigningSecret(@PathVariable UUID id) {
+    return new SigningSecretDto(service.rotateSigningSecret(id));
   }
 
   @GetMapping

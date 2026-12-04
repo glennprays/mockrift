@@ -70,7 +70,7 @@ class MockriftAccessTests {
     assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
     JsonNode error = mapper.readTree(response.body()).get("error");
     assertThat(error.get("code").asText()).isEqualTo("UNAUTHORIZED");
-    assertThat(error.get("message").asText()).isEqualTo("a valid admin token is required");
+    assertThat(error.get("message").asText()).isEqualTo("authentication is required");
     assertThat(error.get("requestId").asText()).isNotBlank();
     assertThat(error.get("details").isArray()).isTrue();
     assertThat(response.body()).doesNotContain(TOKEN);

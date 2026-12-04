@@ -20,10 +20,12 @@ public class SimulationRunService {
   private final dev.mockrift.simulation.delivery.OutboxRepository outbox;
   private final TransactionTemplate tx;
   private final Clock clock;
+  private final dev.mockrift.activity.ActivityService activity;
 
   public SimulationRunService(SimulationRunRepository runs, ScheduledTransitionRepository transitions,
       dev.mockrift.simulation.delivery.OutboxRepository outbox,
-      TransactionTemplate tx, Clock clock) {
+      TransactionTemplate tx, Clock clock, dev.mockrift.activity.ActivityService activity) {
+    this.activity = activity;
     this.runs = runs;
     this.transitions = transitions;
     this.outbox = outbox;
@@ -64,6 +66,7 @@ public class SimulationRunService {
       endRun(sandboxId, now);
       runs.insert(UUID.randomUUID(), sandboxId, current.revisionId(), seed != null ? seed : randomSeed(),
           current.id(), now);
+      activity.record("state.reset", sandboxId, seed == null ? java.util.Map.of() : java.util.Map.of("seed", seed));
       return runs.findActive(sandboxId).orElseThrow();
     });
   }

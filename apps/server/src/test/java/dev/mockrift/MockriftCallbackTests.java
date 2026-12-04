@@ -291,7 +291,7 @@ class MockriftCallbackTests {
     assertThat(d.get("lastErrorCode").asText()).isEqualTo("HTTP_503");
     assertThat(d.get("lastResponseCode").asInt()).isEqualTo(503);
     assertThat(d.get("nextAttemptAt").isNull()).isFalse();
-    String secret = jdbc.queryForObject("SELECT secret FROM sandbox_secrets WHERE sandbox_id = ?", String.class, id);
+    String secret = "test-signing-secret"; // set through the legacy endpoint in publish(); stored encrypted
     assertThat(res.body()).doesNotContain(secret);
     assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries?size=0", null).statusCode()).isEqualTo(400);
     assertThat(mgmt("GET", "/api/v1/sandboxes/" + UUID.randomUUID() + "/deliveries", null).statusCode()).isEqualTo(404);
@@ -318,7 +318,7 @@ class MockriftCallbackTests {
     assertThat(r.headers().get("mockrift-attempt-id")).startsWith("att_");
     String timestamp = r.headers().get("mockrift-timestamp");
     assertThat(Long.parseLong(timestamp)).isEqualTo(clock.instant().getEpochSecond());
-    String secret = jdbc.queryForObject("SELECT secret FROM sandbox_secrets WHERE sandbox_id = ?", String.class, id);
+    String secret = "test-signing-secret"; // set through the legacy endpoint in publish(); stored encrypted
     assertThat(r.headers().get("mockrift-signature")).isEqualTo(CallbackSigner.compute(secret, timestamp, r.body()));
     assertThat(r.headers().get("mockrift-signature")).startsWith("v1=");
     assertThat(r.headers()).doesNotContainKey("transfer-encoding");

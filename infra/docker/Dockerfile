@@ -25,13 +25,17 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 1001 mockrift \
     && useradd --system --uid 1001 --gid mockrift mockrift
+# data volume for the generated master key; owned by the runtime user so a fresh named volume is writable
+RUN mkdir /data && chown mockrift:mockrift /data
+VOLUME /data
 USER mockrift
 WORKDIR /app
 COPY --from=server-build /build/target/mockrift-server-*.jar app.jar
 
 # Container-internal bind must be all-interfaces for published ports to work;
 # host-side exposure stays loopback-only via Compose port mappings (ADR-0005).
-ENV SERVER_ADDRESS=0.0.0.0 \
+ENV MOCKRIFT_DATA_DIR=/data \
+    SERVER_ADDRESS=0.0.0.0 \
     MOCKRIFT_MOCK_LISTENER_BIND_ADDRESS=0.0.0.0
 EXPOSE 8080 8081
 HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=12 \

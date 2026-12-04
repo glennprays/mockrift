@@ -231,7 +231,7 @@ class MockriftAiTests {
     assertThat(view.get("baseUrl").asText()).isEqualTo(baseUrl);
     assertThat(view.get("ready").asBoolean()).isTrue();
     String stored = jdbc.queryForObject("SELECT api_key_enc FROM ai_settings", String.class);
-    assertThat(stored).startsWith("v1:").doesNotContain(KEY);
+    assertThat(stored).startsWith("v2:").doesNotContain(KEY);
 
     // no apiKey keeps the stored key
     assertThat(mapper.readTree(saveSettings(baseUrl, null, true).body()).get("apiKeySet").asBoolean()).isTrue();
