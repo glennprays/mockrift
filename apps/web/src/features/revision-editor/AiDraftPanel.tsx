@@ -90,21 +90,21 @@ export function AiDraftPanel({
 
   return (
     <section
-      className="space-y-3 rounded-md border p-3"
+      className="space-y-3 rounded-base border p-3"
       data-testid="ai-draft-panel"
       aria-label="Generate with AI"
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Generate a draft with AI</h3>
+        <h3 className="text-ui font-medium">Generate a draft with AI</h3>
         <Button variant="ghost" size="sm" onClick={onClose}>
           Close
         </Button>
       </div>
       {!data?.ready ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-ui text-muted">
           {settings.isLoading ? "Loading…" : "Configure an AI provider first."}{" "}
           {!settings.isLoading && (
-            <Link to="/settings" className="underline">
+            <Link to="/settings" className="text-ink underline">
               Open Settings
             </Link>
           )}
@@ -114,7 +114,7 @@ export function AiDraftPanel({
           <fieldset className="flex gap-4">
             <legend className="sr-only">Mode</legend>
             {(["generate", "enrich", "chat"] as const).map((m) => (
-              <label key={m} className="flex items-center gap-1 text-sm">
+              <label key={m} className="flex items-center gap-1 text-ui">
                 <input
                   type="radio"
                   name="ai-mode"
@@ -149,15 +149,15 @@ export function AiDraftPanel({
               maxLength={MAX_PROMPT}
               onChange={(e) => setPrompt(e.target.value)}
               rows={5}
-              className="flex w-full rounded-md border bg-transparent p-3 text-sm"
+              className="flex w-full rounded-base border bg-transparent p-3 text-ui"
             />
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-small text-muted">
             {enriching || chatting ? "The whole draft definition is sent to" : "Sent to"}{" "}
             {hostOf(data.baseUrl ?? "")} using {data.model}.
           </p>
           {nothingToEnrich && (
-            <p className="text-xs text-muted-foreground">The draft has no endpoints to enrich.</p>
+            <p className="text-small text-muted">The draft has no endpoints to enrich.</p>
           )}
           <Button
             size="sm"
@@ -184,27 +184,27 @@ export function AiDraftPanel({
         </>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-ui text-del">
           {error}
         </p>
       )}
       {chatting && answer && (
-        <p className="whitespace-pre-wrap text-sm" data-testid="ai-chat-answer">
+        <p className="whitespace-pre-wrap text-ui" data-testid="ai-chat-answer">
           {answer.answer}
         </p>
       )}
       {!chatting && proposal && (
         <div className="space-y-3" data-testid="ai-proposal">
           {diff.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No differences from the current draft.</p>
+            <p className="text-ui text-muted">No differences from the current draft.</p>
           ) : (
             (["endpoints", "entities", "webhooks"] as const).map((section) => {
               const items = diff.filter((d) => d.section === section);
               if (items.length === 0) return null;
               return (
                 <div key={section}>
-                  <h4 className="text-xs font-medium">{SECTION_LABEL[section]}</h4>
-                  <ul className="list-disc pl-5 text-sm">
+                  <h4 className="text-small font-medium">{SECTION_LABEL[section]}</h4>
+                  <ul className="list-disc pl-5 text-ui">
                     {items.map((d) => (
                       <li key={`${d.change}:${d.key}`}>
                         <span className="font-medium">{CHANGE_LABEL[d.change]}</span>{" "}
@@ -218,8 +218,8 @@ export function AiDraftPanel({
           )}
           {proposal.assumptions.length > 0 && (
             <div>
-              <h4 className="text-xs font-medium">Assumptions</h4>
-              <ul className="list-disc pl-5 text-sm text-muted-foreground">
+              <h4 className="text-small font-medium">Assumptions</h4>
+              <ul className="list-disc pl-5 text-ui text-muted">
                 {proposal.assumptions.map((a, i) => (
                   <li key={i}>{a}</li>
                 ))}
@@ -228,8 +228,8 @@ export function AiDraftPanel({
           )}
           {proposal.warnings.length > 0 && (
             <div>
-              <h4 className="text-xs font-medium">Warnings</h4>
-              <ul className="list-disc pl-5 text-sm text-muted-foreground">
+              <h4 className="text-small font-medium">Warnings</h4>
+              <ul className="list-disc pl-5 text-ui text-muted">
                 {proposal.warnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
@@ -238,8 +238,8 @@ export function AiDraftPanel({
           )}
           {!proposal.valid && (
             <div>
-              <h4 className="text-xs font-medium">Validation errors</h4>
-              <ul className="list-disc pl-5 text-sm text-destructive">
+              <h4 className="text-small font-medium">Validation errors</h4>
+              <ul className="list-disc pl-5 text-ui text-del">
                 {proposal.errors.map((e, i) => (
                   <li key={i}>
                     {e.pointer ?? ""} {e.code} {e.message}
@@ -249,8 +249,8 @@ export function AiDraftPanel({
             </div>
           )}
           <details>
-            <summary className="cursor-pointer text-xs">Raw JSON</summary>
-            <pre className="max-h-64 overflow-auto text-xs">
+            <summary className="cursor-pointer text-small">Raw JSON</summary>
+            <pre className="max-h-64 overflow-auto text-small">
               {JSON.stringify(proposal.definition, null, 2)}
             </pre>
           </details>

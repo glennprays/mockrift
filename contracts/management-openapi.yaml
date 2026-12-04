@@ -203,6 +203,26 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/server-info:
+    get:
+      summary: Server name and public base URL of the mock listener
+      operationId: getServerInfo
+      responses:
+        '200':
+          description: Server facts for the UI
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverName, listenerBaseUrl]
+                properties:
+                  serverName:
+                    type: string
+                  listenerBaseUrl:
+                    type: string
+                    description: Mock URLs are this value plus /s/{slug}.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/activity:
     get:
       summary: Activity trail, newest first
@@ -1026,8 +1046,11 @@ components:
   schemas:
     Session:
       type: object
-      required: [authRequired, signedIn]
+      required: [authRequired, signedIn, serverName]
       properties:
+        serverName:
+          type: string
+          description: Shown on the sign-in page and in the top bar.
         authRequired:
           type: boolean
         signedIn:
@@ -1108,6 +1131,14 @@ components:
       type: object
       required: [id, slug, name, status, createdAt, updatedAt]
       properties:
+        liveRevision:
+          type: integer
+          nullable: true
+          description: Latest published revision while the mock is active; null when never published or archived.
+        draftRevision:
+          type: integer
+          nullable: true
+          description: Open draft revision, if any.
         id:
           type: string
           format: uuid

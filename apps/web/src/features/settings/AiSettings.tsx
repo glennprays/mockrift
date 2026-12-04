@@ -9,7 +9,7 @@ import {
   type AiSettings as AiSettingsView,
   type ApiErrorBody,
 } from "@/lib/api";
-import { hostOf } from "./ai-host";
+import { AI_DATA_NOTICE } from "./ai-copy";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,6 @@ function missingParts(s: AiSettingsView): string[] {
   const missing: string[] = [];
   if (!s.apiKeySet) missing.push("API key");
   if (!s.model) missing.push("model");
-  if (!s.consentGiven) missing.push("consent");
   return missing;
 }
 
@@ -38,7 +37,6 @@ export function AiSettings() {
   const [baseUrl, setBaseUrl] = React.useState("");
   const [apiKey, setApiKey] = React.useState("");
   const [model, setModel] = React.useState("");
-  const [consent, setConsent] = React.useState(false);
   const [models, setModels] = React.useState<string[]>([]);
   const [status, setStatus] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -49,7 +47,6 @@ export function AiSettings() {
     setLoadedFrom(settings.data);
     setBaseUrl(settings.data.baseUrl ?? "");
     setModel(settings.data.model ?? "");
-    setConsent(settings.data.consentGiven);
   }
 
   const save = useMutation({
@@ -57,7 +54,7 @@ export function AiSettings() {
       saveAiSettings({
         baseUrl,
         model: model.trim() === "" ? null : model,
-        consent,
+        consent: true,
         ...(apiKey !== "" ? { apiKey } : {}),
       }),
     onSuccess: async () => {
@@ -96,7 +93,7 @@ export function AiSettings() {
   });
 
   const data = settings.data;
-  const disabled = data != null && !data.encryptionAvailable;
+  const disabled = false;
   const sameUrl = data?.baseUrl != null && data.baseUrl === baseUrl.trim().replace(/\/+$/, "");
   const readyText = data
     ? data.ready
@@ -113,12 +110,6 @@ export function AiSettings() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {disabled && (
-          <p role="alert" className="text-sm text-destructive">
-            AI is disabled: set MOCKRIFT_SECRET_KEY in .env (openssl rand -base64 32) and restart. Manual editing is
-            unaffected.
-          </p>
-        )}
         <div className="space-y-1">
           <Label htmlFor="ai-base-url">Base URL</Label>
           <Input
@@ -128,7 +119,7 @@ export function AiSettings() {
             placeholder="https://provider.example/v1"
             onChange={(e) => setBaseUrl(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">OpenAI-compatible endpoint, including /v1</p>
+          <p className="text-small text-muted">OpenAI-compatible endpoint, including /v1</p>
         </div>
         <div className="space-y-1">
           <Label htmlFor="ai-api-key">API key</Label>
@@ -157,18 +148,9 @@ export function AiSettings() {
             ))}
           </datalist>
         </div>
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={consent}
-            disabled={disabled}
-            onChange={(e) => setConsent(e.target.checked)}
-            className="mt-1"
-          />
-          <span>
-            I understand that my prompts and the draft definitions I submit are sent to {hostOf(baseUrl)}
-          </span>
-        </label>
+        <p className="text-muted" data-testid="data-notice">
+          Saving confirms the notice under Data sent to the model. {AI_DATA_NOTICE}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={disabled || baseUrl.trim() === "" || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? "Saving…" : "Save"}
@@ -194,11 +176,11 @@ export function AiSettings() {
             Remove provider
           </Button>
         </div>
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-ui text-muted">
           {status ? `${readyText}. ${status}` : readyText}
         </p>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-ui text-del">
             {error}
           </p>
         )}

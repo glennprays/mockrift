@@ -34,6 +34,7 @@ import { FaultsEditor } from "./FaultsEditor";
 import { AiDraftPanel } from "./AiDraftPanel";
 import { ImportDialog, type ImportFormat } from "./ImportDialog";
 import { WebhooksEditor } from "./WebhooksEditor";
+import { dropDraft, recoverDraft, stashDraft } from "@/lib/local-draft";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
@@ -75,7 +76,19 @@ function errorSummary(err: unknown): string {
   return toDisplayErrors(err)[0]?.message ?? "request failed";
 }
 
-export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
+export function RevisionEditor({
+  sandboxId,
+  onDirtyChange,
+  hideJsonPreview = false,
+  offline = false,
+}: {
+  /** Saving and publishing are disabled while the server is unreachable; editing continues. */
+  offline?: boolean;
+  sandboxId: string;
+  /** Reports unsaved edits so the tab strip, tree and status bar can mark them. */
+  onDirtyChange?: (dirty: boolean) => void;
+  hideJsonPreview?: boolean;
+}) {
   const queryClient = useQueryClient();
   const revisions = useQuery({ queryKey: ["revisions", sandboxId], queryFn: ({ signal }) => fetchRevisions(sandboxId, signal) });
 
@@ -131,12 +144,20 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       name: typeof loaded?.name === "string" ? loaded.name : "",
       endpoints: Array.isArray(loaded?.endpoints) ? loaded.endpoints : [],
     };
+    const recovered = recoverDraft(draft.data.sandboxId, draft.data.revision);
+    const restore = recovered != null && recovered.baseChecksum === (draft.data.checksum ?? null);
+    const start = restore ? recovered.definition : normalized;
     setLoadedKey(nextLoadedKey);
-    setDefinition(normalized);
+    setDefinition(start);
     setEtag(draft.data._etag ?? null);
-    setDirty(false);
+    setDirty(restore);
+    if (restore) {
+      setNotice("Unsaved edits from before the page closed were restored.");
+    } else if (recovered) {
+      dropDraft(draft.data.sandboxId, draft.data.revision);
+    }
     setInvalidBodies([]);
-    const fresh = nextKeys(normalized.endpoints.length);
+    const fresh = nextKeys(start.endpoints.length);
     setEndpointKeys(fresh.keys);
     setKeySeq(fresh.seq);
   }
@@ -144,6 +165,15 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
   // render are forbidden). Route changes invalidate the ref BEFORE the new
   // draft loads, so a stale in-flight response that resolves early in the new
   // sandbox can never match and apply.
+  React.useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  // Unsaved edits are mirrored to sessionStorage so an expired session or lost connection keeps them.
+  React.useEffect(() => {
+    if (dirty && definition && openDraft) {
+      stashDraft(sandboxId, openDraft.revision, definition, draft.data?.checksum ?? null);
+    }
+  }, [dirty, definition, openDraft, sandboxId, draft.data?.checksum]);
   React.useEffect(() => {
     loadedKeyRef.current = null;
   }, [sandboxId, openDraft?.revision]);
@@ -178,6 +208,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       setEtag(data._etag ?? null);
       setDefinition(data.definition as Definition);
       setDirty(false);
+      dropDraft(sandboxId, openDraft.revision);
     }
     return { applied };
   }
@@ -372,6 +403,8 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       }
       setActionError(null);
       setNotice("Revision published.");
+      void queryClient.invalidateQueries({ queryKey: ["sandboxes"] });
+      void queryClient.invalidateQueries({ queryKey: ["active-run", sandboxId] });
       return queryClient.invalidateQueries({ queryKey: ["revisions", sandboxId] });
     },
     onError: onMutationError,
@@ -380,6 +413,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     mutationFn: () => createDraft(sandboxId, published?.revision),
     onSuccess: () => {
       setActionError(null);
+      void queryClient.invalidateQueries({ queryKey: ["sandboxes"] });
       return queryClient.invalidateQueries({ queryKey: ["revisions", sandboxId] });
     },
     onError: onMutationError,
@@ -494,7 +528,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
         variant="outline"
         size="sm"
         onClick={() => save.mutate()}
-        disabled={!identityReady || saving || invalidBodies.length > 0}
+        disabled={!identityReady || saving || invalidBodies.length > 0 || offline}
       >
         {save.isPending ? "Saving…" : "Save draft"}
       </Button>
@@ -505,7 +539,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
             publish.mutate();
           }
         }}
-        disabled={!identityReady || saving || invalidBodies.length > 0}
+        disabled={!identityReady || saving || invalidBodies.length > 0 || offline}
       >
         {publish.isPending ? "Publishing…" : "Publish"}
       </Button>
@@ -519,14 +553,14 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
   if (revisions.isPending) {
     return (
       <section className="space-y-4" data-testid="revision-editor">
-        <p className="text-sm text-muted-foreground">Loading revisions…</p>
+        <p className="text-ui text-muted">Loading revisions…</p>
       </section>
     );
   }
   if (revisions.isError) {
     return (
       <section className="space-y-4" data-testid="revision-editor">
-        <p role="alert" className="text-sm text-destructive">{errorSummary(revisions.error)}</p>
+        <p role="alert" className="text-ui text-del">{errorSummary(revisions.error)}</p>
       </section>
     );
   }
@@ -541,7 +575,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           {revisions.data.items.length > 0 && (
-            <span className="flex gap-2 text-xs" data-testid="export-links">
+            <span className="flex gap-2 text-small" data-testid="export-links">
               <button type="button" className="underline" onClick={() => void download("json")}>
                 Download JSON
               </button>
@@ -551,8 +585,8 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
             </span>
           )}
           {revisions.data.items.slice(0, 5).map((r) => (
-            <Badge key={r.revision} variant={r.status === "PUBLISHED" ? "success" : "secondary"}>
-              rev {r.revision} · {r.status}
+            <Badge key={r.revision} variant={r.status === "PUBLISHED" ? "default" : "secondary"}>
+              {r.status === "PUBLISHED" ? `rev ${r.revision}` : `Draft ${r.revision}`}
             </Badge>
           ))}
         </div>
@@ -589,7 +623,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
         />
       )}
 
-      {notice && <p className="text-sm text-emerald-600" data-testid="editor-notice">{notice}</p>}
+      {notice && <p className="text-ui text-get" data-testid="editor-notice">{notice}</p>}
       {lastImport?.format === "openapi" && openDraft && lastImport.key === `${sandboxId}:${openDraft.revision}` && (
         <div>
           <Button
@@ -608,20 +642,20 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
         </div>
       )}
       {actionError && (
-        <p role="alert" className="text-sm text-destructive" data-testid="mutation-error">
+        <p role="alert" className="text-ui text-del" data-testid="mutation-error">
           {actionError}
         </p>
       )}
       {errors.length > 0 && (
-        <Card className="border-destructive" data-testid="validation-errors">
+        <Card className="border-del" data-testid="validation-errors">
           <CardHeader>
-            <CardTitle className="text-destructive">Validation failed</CardTitle>
+            <CardTitle className="text-del">Validation failed</CardTitle>
             <CardDescription>{errors.length} problem{errors.length === 1 ? "" : "s"} found.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-1">
             {errors.map((e, i) => (
-              <p key={i} className="text-sm text-destructive" role="alert">
-                <span className="font-mono text-xs">{e.pointer ?? "(definition)"}</span> — {e.code}: {e.message}
+              <p key={i} className="text-ui text-del" role="alert">
+                <span className="font-mono text-small">{e.pointer ?? "(definition)"}</span> — {e.code}: {e.message}
               </p>
             ))}
           </CardContent>
@@ -631,7 +665,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
       {openDraft == null ? (
         <Card>
           <CardContent className="pt-6">
-            <p className="text-sm text-muted-foreground" data-testid="no-open-draft">
+            <p className="text-ui text-muted" data-testid="no-open-draft">
               No open draft.{" "}
               {published
                 ? `Latest published revision is ${published.revision} — open a new draft to iterate.`
@@ -640,7 +674,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
           </CardContent>
         </Card>
       ) : draft.isError ? (
-        <p role="alert" className="text-sm text-destructive" data-testid="draft-error">
+        <p role="alert" className="text-ui text-del" data-testid="draft-error">
           {errorSummary(draft.error)}
         </p>
       ) : identityReady && definition ? (
@@ -659,7 +693,7 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
                 aria-describedby={nameError != null ? "mock-name-error" : undefined}
               />
               {nameError && (
-                <p id="mock-name-error" className="text-xs text-destructive">
+                <p id="mock-name-error" className="text-small text-del">
                   {nameError}
                 </p>
               )}
@@ -699,21 +733,21 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
             </Button>
           </div>
 
-          <Card>
+          {!hideJsonPreview && <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Definition preview</CardTitle>
-              <CardDescription className="text-xs">Read-only; saved server-side on publish.</CardDescription>
+              <CardTitle className="text-ui">Definition preview</CardTitle>
+              <CardDescription className="text-small">Read-only; saved server-side on publish.</CardDescription>
             </CardHeader>
             <CardContent>
-              <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs" data-testid="definition-preview">
+              <pre className="max-h-96 overflow-auto rounded-base bg-field p-3 text-small" data-testid="definition-preview">
                 {preview}
               </pre>
             </CardContent>
-          </Card>
+          </Card>}
           </div>
         </fieldset>
       ) : (
-        <p className="text-sm text-muted-foreground">Loading draft…</p>
+        <p className="text-ui text-muted">Loading draft…</p>
       )}
     </section>
   );
@@ -742,7 +776,7 @@ function FieldError({ field, index, errorFor }: { field: string; index: number; 
   }
   const id = `ep-${index}-${field.replace(/[^a-zA-Z0-9-]/g, "-")}-error`;
   return (
-    <p id={id} className="text-xs text-destructive">
+    <p id={id} className="text-small text-del">
       {message}
     </p>
   );
@@ -790,7 +824,7 @@ function KeyValueEditor({
           <Input
             defaultValue={k}
             placeholder="key"
-            className="w-40 font-mono text-xs"
+            className="w-40 font-mono text-small"
             onBlur={(e) => {
               const newKey = e.target.value.trim();
               if (!newKey) {
@@ -805,7 +839,7 @@ function KeyValueEditor({
           />
           <Input
             defaultValue={v}
-            className="flex-1 font-mono text-xs"
+            className="flex-1 font-mono text-small"
             // Local draft semantics: clearing/replacing is transient until blur,
             // so an empty intermediate value never deletes the row mid-edit.
             // Deletion is only via the × button.
@@ -835,14 +869,14 @@ function KeyValueEditor({
           value={addKey}
           onChange={(e) => setAddKey(e.target.value)}
           placeholder={`+ ${section} key`}
-          className="w-40 font-mono text-xs"
+          className="w-40 font-mono text-small"
           aria-label={`Add ${section} key`}
         />
         <Input
           value={addValue}
           onChange={(e) => setAddValue(e.target.value)}
           placeholder="value"
-          className="flex-1 font-mono text-xs"
+          className="flex-1 font-mono text-small"
           aria-label={`Add ${section} value`}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -959,8 +993,8 @@ function EndpointCard({
   return (
     <Card data-testid={`endpoint-card-${index}`}>
       <CardHeader className="flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-sm">
-          Endpoint {endpoint.id ? <span className="font-mono text-muted-foreground">{endpoint.id}</span> : `#${index + 1}`}
+        <CardTitle className="text-ui">
+          Endpoint {endpoint.id ? <span className="font-mono text-muted">{endpoint.id}</span> : `#${index + 1}`}
         </CardTitle>
         <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove endpoint ${index + 1}`}>
           Remove
@@ -1081,7 +1115,7 @@ function EndpointCard({
                   ))}
                 </Select>
                 {pathParams.length === 0 && (
-                  <p id={`ep-${index}-entity-key-hint`} className="text-xs text-muted-foreground">
+                  <p id={`ep-${index}-entity-key-hint`} className="text-small text-muted">
                     {"Add a {param} segment to the path first"}
                   </p>
                 )}
@@ -1195,7 +1229,7 @@ function EndpointCard({
             value={bodyDraft}
             onChange={(e) => applyBody(e.target.value)}
             rows={4}
-            className="flex w-full rounded-md border bg-transparent p-3 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            className="flex w-full rounded-base border bg-transparent p-3 font-mono text-small  outline-none focus-visible:border-ink focus-visible:/50 focus-visible:ring-[3px]"
             aria-invalid={
               bodyInvalid ||
               errorFor["response/bodyJson"] != null ||
@@ -1205,18 +1239,18 @@ function EndpointCard({
             placeholder={'{"transferId":"{{randomValue type=\'UUID\'}}"}'}
           />
           {bodyInvalid && (
-            <p className="text-xs text-destructive" data-testid="body-json-invalid">
+            <p className="text-small text-del" data-testid="body-json-invalid">
               Body is not valid JSON. Fix it before saving or publishing.
             </p>
           )}
           {binding != null && (
-            <p className="text-xs text-muted-foreground" data-testid={`endpoint-instance-hint-${index}`}>
+            <p className="text-small text-muted" data-testid={`endpoint-instance-hint-${index}`}>
               {"Available in the body: {{instance.key}}, {{instance.state}}, {{instance.createdAt}}, {{instance.updatedAt}}"}
             </p>
           )}
           <FieldError field="response/bodyJson" index={index} errorFor={errorFor} />
           {Object.keys(errorFor).some((k) => k.startsWith("response/bodyJson/")) && (
-            <p id={`ep-${index}-response-bodyJson-error`} className="text-xs text-destructive">
+            <p id={`ep-${index}-response-bodyJson-error`} className="text-small text-del">
               {Object.entries(errorFor)
                 .filter(([k]) => k.startsWith("response/bodyJson/"))
                 .map(([, message]) => message)

@@ -167,7 +167,7 @@ describe("RunPanel", () => {
     renderRun();
     await waitFor(() => expect(screen.getByTestId("run-info")).toHaveTextContent("seed 777"));
     await userEvent.type(screen.getByLabelText("Seed (optional)"), "42");
-    await userEvent.click(screen.getByRole("button", { name: "Reset run" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reset state" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith("/api/v1/sandboxes/sb-1/runs/reset", expect.objectContaining({ method: "POST", body: '{"seed":42}' })),
     );
@@ -179,7 +179,7 @@ describe("RunPanel", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     renderRun();
     await waitFor(() => expect(screen.getByTestId("run-info")).toBeInTheDocument());
-    await userEvent.click(screen.getByRole("button", { name: "Reset run" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reset state" }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -192,6 +192,6 @@ describe("RunPanel", () => {
     );
     renderRun();
     await waitFor(() => expect(screen.getByTestId("run-none")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Reset run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reset state" })).toBeDisabled();
   });
 });

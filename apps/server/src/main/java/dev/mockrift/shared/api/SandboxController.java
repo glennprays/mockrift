@@ -37,26 +37,28 @@ public class SandboxController {
 
   public record PatchSandboxRequest(String name, String slug) {}
 
-  public record SandboxDto(UUID id, String slug, String name, String status, String createdAt, String updatedAt) {
-    static SandboxDto from(Sandbox s) {
+  public record SandboxDto(UUID id, String slug, String name, String status, String createdAt, String updatedAt,
+      Integer liveRevision, Integer draftRevision) {
+    static SandboxDto from(Sandbox s, SandboxService.RevisionSummary revisions) {
       return new SandboxDto(s.getId(), s.getSlug(), s.getName(), s.getStatus(),
           s.getCreatedAt() == null ? null : s.getCreatedAt().toString(),
-          s.getUpdatedAt() == null ? null : s.getUpdatedAt().toString());
+          s.getUpdatedAt() == null ? null : s.getUpdatedAt().toString(),
+          s.isArchived() ? null : revisions.liveRevision(), revisions.draftRevision());
     }
   }
 
   /** Create response: the mock plus its generated signing secret, shown exactly once. */
   public record CreatedSandboxDto(UUID id, String slug, String name, String status, String createdAt,
-      String updatedAt, String signingSecret) {}
+      String updatedAt, Integer liveRevision, Integer draftRevision, String signingSecret) {}
 
   public record SigningSecretDto(String signingSecret) {}
 
   @PostMapping
   public ResponseEntity<CreatedSandboxDto> create(@Valid @RequestBody CreateSandboxRequest req) {
     SandboxService.Created created = service.create(req.slug(), req.name());
-    SandboxDto s = SandboxDto.from(created.sandbox());
+    SandboxDto s = SandboxDto.from(created.sandbox(), SandboxService.RevisionSummary.NONE);
     return ResponseEntity.status(HttpStatus.CREATED).body(new CreatedSandboxDto(s.id(), s.slug(), s.name(),
-        s.status(), s.createdAt(), s.updatedAt(), created.signingSecret()));
+        s.status(), s.createdAt(), s.updatedAt(), null, null, created.signingSecret()));
   }
 
   @PostMapping("/{id}/signing-secret/rotate")
@@ -72,22 +74,27 @@ public class SandboxController {
     if (size < 1 || size > 100) {
       throw ApiException.badRequest("BAD_REQUEST", "size must be between 1 and 100");
     }
-    List<SandboxDto> items = service.list(status, page, size).stream().map(SandboxDto::from).toList();
+    List<Sandbox> page0 = service.list(status, page, size);
+    Map<UUID, SandboxService.RevisionSummary> summaries =
+        service.revisionSummaries(page0.stream().map(Sandbox::getId).toList());
+    List<SandboxDto> items = page0.stream()
+        .map(s -> SandboxDto.from(s, summaries.getOrDefault(s.getId(), SandboxService.RevisionSummary.NONE)))
+        .toList();
     return Map.of("items", items, "total", service.count(status));
   }
 
   @GetMapping("/{id}")
   public SandboxDto get(@PathVariable UUID id) {
-    return SandboxDto.from(service.get(id));
+    return SandboxDto.from(service.get(id), service.revisionSummary(id));
   }
 
   @PatchMapping("/{id}")
   public SandboxDto patch(@PathVariable UUID id, @RequestBody PatchSandboxRequest req) {
-    return SandboxDto.from(service.rename(id, req.name(), req.slug() != null));
+    return SandboxDto.from(service.rename(id, req.name(), req.slug() != null), service.revisionSummary(id));
   }
 
   @PostMapping("/{id}/archive")
   public SandboxDto archive(@PathVariable UUID id) {
-    return SandboxDto.from(service.archive(id));
+    return SandboxDto.from(service.archive(id), service.revisionSummary(id));
   }
 }

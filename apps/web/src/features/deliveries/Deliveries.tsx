@@ -88,16 +88,16 @@ function SigningSecretCard({ sandboxId }: { sandboxId: string }) {
           </Button>
         </form>
         {formError && (
-          <p id="signing-secret-error" role="alert" className="text-sm text-destructive">
+          <p id="signing-secret-error" role="alert" className="text-ui text-del">
             {formError}
           </p>
         )}
         {saved && (
-          <p role="status" className="text-sm text-muted-foreground" data-testid="signing-secret-saved">
+          <p role="status" className="text-ui text-muted" data-testid="signing-secret-saved">
             Secret saved. Callbacks sent from now on are signed with it.
           </p>
         )}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-small text-muted">
           Verify <code className="font-mono">Mockrift-Signature</code> = <code className="font-mono">v1=</code>hex
           HMAC-SHA256(secret, <code className="font-mono">Mockrift-Timestamp</code> + &quot;.&quot; + body), and
           deduplicate on <code className="font-mono">Mockrift-Event-Id</code>: delivery is at-least-once.
@@ -123,30 +123,30 @@ function DeliveryTable({ sandboxId }: { sandboxId: string }) {
   return (
     <Card data-testid="deliveries">
       <CardHeader>
-        <CardTitle>Deliveries</CardTitle>
+        <CardTitle>Webhook deliveries</CardTitle>
         <CardDescription>
-          Callbacks emitted by state transitions in the run serving the published revision, newest first.
+          Webhooks sent when a state changes, newest first. Delivery is at least once; receivers deduplicate on the event id.
         </CardDescription>
         {run && (
-          <p className="text-xs text-muted-foreground" data-testid="deliveries-run">
-            Run started {run.startedAt} · revision {run.revision}
+          <p className="text-small text-muted" data-testid="deliveries-run">
+            Since {run.startedAt} · revision {run.revision}
           </p>
         )}
       </CardHeader>
       <CardContent>
         {deliveries.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <p className="text-ui text-muted">Loading…</p>
         ) : deliveries.isError ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-ui text-del">
             {errorMessage(deliveries.error)}
           </p>
         ) : run === null ? (
-          <p className="text-sm text-muted-foreground" data-testid="deliveries-no-run">
-            No published revision is being served. Publish a definition whose transitions emit a webhook.
+          <p className="text-ui text-muted" data-testid="deliveries-no-run">
+            Not published. Publish a mock whose state changes send a webhook.
           </p>
         ) : total === 0 ? (
-          <p className="text-sm text-muted-foreground" data-testid="deliveries-empty">
-            No callbacks yet. A callback is queued when a transition with an emits webhook commits.
+          <p className="text-ui text-muted" data-testid="deliveries-empty">
+            No webhooks yet. One is queued when a state change that sends a webhook happens.
           </p>
         ) : (
           <Table>
@@ -168,7 +168,7 @@ function DeliveryTable({ sandboxId }: { sandboxId: string }) {
         )}
         {total > 0 && (
           <div className="mt-4 flex items-center justify-between" data-testid="deliveries-pagination">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-small text-muted">
               Page {page + 1} of {pageCount} · {total} total
             </span>
             <div className="flex gap-2">
@@ -217,21 +217,21 @@ function DeliveryRow({ item }: { item: Delivery }) {
   return (
     <TableRow data-testid={`delivery-row-${item.eventId}`}>
       <TableCell className="align-top">
-        <div className="text-sm">{item.eventType}</div>
-        <div className="font-mono text-xs text-muted-foreground break-all" title={item.eventId}>
+        <div className="text-ui">{item.eventType}</div>
+        <div className="font-mono text-small text-muted break-all" title={item.eventId}>
           {item.eventId}
         </div>
-        <div className="font-mono text-[11px] text-muted-foreground">{item.occurredAt}</div>
+        <div className="font-mono text-[11px] text-muted">{item.occurredAt}</div>
       </TableCell>
       <TableCell className="align-top">
-        <div className="font-mono text-xs">{item.entityType}</div>
-        <div className="font-mono text-xs text-muted-foreground break-all">{item.entityKey}</div>
+        <div className="font-mono text-small">{item.entityType}</div>
+        <div className="font-mono text-small text-muted break-all">{item.entityKey}</div>
       </TableCell>
       <TableCell className="align-top">
         <Badge variant={STATUS_VARIANT[item.status]}>{STATUS_LABEL[item.status]}</Badge>
-        <div className="mt-1 font-mono text-[11px] text-muted-foreground">{item.status}</div>
+        <div className="mt-1 font-mono text-[11px] text-muted">{item.status}</div>
         {item.nextAttemptAt && (
-          <div className="mt-1 text-[11px] text-muted-foreground">
+          <div className="mt-1 text-[11px] text-muted">
             next at <span className="font-mono">{item.nextAttemptAt}</span>
           </div>
         )}
@@ -239,16 +239,16 @@ function DeliveryRow({ item }: { item: Delivery }) {
       <TableCell className="align-top font-mono">
         {item.attempts} / {item.maxAttempts}
       </TableCell>
-      <TableCell className="max-w-xs align-top text-xs whitespace-normal">
+      <TableCell className="max-w-xs align-top text-small whitespace-normal">
         {reason ? (
           <>
             <span>{reason}</span>
-            <span className="ml-1 font-mono text-muted-foreground">({item.lastErrorCode})</span>
+            <span className="ml-1 font-mono text-muted">({item.lastErrorCode})</span>
           </>
         ) : item.status === "DONE" ? (
           <span>Receiver answered {item.lastResponseCode ?? "2xx"}</span>
         ) : (
-          <span className="text-muted-foreground">none yet</span>
+          <span className="text-muted">none yet</span>
         )}
       </TableCell>
     </TableRow>

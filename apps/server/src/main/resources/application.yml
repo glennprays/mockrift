@@ -45,6 +45,8 @@ mockrift:
     listener-max-body-bytes: ${MOCKRIFT_LISTENER_MAX_BODY_BYTES:1048576}
   public:
     management-base-url: ${MOCKRIFT_PUBLIC_MANAGEMENT_URL:}
+    listener-base-url: ${MOCKRIFT_PUBLIC_LISTENER_URL:}
+    server-name: ${MOCKRIFT_SERVER_NAME:}
   ai:
     timeout: 120s
     models-timeout: 15s

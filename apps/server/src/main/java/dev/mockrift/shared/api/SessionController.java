@@ -30,7 +30,8 @@ public class SessionController {
 
   public record SignInRequest(String name, String password) {}
 
-  public record SessionDto(boolean authRequired, boolean signedIn, String displayName, String csrfToken) {}
+  public record SessionDto(boolean authRequired, boolean signedIn, String displayName, String csrfToken,
+      String serverName) {}
 
   private static final int MAX_NAME = 64;
 
@@ -39,9 +40,12 @@ public class SessionController {
   private final AccessPolicy policy;
   private final LoginRateLimiter limiter;
   private final dev.mockrift.activity.ActivityService activity;
+  private final String serverName;
 
   public SessionController(SessionService sessions, TeamPasswordService team, AccessPolicy policy,
-      LoginRateLimiter limiter, dev.mockrift.activity.ActivityService activity) {
+      LoginRateLimiter limiter, dev.mockrift.activity.ActivityService activity,
+      @org.springframework.beans.factory.annotation.Value("${mockrift.public.server-name:}") String serverName) {
+    this.serverName = serverName == null || serverName.isBlank() ? "Mockrift" : serverName.trim();
     this.sessions = sessions;
     this.team = team;
     this.policy = policy;
@@ -72,15 +76,15 @@ public class SessionController {
     SessionService.Issued issued = sessions.create(name);
     response.addHeader(HttpHeaders.SET_COOKIE, cookie(issued.sessionId(), issued.maxAge(), request).toString());
     activity.record(dev.mockrift.shared.security.Actor.user(name), null, "session.sign_in", null, Map.of());
-    return new SessionDto(true, true, name, issued.session().csrfToken());
+    return new SessionDto(true, true, name, issued.session().csrfToken(), serverName);
   }
 
   @GetMapping
   public SessionDto restore(HttpServletRequest request) {
     String cookie = AccessFilter.sessionCookie(request);
     return (cookie == null ? java.util.Optional.<SessionService.Session>empty() : sessions.find(cookie))
-        .map(s -> new SessionDto(true, true, s.displayName(), s.csrfToken()))
-        .orElseGet(() -> new SessionDto(policy.authRequired(), false, null, null));
+        .map(s -> new SessionDto(true, true, s.displayName(), s.csrfToken(), serverName))
+        .orElseGet(() -> new SessionDto(policy.authRequired(), false, null, null, serverName));
   }
 
   @DeleteMapping
@@ -113,11 +117,28 @@ public class SessionController {
         .httpOnly(true).secure(!loopbackHttp).sameSite("Lax").path("/").maxAge(maxAge).build();
   }
 
+  /**
+   * The Secure flag decides whether the browser stores the cookie, and browsers treat http://localhost and
+   * http://127.0.0.1 as secure contexts regardless of the network path. So the rule is about the host the browser
+   * addressed, not the peer address (behind Docker's port mapping the peer is the bridge, never loopback).
+   * A client that fakes this Host only affects its own cookie jar; the cookie remains HttpOnly and bound to the
+   * server-side session, so nothing is gained by lying.
+   */
   private static boolean isLoopback(HttpServletRequest request) {
+    String host = request.getServerName();
+    if (host == null) {
+      return false;
+    }
+    if ("localhost".equalsIgnoreCase(host) || host.toLowerCase(java.util.Locale.ROOT).endsWith(".localhost")) {
+      return true;
+    }
+    // literal addresses only: never trigger a DNS lookup from a request header
+    boolean literal = host.matches("\\d{1,3}(\\.\\d{1,3}){3}") || host.startsWith("[") || host.contains(":");
+    if (!literal) {
+      return false;
+    }
     try {
-      return java.net.InetAddress.getByName(request.getRemoteAddr()).isLoopbackAddress()
-          && ("localhost".equalsIgnoreCase(request.getServerName())
-              || java.net.InetAddress.getByName(request.getServerName()).isLoopbackAddress());
+      return java.net.InetAddress.getByName(host.replaceAll("^\\[|]$", "")).isLoopbackAddress();
     } catch (java.net.UnknownHostException e) {
       return false;
     }

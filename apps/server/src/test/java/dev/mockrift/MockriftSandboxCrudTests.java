@@ -263,6 +263,43 @@ class MockriftSandboxCrudTests {
     assertThat(res.body()).contains("<div id=\"root\">");
   }
 
+  @Test
+  void newClientRoutesFallBackToIndexHtml() throws Exception {
+    for (String path : new String[] {"/mocks/abc/endpoints/ep-1", "/traffic", "/faults", "/activity", "/sign-in"}) {
+      HttpResponse<String> res = send("GET", path, null);
+      assertThat(res.statusCode()).as(path).isEqualTo(200);
+      assertThat(res.body()).as(path).contains("<div id=\"root\">");
+    }
+  }
+
+  @Test
+  void mockListShowsLiveAndDraftRevisions() throws Exception {
+    String id = mapper.readTree(send("POST", "/api/v1/sandboxes", "{\"name\":\"Rev\",\"slug\":\"rev-summary\"}").body())
+        .get("id").asText();
+    assertThat(mapper.readTree(send("GET", "/api/v1/sandboxes/" + id, null).body()).get("liveRevision").isNull()).isTrue();
+    send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
+    JsonNode afterDraft = mapper.readTree(send("GET", "/api/v1/sandboxes/" + id, null).body());
+    assertThat(afterDraft.get("draftRevision").asInt()).isEqualTo(1);
+    assertThat(afterDraft.get("liveRevision").isNull()).isTrue();
+
+    String etag = getDraftEtag(id, 1);
+    String def = "{\"schemaVersion\":\"0.3\",\"name\":\"m\",\"endpoints\":[{\"method\":\"GET\",\"path\":\"/a\","
+        + "\"response\":{\"status\":200,\"body\":\"ok\"}}]}";
+    assertThat(send("PUT", "/api/v1/sandboxes/" + id + "/drafts/1", def, "If-Match", etag).statusCode()).isEqualTo(200);
+    assertThat(send("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null).statusCode()).isEqualTo(200);
+    send("POST", "/api/v1/sandboxes/" + id + "/drafts", "{\"fromRevision\":1}");
+
+    JsonNode listed = null;
+    for (JsonNode item : mapper.readTree(send("GET", "/api/v1/sandboxes?size=100", null).body()).get("items")) {
+      if (item.get("id").asText().equals(id)) {
+        listed = item;
+      }
+    }
+    assertThat(listed).isNotNull();
+    assertThat(listed.get("liveRevision").asInt()).isEqualTo(1);
+    assertThat(listed.get("draftRevision").asInt()).isEqualTo(2);
+  }
+
   private String getDraftEtag(String id, int revision) throws Exception {
     HttpResponse<String> r = send("GET", "/api/v1/sandboxes/" + id + "/revisions/" + revision, null);
     return r.headers().firstValue("ETag").orElseThrow().replace("\"", "");

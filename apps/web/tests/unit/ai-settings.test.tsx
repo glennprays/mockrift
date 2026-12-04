@@ -26,12 +26,12 @@ const VIEW = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AiSettings", () => {
-  it("is disabled with an explanation when no master key is configured", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse({ ...VIEW, encryptionAvailable: false }))));
+  it("shows the data notice permanently and no consent checkbox", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse(VIEW))));
     renderWith(<AiSettings />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("MOCKRIFT_SECRET_KEY");
-    expect(screen.getByLabelText("Base URL")).toBeDisabled();
-    expect(screen.getByLabelText("API key")).toBeDisabled();
+    expect(await screen.findByTestId("data-notice")).toHaveTextContent("Nothing from other mocks");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(document.body).not.toHaveTextContent("MOCKRIFT_SECRET_KEY");
   });
 
   it("sends the API key only when typed and clears the field afterwards", async () => {
@@ -52,7 +52,7 @@ describe("AiSettings", () => {
     fireEvent.change(screen.getByLabelText("Model"), { target: { value: "m1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toEqual({ baseUrl: "https://provider.example/v1", model: "m1", consent: false });
+    expect(bodies[0]).toEqual({ baseUrl: "https://provider.example/v1", model: "m1", consent: true });
 
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "secret-value" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

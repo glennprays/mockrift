@@ -29,17 +29,17 @@ export function WebhooksEditor({
   return (
     <Card data-testid="webhooks-editor">
       <CardHeader>
-        <CardTitle className="text-sm">Webhooks</CardTitle>
-        <CardDescription className="text-xs">
+        <CardTitle className="text-ui">Webhooks</CardTitle>
+        <CardDescription className="text-small">
           Callbacks sent when a transition commits. Duplicates re-send the same event after the first success.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {webhooks.length === 0 && <p className="text-sm text-muted-foreground">No webhooks.</p>}
+        {webhooks.length === 0 && <p className="text-ui text-muted">No webhooks.</p>}
         {webhooks.map((w, i) => {
           const own = errors.filter((e) => (e.pointer ?? "").startsWith(`/webhooks/${i}`));
           return (
-            <section key={i} className="space-y-2 rounded-md border p-3" data-testid={`webhook-${i}`}>
+            <section key={i} className="space-y-2 rounded-base border p-3" data-testid={`webhook-${i}`}>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="space-y-1">
                   <Label htmlFor={`webhook-${i}-name`}>Name</Label>
@@ -89,7 +89,7 @@ export function WebhooksEditor({
                 </Button>
               </div>
               {own.map((e, k) => (
-                <p key={k} className="text-xs text-destructive" role="alert">
+                <p key={k} className="text-small text-del" role="alert">
                   {e.code}: {e.message}
                 </p>
               ))}

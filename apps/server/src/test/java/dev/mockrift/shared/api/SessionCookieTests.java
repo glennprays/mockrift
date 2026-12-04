@@ -14,7 +14,7 @@ class SessionCookieTests {
 
   private static SessionController controller(String publicUrl) {
     AccessPolicy policy = new AccessPolicy("", mock(TeamPasswordService.class), publicUrl);
-    return new SessionController(null, null, policy, null, null);
+    return new SessionController(null, null, policy, null, null, "");
   }
 
   private static MockHttpServletRequest request(String remote, String host, boolean secure) {
@@ -44,9 +44,19 @@ class SessionCookieTests {
   }
 
   @Test
-  void nonLoopbackPeerOrHostIsSecureEvenOverHttp() {
+  void nonLoopbackHostIsSecureEvenOverHttp() {
     assertThat(cookie(controller(""), request("10.1.2.3", "mockrift.internal", false))).contains("Secure");
     assertThat(cookie(controller(""), request("127.0.0.1", "mockrift.internal", false))).contains("Secure");
+    assertThat(cookie(controller(""), request("172.18.0.1", "10.0.0.5", false))).contains("Secure");
+    assertThat(cookie(controller(""), request("127.0.0.1", "localhost.evil.example", false))).contains("Secure");
+  }
+
+  /** Behind Docker's port mapping the peer is the bridge gateway; the browser still addressed loopback. */
+  @Test
+  void loopbackHostThroughAContainerPortMappingIsNotSecure() {
+    assertThat(cookie(controller(""), request("172.18.0.1", "127.0.0.1", false))).doesNotContain("Secure");
+    assertThat(cookie(controller(""), request("172.18.0.1", "localhost", false))).doesNotContain("Secure");
+    assertThat(cookie(controller(""), request("172.18.0.1", "[::1]", false))).doesNotContain("Secure");
   }
 
   @Test

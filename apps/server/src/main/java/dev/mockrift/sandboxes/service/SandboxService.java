@@ -36,6 +36,12 @@ public class SandboxService {
   private final ActivityService activity;
   private final SandboxSecretRepository secrets;
   private final java.security.SecureRandom random = new java.security.SecureRandom();
+  private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+  /** Highest published and open-draft revision numbers of a mock; null when there is none. */
+  public record RevisionSummary(Integer liveRevision, Integer draftRevision) {
+    public static final RevisionSummary NONE = new RevisionSummary(null, null);
+  }
 
   /** A new mock plus its signing secret, which exists in plaintext only in this return value. */
   public record Created(Sandbox sandbox, String signingSecret) {}
@@ -43,7 +49,9 @@ public class SandboxService {
   public SandboxService(SandboxRepository sandboxes, SandboxRevisionRepository revisions,
       TransactionTemplate tx, DefinitionValidator validator,
       org.springframework.context.ApplicationEventPublisher events, Clock clock,
-      ActivityService activity, SandboxSecretRepository secrets) {
+      ActivityService activity, SandboxSecretRepository secrets,
+      org.springframework.jdbc.core.JdbcTemplate jdbc) {
+    this.jdbc = jdbc;
     this.activity = activity;
     this.secrets = secrets;
     this.sandboxes = sandboxes;
@@ -122,6 +130,34 @@ public class SandboxService {
     return java.util.stream.StreamSupport.stream(it, false)
         .filter(s -> unfiltered
             || (defaultActive ? "ACTIVE".equalsIgnoreCase(s.getStatus()) : s.getStatus().equalsIgnoreCase(status)));
+  }
+
+  /** Live (latest published) and draft revision per mock in one query; mocks without revisions are absent. */
+  public Map<UUID, RevisionSummary> revisionSummaries(java.util.Collection<UUID> ids) {
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    Map<UUID, RevisionSummary> out = new HashMap<>();
+    UUID[] array = ids.toArray(UUID[]::new);
+    jdbc.execute((java.sql.Connection con) -> {
+      try (java.sql.PreparedStatement ps = con.prepareStatement(
+          "SELECT sandbox_id, max(revision) FILTER (WHERE status = 'PUBLISHED'), "
+              + "max(revision) FILTER (WHERE status = 'DRAFT') FROM sandbox_revisions "
+              + "WHERE sandbox_id = ANY (?) GROUP BY sandbox_id")) {
+        ps.setArray(1, con.createArrayOf("uuid", array));
+        try (java.sql.ResultSet rs = ps.executeQuery()) {
+          while (rs.next()) {
+            out.put(rs.getObject(1, UUID.class), new RevisionSummary((Integer) rs.getObject(2), (Integer) rs.getObject(3)));
+          }
+        }
+      }
+      return null;
+    });
+    return out;
+  }
+
+  public RevisionSummary revisionSummary(UUID id) {
+    return revisionSummaries(List.of(id)).getOrDefault(id, RevisionSummary.NONE);
   }
 
   public Sandbox get(UUID id) {

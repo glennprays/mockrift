@@ -1,4 +1,5 @@
 import type { components, paths } from "./api-schema";
+import { getCsrfToken, notifySessionExpired, setCsrfToken } from "./session";
 
 type Schemas = components["schemas"];
 
@@ -10,16 +11,6 @@ function url<P extends keyof paths>(
   return template.replace(/\{(\w+)\}/g, (_, key: string) =>
     encodeURIComponent(String(params[key])),
   );
-}
-
-export type Health = Schemas["Health"];
-
-export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
-  const res = await fetch(url("/api/v1/health"), { signal });
-  if (!res.ok) {
-    throw new Error(`health endpoint returned ${res.status}`);
-  }
-  return (await res.json()) as Health;
 }
 
 // --- management API types (generated from contracts/management-openapi.yaml) ---
@@ -162,25 +153,22 @@ export type Definition = {
   [key: string]: unknown;
 };
 
-const ADMIN_TOKEN_KEY = "mockrift.adminToken";
-
-export function getAdminToken(): string {
-  return localStorage.getItem(ADMIN_TOKEN_KEY) ?? "";
-}
-
-export function setAdminToken(token: string): void {
-  const trimmed = token.trim();
-  if (trimmed === "") {
-    localStorage.removeItem(ADMIN_TOKEN_KEY);
-  } else {
-    localStorage.setItem(ADMIN_TOKEN_KEY, trimmed);
+/**
+ * Every management call goes through here: same-origin cookie, CSRF token on writes, and a single place that
+ * learns the session ended. A 401 on a call made while signed in means the session expired.
+ */
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const headers = new Headers(init.headers);
+  const csrf = getCsrfToken();
+  if (method !== "GET" && method !== "HEAD" && csrf) {
+    headers.set("X-CSRF-Token", csrf);
   }
-}
-
-/** Bearer header for management requests; empty when no token is stored. */
-function authHeaders(): Record<string, string> {
-  const token = getAdminToken();
-  return token === "" ? {} : { Authorization: `Bearer ${token}` };
+  const res = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  if (res.status === 401 && csrf !== null) {
+    notifySessionExpired();
+  }
+  return res;
 }
 
 /** Parses the canonical {"error":{...}} body; returns a friendly message. */
@@ -203,7 +191,7 @@ export async function apiError(res: Response): Promise<ApiErrorBody["error"]> {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, { signal, headers: authHeaders() });
+  const res = await apiFetch(path, { signal });
   if (!res.ok) throw await apiError(res);
   return (await res.json()) as T;
 }
@@ -214,13 +202,14 @@ async function sendJson<T>(
   body?: unknown,
   headers?: Record<string, string>,
 ): Promise<T & { _etag?: string }> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method,
-    headers: { "Content-Type": "application/json", ...headers, ...authHeaders() },
+    headers: { "Content-Type": "application/json", ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw await apiError(res);
   const etag = res.headers.get("ETag") ?? undefined;
+  if (res.status === 204) return { _etag: etag } as T & { _etag?: string };
   const json = (await res.json()) as T;
   return { ...json, _etag: etag };
 }
@@ -228,7 +217,7 @@ async function sendJson<T>(
 // --- sandboxes ---
 
 export function createSandbox(name: string, slug: string) {
-  return sendJson<Sandbox>("POST", url("/api/v1/sandboxes"), { name, slug });
+  return sendJson<CreatedSandbox>("POST", url("/api/v1/sandboxes"), { name, slug });
 }
 
 export function fetchSandboxes(
@@ -269,10 +258,7 @@ export async function fetchRevision(
   revision: number,
   signal?: AbortSignal,
 ): Promise<RevisionResponse> {
-  const res = await fetch(url("/api/v1/sandboxes/{id}/revisions/{revision}", { id, revision }), {
-    signal,
-    headers: authHeaders(),
-  });
+  const res = await apiFetch(url("/api/v1/sandboxes/{id}/revisions/{revision}", { id, revision }), { signal });
   if (!res.ok) throw await apiError(res);
   const etag = res.headers.get("ETag") ?? undefined;
   const value = (await res.json()) as Revision;
@@ -323,17 +309,14 @@ export async function importIntoDraft(
   );
 }
 
-/** Fetches a revision's exported definition with the admin token; callers turn the Blob into a download. */
+/** Fetches a revision's exported definition; callers turn the Blob into a download. */
 export async function downloadRevision(
   id: string,
   revision: number,
   format: "json" | "yaml",
 ): Promise<Blob> {
-  const res = await fetch(
+  const res = await apiFetch(
     `${url("/api/v1/sandboxes/{id}/revisions/{revision}/export", { id, revision })}?format=${format}`,
-    {
-      headers: authHeaders(),
-    },
   );
   if (!res.ok) throw await apiError(res);
   return await res.blob();
@@ -406,9 +389,9 @@ export function fetchDeliveries(
 
 /** Sets or rotates the write-only signing secret; the server answers 204 and never returns it. */
 export async function setCallbackSigningSecret(id: string, secret: string): Promise<void> {
-  const res = await fetch(url("/api/v1/sandboxes/{id}/callback-signing-secret", { id }), {
+  const res = await apiFetch(url("/api/v1/sandboxes/{id}/callback-signing-secret", { id }), {
     method: "PUT",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ secret }),
   });
   if (!res.ok) throw await apiError(res);
@@ -425,7 +408,7 @@ export function saveAiSettings(body: Schemas["AiSettingsRequest"]): Promise<AiSe
 }
 
 export async function clearAiSettings(): Promise<void> {
-  const res = await fetch(url("/api/v1/ai/settings"), { method: "DELETE", headers: authHeaders() });
+  const res = await apiFetch(url("/api/v1/ai/settings"), { method: "DELETE" });
   if (!res.ok) throw await apiError(res);
 }
 
@@ -460,4 +443,75 @@ export function runPlayground(
     headers,
     body: body || undefined,
   });
+}
+
+// --- session, access, activity, server facts (ADR-0011) ---
+
+export type Session = Schemas["Session"];
+export type ApiToken = Schemas["ApiToken"];
+export type ActivityEntry = Schemas["ActivityEntry"];
+export type CreatedSandbox = Schemas["CreatedSandbox"];
+export type ServerInfo = { serverName: string; listenerBaseUrl: string };
+
+/** Restores the session after a reload; also refreshes the in-memory CSRF token. */
+export async function fetchSession(signal?: AbortSignal): Promise<Session> {
+  const res = await fetch(url("/api/v1/session"), { signal, credentials: "same-origin" });
+  if (!res.ok) throw await apiError(res);
+  const session = (await res.json()) as Session;
+  setCsrfToken(session.signedIn ? (session.csrfToken ?? null) : null);
+  return session;
+}
+
+export async function signIn(name: string, password: string): Promise<Session> {
+  const res = await fetch(url("/api/v1/session"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ name, password }),
+  });
+  if (!res.ok) throw await apiError(res);
+  const session = (await res.json()) as Session;
+  setCsrfToken(session.csrfToken ?? null);
+  return session;
+}
+
+export async function signOut(): Promise<void> {
+  const res = await apiFetch(url("/api/v1/session"), { method: "DELETE" });
+  setCsrfToken(null);
+  if (!res.ok && res.status !== 401) throw await apiError(res);
+}
+
+export function fetchServerInfo(signal?: AbortSignal): Promise<ServerInfo> {
+  return getJson<ServerInfo>(url("/api/v1/server-info"), signal);
+}
+
+export function fetchActivity(mock?: string, before?: number, limit = 50, signal?: AbortSignal) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (mock) q.set("mock", mock);
+  if (before !== undefined) q.set("before", String(before));
+  return getJson<{ items: ActivityEntry[]; next: number }>(`${url("/api/v1/activity")}?${q}`, signal);
+}
+
+export function fetchApiTokens(signal?: AbortSignal) {
+  return getJson<{ items: ApiToken[] }>(url("/api/v1/access/tokens"), signal);
+}
+
+export function createApiToken(name: string) {
+  return sendJson<{ token: ApiToken; secret: string }>("POST", url("/api/v1/access/tokens"), { name });
+}
+
+export async function revokeApiToken(id: string): Promise<void> {
+  await sendJson<unknown>("DELETE", url("/api/v1/access/tokens/{tokenId}", { tokenId: id }));
+}
+
+export async function changeTeamPassword(currentPassword: string, newPassword: string): Promise<void> {
+  await sendJson<unknown>("PUT", url("/api/v1/access/password"), { currentPassword, newPassword });
+}
+
+export function signOutEveryone() {
+  return sendJson<{ signedOut: number }>("POST", url("/api/v1/access/sign-out-everyone"));
+}
+
+export function rotateSigningSecret(id: string) {
+  return sendJson<{ signingSecret: string }>("POST", url("/api/v1/sandboxes/{id}/signing-secret/rotate", { id }));
 }
