@@ -125,6 +125,27 @@ export type Definition = {
   [key: string]: unknown;
 };
 
+const ADMIN_TOKEN_KEY = "mockrift.adminToken";
+
+export function getAdminToken(): string {
+  return localStorage.getItem(ADMIN_TOKEN_KEY) ?? "";
+}
+
+export function setAdminToken(token: string): void {
+  const trimmed = token.trim();
+  if (trimmed === "") {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } else {
+    localStorage.setItem(ADMIN_TOKEN_KEY, trimmed);
+  }
+}
+
+/** Bearer header for management requests; empty when no token is stored. */
+function authHeaders(): Record<string, string> {
+  const token = getAdminToken();
+  return token === "" ? {} : { Authorization: `Bearer ${token}` };
+}
+
 /** Parses the canonical {"error":{...}} body; returns a friendly message. */
 export async function apiError(res: Response): Promise<ApiErrorBody["error"]> {
   let body: ApiErrorBody | null = null;
@@ -140,7 +161,7 @@ export async function apiError(res: Response): Promise<ApiErrorBody["error"]> {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, { signal });
+  const res = await fetch(path, { signal, headers: authHeaders() });
   if (!res.ok) throw await apiError(res);
   return (await res.json()) as T;
 }
@@ -148,7 +169,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 async function sendJson<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T & { _etag?: string }> {
   const res = await fetch(path, {
     method,
-    headers: { "Content-Type": "application/json", ...headers },
+    headers: { "Content-Type": "application/json", ...headers, ...authHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw await apiError(res);
@@ -193,7 +214,10 @@ export function createDraft(id: string, fromRevision?: number) {
 }
 
 export async function fetchRevision(id: string, revision: number, signal?: AbortSignal): Promise<RevisionResponse> {
-  const res = await fetch(url("/api/v1/sandboxes/{id}/revisions/{revision}", { id, revision }), { signal });
+  const res = await fetch(url("/api/v1/sandboxes/{id}/revisions/{revision}", { id, revision }), {
+    signal,
+    headers: authHeaders(),
+  });
   if (!res.ok) throw await apiError(res);
   const etag = res.headers.get("ETag") ?? undefined;
   const value = (await res.json()) as Revision;
@@ -233,9 +257,13 @@ export async function importIntoDraft(
   );
 }
 
-/** Download link for a revision's definition. */
-export function exportUrl(id: string, revision: number, format: "json" | "yaml"): string {
-  return `${url("/api/v1/sandboxes/{id}/revisions/{revision}/export", { id, revision })}?format=${format}`;
+/** Fetches a revision's exported definition with the admin token; callers turn the Blob into a download. */
+export async function downloadRevision(id: string, revision: number, format: "json" | "yaml"): Promise<Blob> {
+  const res = await fetch(`${url("/api/v1/sandboxes/{id}/revisions/{revision}/export", { id, revision })}?format=${format}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await apiError(res);
+  return await res.blob();
 }
 
 // --- runs ---
@@ -284,7 +312,7 @@ export function fetchDeliveries(id: string, page = 0, size = 20, signal?: AbortS
 export async function setCallbackSigningSecret(id: string, secret: string): Promise<void> {
   const res = await fetch(url("/api/v1/sandboxes/{id}/callback-signing-secret", { id }), {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ secret }),
   });
   if (!res.ok) throw await apiError(res);
@@ -301,7 +329,7 @@ export function saveAiSettings(body: Schemas["AiSettingsRequest"]): Promise<AiSe
 }
 
 export async function clearAiSettings(): Promise<void> {
-  const res = await fetch(url("/api/v1/ai/settings"), { method: "DELETE" });
+  const res = await fetch(url("/api/v1/ai/settings"), { method: "DELETE", headers: authHeaders() });
   if (!res.ok) throw await apiError(res);
 }
 

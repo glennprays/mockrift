@@ -11,7 +11,7 @@
 Prerequisites: Docker, Make. Ports 8080 (app + UI) and 8081 (mock listener) must be free on loopback.
 
 ```bash
-cp .env.example .env          # then set POSTGRES_PASSWORD to a strong local password
+cp .env.example .env          # then set POSTGRES_PASSWORD and MOCKRIFT_ADMIN_TOKEN (openssl rand -hex 32)
 make up                       # builds the image and starts postgres + mockrift
 ```
 
@@ -25,7 +25,19 @@ Then:
 - AI drafts (optional): set `MOCKRIFT_SECRET_KEY` in `.env` (`openssl rand -base64 32`), restart, then open **Settings** (<http://localhost:8080/settings>) to enter your OpenAI-compatible base URL, API key and model. The key is encrypted in the database and never shown again; without the master key AI is disabled and everything else works (ADR-0010).
 - Teardown (keeps the data volume): `make down`
 
-Ports bind to `127.0.0.1` only. To expose them (not recommended — no auth ships in Phase 0), edit the `ports:` mappings in `compose.yaml`; the app logs a WARN on non-loopback binds (ADR-0005).
+Ports bind to `127.0.0.1` only. The container binds `0.0.0.0` internally, so `MOCKRIFT_ADMIN_TOKEN` is **required** for `make up`: with it blank the server refuses to start. Enter the same token under **Settings → Admin token** in the UI; `curl` calls to `/api/v1/...` (except `/api/v1/health`) need `-H "Authorization: Bearer $MOCKRIFT_ADMIN_TOKEN"`. To expose ports beyond loopback (not recommended), edit the `ports:` mappings in `compose.yaml`; the app logs a WARN on non-loopback binds (ADR-0005).
+
+## Limits
+
+- Management auth is optional for loopback development (no token, `server.address` loopback) and required for any non-loopback bind: a tokenless non-loopback start fails. When `MOCKRIFT_ADMIN_TOKEN` is set it is required on every `/api` and `/actuator` request, even on loopback, except `GET /api/v1/health` and `GET /actuator/health`. It is one static bearer token: no users, sessions or CSRF system.
+- The mock listener (port 8081) is a separate, unauthenticated data plane; WireMock's `/__admin` API is unconditionally rejected with 401.
+- Callback delivery is default-deny (`MOCKRIFT_CALLBACKS_ALLOWED_HOSTS`), at-least-once (receivers must deduplicate), does not follow redirects, and checks the address actually dialed.
+- AI chat uses Spring AI's OpenAI OkHttp client whose redirect policy this application does not control, and AI base-URL validation is resolve-then-connect, leaving a DNS-rebinding window. Model listing and callbacks do not follow redirects.
+- Request-log headers are redacted and bodies are capped at 16 KiB, but there is no automatic retention purge.
+- There is no Mockrift-specific HTTP body-size cap beyond framework/container defaults.
+- Republishing on a single node has a short remove/add window.
+- Public/hosted multi-tenant deployment is not supported.
+- `make golden` is a local-only smoke test (it uses a fixed non-secret token); it is not run in CI.
 
 ## Local development without Docker
 

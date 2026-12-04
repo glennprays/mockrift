@@ -1,11 +1,11 @@
 # Current State — update every session
 
-Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10). P2-01 merged into `dev` (PR #11 server, PR #12 web). Phase 0 done except P0-04 (CI deferred to Phase 4 by decision; local documented gates are the replacement).
+Last verified: 2026-12-04 (P0-04 PR #22 merged into `dev` @ 37d5d3d; P4-02 PR #23 open). Phase 1 complete and merged into `dev` (PRs #5–#10). P2-01 merged into `dev` (PR #11 server, PR #12 web). Phase 0 complete: CI workflow `CI` (`.github/workflows/ci.yml`, jobs `server`, `web`, `secrets`) runs on PRs and `dev`/`main` pushes.
 
 ## Branch/release
 - `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ d434968 (PR #17 merge, P2-03; before that c6a9805 = PR #16; PR #11 merged as d2ed28b).
 - PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc), PR #16 (deliveries UI) merged (c6a9805). PR #17 (P2-03) merged (d434968).
-- Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; no required status checks (free-plan rulesets; CI deferred to Phase 4).
+- Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; required status checks `server`, `web`, `secrets` (added 2026-12-04 after the first green run).
 - Latest tagged release: none. Current phase: Phase 2 (P2-01 done; P2-02 next after the idempotency plan).
 
 ## Phase 1 delivered (PRs #5–#8)
@@ -87,3 +87,10 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Test contexts: only `MockriftServingTests` runs the real worker (`@DirtiesContext`); other cached contexts disable it so it never polls a stopped Testcontainers database.
 - SPA fallback forwards only `/sandboxes/**`; adding new top-level client routes requires extending `SpaFallbackConfig`. Packaged jars contain exactly one `index.html` (Vite build); the test-classpath shell is test-scope only.
 - Editor preserves but does not edit `scenarios`/`assumptions`/`warnings` or extension keys (no raw JSON surface).
+
+## P4-02 security hardening (PR #23)
+- Token semantics: `MOCKRIFT_ADMIN_TOKEN` (`mockrift.security.admin-token`). Set -> `Authorization: Bearer <token>` required on `/api/*` and `/actuator/*` except `GET /api/v1/health` and `GET /actuator/health`; failures return canonical 401 `UNAUTHORIZED`. Unset -> allowed only when `server.address` resolves to loopback only, else startup fails (`AdminTokenBindEnforcer`). Compose therefore requires a token; `make golden` uses fixed `golden-local-only`. Mock listener (8081) unaffected.
+- Web: Settings -> Admin token (localStorage `mockrift.adminToken`), Bearer header on management calls, revision export downloads via authenticated fetch. Contract 0.7.0.
+- Image: base digests bun `sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18`, maven `sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976`, jre `sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c`; `.dockerignore` added. Two local builds gave identical ID `sha256:20c2863a...` (second build was layer-cached, so not a cross-machine proof).
+- Verified: `make test-server` 163/163, `make test-web` 81/81, tokenized `make golden` passed.
+- Deferred until UI redesign: `dev -> main`, `v0.1.0` tag, GHCR, SBOM/scan, backup/restore docs. P3-03 not done.

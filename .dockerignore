@@ -1,0 +1,16 @@
+.git
+.env
+.env.*
+*.log
+target
+dist
+build
+node_modules
+apps/server/target
+apps/web/node_modules
+apps/web/dist
+.agent
+docs
+examples
+scripts
+infra/golden

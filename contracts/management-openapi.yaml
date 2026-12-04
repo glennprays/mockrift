@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.6.0
+  version: 0.7.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -36,6 +36,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: One page of sandboxes
           content:
@@ -54,6 +56,8 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateSandboxRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '201':
           description: Sandbox created
           content:
@@ -71,6 +75,8 @@ paths:
       summary: Get a sandbox
       operationId: getSandbox
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The sandbox
           content:
@@ -91,6 +97,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchSandboxRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The updated sandbox
           content:
@@ -108,6 +116,8 @@ paths:
       summary: Archive a sandbox and remove its served stubs
       operationId: archiveSandbox
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The archived sandbox
           content:
@@ -131,6 +141,8 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateDraftRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '201':
           description: The new draft
           content:
@@ -148,6 +160,8 @@ paths:
       summary: List revisions, newest first
       operationId: listRevisions
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: All revisions of the sandbox
           content:
@@ -164,6 +178,8 @@ paths:
       summary: Get one revision
       operationId: getRevision
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The revision
           headers:
@@ -198,6 +214,8 @@ paths:
               additionalProperties: true
               description: Scenario definition; schema in contracts/scenario-schema.json
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The updated draft
           headers:
@@ -223,6 +241,8 @@ paths:
       summary: Validate a revision's definition without publishing
       operationId: validateDraft
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Validation result
           content:
@@ -239,6 +259,8 @@ paths:
       summary: Validate and publish a draft
       operationId: publishDraft
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The published revision
           content:
@@ -258,6 +280,8 @@ paths:
       summary: The run serving the sandbox's published revision, with its seed
       operationId: getActiveRun
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The active run
           content:
@@ -284,6 +308,8 @@ paths:
                   format: int64
                   minimum: 0
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The new active run
           content:
@@ -316,6 +342,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ImportRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The updated draft with import warnings and validation errors
           headers:
@@ -351,6 +379,8 @@ paths:
             enum: [json, yaml]
             default: json
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The definition
           content:
@@ -379,6 +409,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: One page of logged requests
           content:
@@ -399,6 +431,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: One page of instances; run is null when no published revision is served
           content:
@@ -419,6 +453,8 @@ paths:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: One page of callback events; run is null when no published revision is served
           content:
@@ -449,6 +485,8 @@ paths:
                   minLength: 1
                   maxLength: 128
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '204':
           description: Secret stored; not returned
         '400':
@@ -468,6 +506,8 @@ paths:
             schema:
               $ref: '#/components/schemas/PlaygroundRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: The listener's response
           content:
@@ -485,6 +525,8 @@ paths:
       summary: Get the AI provider settings (the API key is never returned)
       operationId: getAiSettings
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Current settings
           content:
@@ -501,6 +543,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AiSettingsRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Settings saved
           content:
@@ -515,6 +559,8 @@ paths:
       summary: Remove the AI provider settings and stored key
       operationId: clearAiSettings
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '204':
           description: Settings removed
   /api/v1/ai/models:
@@ -522,6 +568,8 @@ paths:
       summary: List the provider's models (also the connection test)
       operationId: listAiModels
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: Model ids, sorted
           content:
@@ -545,6 +593,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AiDraftRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: A proposal; may be invalid, see errors
           content:
@@ -570,6 +620,8 @@ paths:
             schema:
               $ref: '#/components/schemas/AiEnrichRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '200':
           description: A proposal; may be invalid, see errors
           content:
@@ -621,7 +673,19 @@ components:
       description: Quoted updatedAt epoch millis; send it back as If-Match.
       schema:
         type: string
+  securitySchemes:
+    AdminToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Bearer <token> when MOCKRIFT_ADMIN_TOKEN is configured
   responses:
+    Unauthorized:
+      description: Admin token missing or invalid (only when MOCKRIFT_ADMIN_TOKEN is configured)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorBody'
     BadRequest:
       description: Malformed request
       content:

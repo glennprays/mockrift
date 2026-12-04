@@ -43,6 +43,9 @@ class MockriftRequestLogTests {
   @Autowired
   Environment env;
 
+  @Autowired
+  org.springframework.jdbc.core.JdbcTemplate jdbc;
+
   private final ObjectMapper mapper = new ObjectMapper();
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -117,6 +120,11 @@ class MockriftRequestLogTests {
     assertThat(headers.has("Authorization")).isFalse();
     assertThat(headers.has("Idempotency-Key")).isFalse();
     assertThat(headers.get("X-Keep").asText()).isEqualTo("visible");
+    assertThat(list.body()).doesNotContain("super-secret");
+    assertThat(entry.toString()).doesNotContain("super-secret");
+    java.util.List<String> storedRequests = jdbc.queryForList(
+        "SELECT request_json FROM mock_request_log WHERE sandbox_id = ?::uuid", String.class, id);
+    assertThat(storedRequests).isNotEmpty().allSatisfy(json -> assertThat(json).doesNotContain("super-secret"));
 
     // unmatched request
     http.send(HttpRequest.newBuilder(
