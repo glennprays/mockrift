@@ -16,5 +16,6 @@ public class SpaFallbackConfig implements WebMvcConfigurer {
   @Override
   public void addViewControllers(ViewControllerRegistry registry) {
     registry.addViewController("/sandboxes/**").setViewName("forward:/index.html");
+    registry.addViewController("/settings").setViewName("forward:/index.html");
   }
 }

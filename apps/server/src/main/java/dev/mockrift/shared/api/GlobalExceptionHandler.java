@@ -31,6 +31,12 @@ public class GlobalExceptionHandler {
         .body(Map.of("error", ApiError.of(e.code(), e.getMessage())));
   }
 
+  @ExceptionHandler(dev.mockrift.ai.AiProviderException.class)
+  public ResponseEntity<Map<String, ApiError>> handleAiProvider(dev.mockrift.ai.AiProviderException e) {
+    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+        .body(Map.of("error", ApiError.of(e.code(), e.getMessage())));
+  }
+
   @ExceptionHandler(NoResourceFoundException.class)
   public ResponseEntity<Map<String, ApiError>> handleNoResource(NoResourceFoundException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)

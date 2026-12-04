@@ -18,7 +18,11 @@ Version control: REST management API `/api/v1`. Contract-first docs in `contract
 | GET | `/api/v1/sandboxes/{id}/revisions/{revision}/export` | Export a revision as JSON or YAML (implemented) |
 | GET | `/api/v1/runs/{id}/events` | Paginated correlated actual events (proposed, event timeline task) |
 | GET | `/api/v1/runs/{id}/planned-events` | Planned scenario timeline (proposed, event timeline task) |
-| POST | `/api/v1/ai/drafts` | Generate typed draft, no publish |
+| GET | `/api/v1/ai/settings` | AI provider settings; the API key is never returned (implemented) |
+| PUT | `/api/v1/ai/settings` | Save base URL, model, write-only API key, consent (implemented) |
+| DELETE | `/api/v1/ai/settings` | Remove the provider and its stored key (implemented) |
+| GET | `/api/v1/ai/models` | List the provider's models; doubles as connection test (implemented) |
+| POST | `/api/v1/ai/drafts` | Prompt -> validated proposal; nothing persisted, no publish (implemented) |
 | GET | `/api/v1/health` | Health/readiness as configured |
 
 ## Mock listener route

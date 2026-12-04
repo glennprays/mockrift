@@ -369,6 +369,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the AI provider settings (the API key is never returned) */
+        get: operations["getAiSettings"];
+        /** Save the AI provider settings */
+        put: operations["saveAiSettings"];
+        post?: never;
+        /** Remove the AI provider settings and stored key */
+        delete: operations["clearAiSettings"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the provider's models (also the connection test) */
+        get: operations["listAiModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a validated draft proposal from a prompt (nothing is persisted) */
+        post: operations["generateAiDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -569,6 +622,39 @@ export interface components {
             items: components["schemas"]["Instance"][];
             total: number;
         };
+        AiSettings: {
+            baseUrl?: string | null;
+            model?: string | null;
+            apiKeySet: boolean;
+            consentGiven: boolean;
+            encryptionAvailable: boolean;
+            ready: boolean;
+        };
+        AiSettingsRequest: {
+            baseUrl: string;
+            model?: string | null;
+            /** @description Omit to keep the stored key (cleared when baseUrl changes) */
+            apiKey?: string;
+            /** @default false */
+            consent: boolean;
+        };
+        AiModelList: {
+            models: string[];
+        };
+        AiDraftRequest: {
+            prompt: string;
+        };
+        AiProposal: {
+            definition: {
+                [key: string]: unknown;
+            };
+            assumptions: string[];
+            warnings: string[];
+            errors: components["schemas"]["ValidationError"][];
+            valid: boolean;
+            model: string;
+            attempts: number;
+        };
     };
     responses: {
         /** @description Malformed request */
@@ -618,6 +704,24 @@ export interface components {
         };
         /** @description The mock listener did not answer */
         BadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiErrorBody"];
+            };
+        };
+        /** @description Another AI request is already running */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiErrorBody"];
+            };
+        };
+        /** @description The AI provider failed or returned unusable output */
+        AiProviderFailed: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1207,6 +1311,121 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+        };
+    };
+    getAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+        };
+    };
+    saveAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Settings saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    clearAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAiModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Model ids, sorted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["AiProviderFailed"];
+        };
+    };
+    generateAiDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description A proposal; may be invalid, see errors */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProposal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["AiProviderFailed"];
         };
     };
 }

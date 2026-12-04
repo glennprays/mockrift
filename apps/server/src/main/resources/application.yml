@@ -29,6 +29,13 @@ management:
       show-components: always
 
 mockrift:
+  security:
+    secret-key: ${MOCKRIFT_SECRET_KEY:}
+  ai:
+    timeout: 120s
+    models-timeout: 15s
+    max-concurrent: 2
+    max-prompt-chars: 8000
   mock-listener:
     port: 8081
     bind-address: 127.0.0.1

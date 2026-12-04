@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.4.0
+  version: 0.5.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -480,6 +480,85 @@ paths:
           $ref: '#/components/responses/NotFound'
         '502':
           $ref: '#/components/responses/BadGateway'
+  /api/v1/ai/settings:
+    get:
+      summary: Get the AI provider settings (the API key is never returned)
+      operationId: getAiSettings
+      responses:
+        '200':
+          description: Current settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSettings'
+    put:
+      summary: Save the AI provider settings
+      operationId: saveAiSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiSettingsRequest'
+      responses:
+        '200':
+          description: Settings saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Remove the AI provider settings and stored key
+      operationId: clearAiSettings
+      responses:
+        '204':
+          description: Settings removed
+  /api/v1/ai/models:
+    get:
+      summary: List the provider's models (also the connection test)
+      operationId: listAiModels
+      responses:
+        '200':
+          description: Model ids, sorted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiModelList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/ai/drafts:
+    post:
+      summary: Generate a validated draft proposal from a prompt (nothing is persisted)
+      operationId: generateAiDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiDraftRequest'
+      responses:
+        '200':
+          description: A proposal; may be invalid, see errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProposal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
 components:
   parameters:
     SandboxId:
@@ -550,6 +629,18 @@ components:
             $ref: '#/components/schemas/ApiErrorBody'
     BadGateway:
       description: The mock listener did not answer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorBody'
+    TooManyRequests:
+      description: Another AI request is already running
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorBody'
+    AiProviderFailed:
+      description: The AI provider failed or returned unusable output
       content:
         application/json:
           schema:
@@ -933,4 +1024,81 @@ components:
           items:
             $ref: '#/components/schemas/Instance'
         total:
+          type: integer
+    AiSettings:
+      type: object
+      required: [apiKeySet, consentGiven, encryptionAvailable, ready]
+      properties:
+        baseUrl:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        apiKeySet:
+          type: boolean
+        consentGiven:
+          type: boolean
+        encryptionAvailable:
+          type: boolean
+        ready:
+          type: boolean
+    AiSettingsRequest:
+      type: object
+      required: [baseUrl]
+      properties:
+        baseUrl:
+          type: string
+          maxLength: 2048
+        model:
+          type: string
+          maxLength: 128
+          nullable: true
+        apiKey:
+          type: string
+          writeOnly: true
+          maxLength: 512
+          description: Omit to keep the stored key (cleared when baseUrl changes)
+        consent:
+          type: boolean
+          default: false
+    AiModelList:
+      type: object
+      required: [models]
+      properties:
+        models:
+          type: array
+          items:
+            type: string
+    AiDraftRequest:
+      type: object
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          maxLength: 8000
+    AiProposal:
+      type: object
+      required: [definition, assumptions, warnings, errors, valid, model, attempts]
+      properties:
+        definition:
+          type: object
+          additionalProperties: true
+        assumptions:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+        valid:
+          type: boolean
+        model:
+          type: string
+        attempts:
           type: integer

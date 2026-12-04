@@ -31,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { EntitiesEditor } from "./EntitiesEditor";
 import { FaultsEditor } from "./FaultsEditor";
+import { AiDraftPanel } from "./AiDraftPanel";
 import { ImportDialog, type ImportFormat } from "./ImportDialog";
 import { WebhooksEditor } from "./WebhooksEditor";
 
@@ -407,6 +408,27 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
     onError: onMutationError,
   });
 
+  const [aiOpen, setAiOpen] = React.useState(false);
+  const applyProposal = useMutation({
+    mutationFn: async (proposed: Definition) => {
+      const key = `${sandboxId}:${openDraft!.revision}`;
+      await withRequestKey(key, () => updateDraft(sandboxId, openDraft!.revision, etag ?? "", proposed));
+      return { key };
+    },
+    onSuccess: async ({ key }) => {
+      if (key !== loadedKeyRef.current) {
+        return;
+      }
+      setActionError(null);
+      setErrors([]);
+      setNotice("AI proposal applied to the draft. Review it, then publish.");
+      setAiOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["revision", sandboxId, openDraft?.revision] });
+      setLoadedKey(null);
+    },
+    onError: onMutationError,
+  });
+
   // Identity gate: actions and editor are inert until the loaded editor state
   // matches the currently open draft of this sandbox (prevents stale
   // definition/ETag from the previous sandbox or revision being saved).
@@ -419,6 +441,15 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
 
   const actionButtons = openDraft ? (
     <div className="flex gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setAiOpen((v) => !v)}
+        disabled={!identityReady || saving || doImport.isPending || applyProposal.isPending}
+        aria-expanded={aiOpen}
+      >
+        Generate with AI
+      </Button>
       <Button
         variant="outline"
         size="sm"
@@ -515,6 +546,20 @@ export function RevisionEditor({ sandboxId }: { sandboxId: string }) {
               return;
             }
             doImport.mutate({ content, format });
+          }}
+        />
+      )}
+
+      {aiOpen && openDraft && definition && (
+        <AiDraftPanel
+          current={currentDraftDefinition()}
+          disabled={!identityReady || saving || doImport.isPending || applyProposal.isPending}
+          onClose={() => setAiOpen(false)}
+          onApply={(proposed) => {
+            if (dirty && !window.confirm("Applying replaces the whole draft, including unsaved changes. Continue?")) {
+              return;
+            }
+            applyProposal.mutate(proposed);
           }}
         />
       )}

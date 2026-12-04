@@ -11,6 +11,7 @@ import {
   sandboxPlaygroundRoute,
   sandboxRequestsRoute,
 } from "@/routes/sandboxes";
+import { settingsRoute } from "@/routes/settings";
 import "@/styles/globals.css";
 
 const queryClient = new QueryClient();
@@ -23,6 +24,7 @@ const router = createRouter({
     sandboxInstancesRoute,
     sandboxDeliveriesRoute,
     sandboxPlaygroundRoute,
+    settingsRoute,
   ]),
 });
 
