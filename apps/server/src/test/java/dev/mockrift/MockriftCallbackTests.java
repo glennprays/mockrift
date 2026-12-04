@@ -154,6 +154,7 @@ class MockriftCallbackTests {
   @Autowired Environment env;
   @Autowired dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listenerPortHolder;
   @Autowired MutableClock clock;
+  @Autowired dev.mockrift.simulation.faults.FaultSwitchService faultSwitches;
   @Autowired TransitionWorker transitionWorker;
   @Autowired DeliveryWorker deliveryWorker;
   @Autowired DeliveryRepository deliveryRepository;
