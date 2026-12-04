@@ -1,12 +1,12 @@
 # Current State — update every session
 
-Last verified: 2026-12-04 (P0-04 PR #22 merged into `dev` @ 37d5d3d; P4-02 PR #23 open). Phase 1 complete and merged into `dev` (PRs #5–#10). P2-01 merged into `dev` (PR #11 server, PR #12 web). Phase 0 complete: CI workflow `CI` (`.github/workflows/ci.yml`, jobs `server`, `web`, `secrets`) runs on PRs and `dev`/`main` pushes.
+Last verified: 2026-12-04 (PRs #22, #23 merged; `main` promoted via PR #24). Phase 1 complete and merged into `dev` (PRs #5–#10). P2-01 merged into `dev` (PR #11 server, PR #12 web). Phase 0 complete: CI workflow `CI` (`.github/workflows/ci.yml`, jobs `server`, `web`, `secrets`) runs on PRs and `dev`/`main` pushes.
 
 ## Branch/release
-- `main` @ 655961b (PR #4, Phase 0 promotion; dev→main promotion is the Phase 4 release flow), `dev` integration @ d434968 (PR #17 merge, P2-03; before that c6a9805 = PR #16; PR #11 merged as d2ed28b).
+- `main` @ 7aa7a3a (PR #24, dev→main promotion of P0-04..P4-02, no tag); `dev` synced to `main` via PR #25 (dev integration was 56c19e8 = PR #23 merge). Earlier: PR #22 (CI) 37d5d3d, PR #17 (P2-03) d434968.
 - PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc), PR #16 (deliveries UI) merged (c6a9805). PR #17 (P2-03) merged (d434968).
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; required status checks `server`, `web`, `secrets` (added 2026-12-04 after the first green run).
-- Latest tagged release: none. Current phase: Phase 2 (P2-01 done; P2-02 next after the idempotency plan).
+- Latest tagged release: none (owner deferred `v0.1.0`, GHCR, SBOM/scan until the UI redesign). Current phase: Phase 4 complete (P4-01, P4-02, P0-04 done); only P3-03 (AI evaluation suite) is TODO.
 
 ## Phase 1 delivered (PRs #5–#8)
 - PR #5: sandbox CRUD + draft/published revisions, Flyway V1, Spring Data JDBC, shared `DefinitionValidator` (JSON Schema 0.2 + semantic rules), ETag If-Match on drafts, 422 publish validation. json-schema-validator = `com.networknt:json-schema-validator` 1.5.6 (ADR contingency option used; see PR body).
