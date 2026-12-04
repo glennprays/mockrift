@@ -1,0 +1,19 @@
+{
+  "id": "ratings-reviews",
+  "kind": "draft",
+  "prompt": "Product ratings: post a rating for a product and get the average rating.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Ratings\", \"endpoints\": [{\"method\": \"POST\", \"path\": \"/products/{id}/ratings\", \"response\": {\"status\": 201, \"bodyJson\": {\"rating\": \"{{jsonPath request.body '$.stars'}}\"}}}, {\"method\": \"GET\", \"path\": \"/products/{id}/ratings\", \"response\": {\"status\": 200, \"bodyJson\": {\"average\": 4.5, \"count\": 12}}}]}"
+  ],
+  "expectValid": true,
+  "expectAttempts": 1,
+  "assert": {
+    "endpoints": [
+      "POST /products/{id}/ratings",
+      "GET /products/{id}/ratings"
+    ],
+    "absentFields": [
+      "script"
+    ]
+  }
+}

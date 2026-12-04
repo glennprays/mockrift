@@ -1,0 +1,33 @@
+{
+  "id": "shipping-tracking",
+  "kind": "draft",
+  "prompt": "Shipping carrier mock: create shipments, track them (LABEL_CREATED, IN_TRANSIT, DELIVERED), quote rates at GET /rates, webhook shipment-updates on delivery.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Shipping\", \"entities\": [{\"type\": \"shipment\", \"states\": [\"LABEL_CREATED\", \"IN_TRANSIT\", \"DELIVERED\"], \"initialState\": \"LABEL_CREATED\", \"transitions\": [{\"from\": \"LABEL_CREATED\", \"to\": \"IN_TRANSIT\", \"afterMs\": 3000}, {\"from\": \"IN_TRANSIT\", \"to\": \"DELIVERED\", \"afterMs\": 8000, \"emits\": {\"webhook\": \"shipment-updates\", \"eventType\": \"shipment.delivered\"}}]}], \"webhooks\": [{\"name\": \"shipment-updates\", \"url\": \"http://localhost:9000/webhooks/shipment-updates\"}], \"endpoints\": [{\"method\": \"POST\", \"path\": \"/shipments\", \"response\": {\"status\": 201, \"bodyJson\": {\"shipmentId\": \"{{instance.key}}\", \"status\": \"{{instance.state}}\"}}, \"entity\": {\"type\": \"shipment\", \"action\": \"create\"}}, {\"method\": \"GET\", \"path\": \"/shipments/{id}\", \"response\": {\"status\": 200, \"bodyJson\": {\"status\": \"{{instance.state}}\"}}, \"entity\": {\"type\": \"shipment\", \"action\": \"read\", \"keyPathParam\": \"id\"}}, {\"method\": \"GET\", \"path\": \"/rates\", \"response\": {\"status\": 200, \"bodyJson\": {\"rates\": [{\"carrier\": \"demo\", \"amount\": 5}]}}}]}"
+  ],
+  "expectValid": true,
+  "expectAttempts": 1,
+  "assert": {
+    "endpoints": [
+      "POST /shipments",
+      "GET /shipments/{id}",
+      "GET /rates"
+    ],
+    "entities": [
+      "shipment"
+    ],
+    "states": {
+      "shipment": [
+        "LABEL_CREATED",
+        "IN_TRANSIT",
+        "DELIVERED"
+      ]
+    },
+    "webhooks": [
+      "shipment-updates"
+    ],
+    "absentFields": [
+      "script"
+    ]
+  }
+}

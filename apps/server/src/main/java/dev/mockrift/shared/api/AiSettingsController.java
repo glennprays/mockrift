@@ -1,5 +1,6 @@
 package dev.mockrift.shared.api;
 
+import dev.mockrift.ai.AiChatService;
 import dev.mockrift.ai.AiProviderClient;
 import dev.mockrift.ai.AiSettingsService;
 import dev.mockrift.ai.DraftProposalService;
@@ -23,16 +24,21 @@ public class AiSettingsController {
 
   public record DraftRequest(String prompt) {}
 
+  public record ChatRequest(String prompt) {}
+
   public record EnrichRequest(Map<String, Object> definition, String instructions) {}
 
   private final AiSettingsService settings;
   private final AiProviderClient client;
   private final DraftProposalService proposals;
+  private final AiChatService chat;
 
-  public AiSettingsController(AiSettingsService settings, AiProviderClient client, DraftProposalService proposals) {
+  public AiSettingsController(AiSettingsService settings, AiProviderClient client, DraftProposalService proposals,
+      AiChatService chat) {
     this.settings = settings;
     this.client = client;
     this.proposals = proposals;
+    this.chat = chat;
   }
 
   @GetMapping("/settings")
@@ -62,6 +68,12 @@ public class AiSettingsController {
   @PostMapping("/drafts")
   public DraftProposalService.Proposal draft(@RequestBody DraftRequest request) {
     return proposals.generate(request.prompt());
+  }
+
+  /** Single-turn free-form chat; nothing is persisted. */
+  @PostMapping("/chat")
+  public AiChatService.ChatReply chat(@RequestBody ChatRequest request) {
+    return chat.ask(request.prompt());
   }
 
   /** Proposes improvements to an existing draft definition; nothing is persisted. */

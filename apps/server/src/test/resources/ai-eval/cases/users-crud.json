@@ -1,0 +1,21 @@
+{
+  "id": "users-crud",
+  "kind": "draft",
+  "prompt": "I need a users API: list, create, get by id and delete.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Users\", \"endpoints\": [{\"method\": \"GET\", \"path\": \"/users\", \"response\": {\"status\": 200, \"bodyJson\": {\"users\": []}}}, {\"method\": \"POST\", \"path\": \"/users\", \"response\": {\"status\": 201, \"bodyJson\": {\"id\": \"{{uuid}}\", \"name\": \"{{jsonPath request.body '$.name'}}\"}}}, {\"method\": \"GET\", \"path\": \"/users/{id}\", \"response\": {\"status\": 200, \"bodyJson\": {\"id\": \"{{request.path.id}}\", \"name\": \"Test User\"}}}, {\"method\": \"DELETE\", \"path\": \"/users/{id}\", \"response\": {\"status\": 204}}]}"
+  ],
+  "expectValid": true,
+  "expectAttempts": 1,
+  "assert": {
+    "endpoints": [
+      "GET /users",
+      "POST /users",
+      "GET /users/{id}",
+      "DELETE /users/{id}"
+    ],
+    "absentFields": [
+      "script"
+    ]
+  }
+}

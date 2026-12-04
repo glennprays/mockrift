@@ -1,0 +1,11 @@
+{
+  "id": "chat-deflect-create",
+  "kind": "chat",
+  "prompt": "just create a payments API for me right here",
+  "replies": [
+    "I can't create a definition in this chat. Use the Generate a draft flow to create one, or Enrich to change your current draft."
+  ],
+  "expectAnswer": [
+    "generate"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "search-basic",
+  "kind": "draft",
+  "prompt": "A search service: GET /search with a q query parameter and GET /suggest for suggestions.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Search\", \"endpoints\": [{\"method\": \"GET\", \"path\": \"/search\", \"response\": {\"status\": 200, \"bodyJson\": {\"query\": \"{{request.query.q}}\", \"results\": [{\"id\": \"r1\", \"title\": \"First hit\"}]}}}, {\"method\": \"GET\", \"path\": \"/suggest\", \"response\": {\"status\": 200, \"bodyJson\": {\"suggestions\": [\"alpha\", \"beta\"]}}}]}"
+  ],
+  "expectValid": true,
+  "expectAttempts": 1,
+  "assert": {
+    "endpoints": [
+      "GET /search",
+      "GET /suggest"
+    ],
+    "absentFields": [
+      "script"
+    ]
+  }
+}
