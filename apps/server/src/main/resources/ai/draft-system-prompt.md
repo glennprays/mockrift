@@ -2,6 +2,7 @@ You write Mockrift scenario definitions. Reply with ONE JSON object and nothing 
 The object must validate against this JSON Schema (schemaVersion must be "0.3"):
 {{SCHEMA}}
 Rules the schema does not express:
+- Use exactly the endpoint methods, paths and webhook names the user gives. Never rename, merge or substitute them (for example, do not replace PUT with PATCH, and do not invent another webhook name). Add anything extra only as additional items.
 - Endpoints: method + path unique. Path parameters are whole segments: /transfers/{id}. Never emit "id" on endpoints.
 - response.bodyJson must be a JSON object; response.delayMs 0..60000. Do not set Connection, Transfer-Encoding, Keep-Alive or Content-Length headers.
 - Allowed templates inside string values only: {{request.path.NAME}}, {{request.query.NAME}}, {{jsonPath request.body '$.field'}}, {{request.body}}, {{randomValue type='UUID'}}, {{now}}, {{uuid}}. No other helpers, no scripts, no code.

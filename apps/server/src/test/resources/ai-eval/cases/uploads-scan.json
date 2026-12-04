@@ -1,0 +1,29 @@
+{
+  "id": "uploads-scan",
+  "kind": "draft",
+  "prompt": "File upload API: POST /uploads, then status polling at GET /uploads/{id}. Status moves RECEIVED, SCANNING, READY.",
+  "replies": [
+    "{\"schemaVersion\": \"0.3\", \"name\": \"Uploads\", \"entities\": [{\"type\": \"upload\", \"states\": [\"RECEIVED\", \"SCANNING\", \"READY\"], \"initialState\": \"RECEIVED\", \"transitions\": [{\"from\": \"RECEIVED\", \"to\": \"SCANNING\", \"afterMs\": 1000}, {\"from\": \"SCANNING\", \"to\": \"READY\", \"afterMs\": 4000}]}], \"endpoints\": [{\"method\": \"POST\", \"path\": \"/uploads\", \"response\": {\"status\": 202, \"bodyJson\": {\"uploadId\": \"{{instance.key}}\", \"status\": \"{{instance.state}}\"}}, \"entity\": {\"type\": \"upload\", \"action\": \"create\"}}, {\"method\": \"GET\", \"path\": \"/uploads/{id}\", \"response\": {\"status\": 200, \"bodyJson\": {\"status\": \"{{instance.state}}\"}}, \"entity\": {\"type\": \"upload\", \"action\": \"read\", \"keyPathParam\": \"id\"}}]}"
+  ],
+  "expectValid": true,
+  "expectAttempts": 1,
+  "assert": {
+    "endpoints": [
+      "POST /uploads",
+      "GET /uploads/{id}"
+    ],
+    "entities": [
+      "upload"
+    ],
+    "states": {
+      "upload": [
+        "RECEIVED",
+        "SCANNING",
+        "READY"
+      ]
+    },
+    "absentFields": [
+      "script"
+    ]
+  }
+}

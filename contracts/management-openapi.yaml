@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.7.0
+  version: 0.8.1
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -636,6 +636,31 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '502':
           $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/ai/chat:
+    post:
+      summary: Ask a free-form question about the API or Mockrift (single turn, nothing is persisted)
+      operationId: aiChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiChatRequest'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The model's answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatReply'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
 components:
   parameters:
     SandboxId:
@@ -1201,3 +1226,22 @@ components:
           type: string
         attempts:
           type: integer
+    AiChatRequest:
+      type: object
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          maxLength: 8000
+        definition:
+          type: object
+          additionalProperties: true
+          description: Optional current draft definition, sent so the model can answer questions about it.
+    ChatReply:
+      type: object
+      required: [answer, model]
+      properties:
+        answer:
+          type: string
+        model:
+          type: string

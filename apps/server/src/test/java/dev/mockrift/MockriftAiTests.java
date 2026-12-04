@@ -374,6 +374,48 @@ class MockriftAiTests {
     assertThat(chatCalls()).isEmpty();
   }
 
+  // --- 7b. free-form chat ----------------------------------------------------------
+  private HttpResponse<String> chat(String prompt) throws Exception {
+    return mgmt("POST", "/api/v1/ai/chat", mapper.createObjectNode().put("prompt", prompt).toString());
+  }
+
+  @Test
+  void chatAnswersProseAndEnforcesGates() throws Exception {
+    HttpResponse<String> none = chat("hi");
+    assertThat(none.statusCode()).isEqualTo(409);
+    assertThat(errorCode(none)).isEqualTo("AI_NOT_CONFIGURED");
+
+    configure();
+    chatReplies.add(ok("  Hello! Ask me about your scenario.\n"));
+    HttpResponse<String> r = chat("hi");
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+    JsonNode reply = mapper.readTree(r.body());
+    assertThat(reply.get("answer").asText()).isEqualTo("Hello! Ask me about your scenario.");
+    assertThat(reply.get("model").asText()).isEqualTo("test-model");
+    assertThat(chatCalls().get(0).body()).contains("<request>\\nhi\\n</request>").contains("Mockrift assistant");
+
+    chatReplies.add(ok("It has one endpoint."));
+    calls.clear();
+    HttpResponse<String> withDef = mgmt("POST", "/api/v1/ai/chat",
+        "{\"prompt\":\"what does it do?\",\"definition\":{\"name\":\"zz-marker\",\"endpoints\":[]}}");
+    assertThat(withDef.statusCode()).as(withDef.body()).isEqualTo(200);
+    assertThat(chatCalls().get(0).body()).contains("<definition>").contains("zz-marker");
+
+    HttpResponse<String> tooLong = chat("x".repeat(9000));
+    assertThat(tooLong.statusCode()).isEqualTo(400);
+    assertThat(errorCode(tooLong)).isEqualTo("AI_PROMPT_INVALID");
+    assertThat(chat("  ").statusCode()).isEqualTo(400);
+
+    chatReplies.add(ok("   "));
+    HttpResponse<String> blank = chat("hi");
+    assertThat(blank.statusCode()).isEqualTo(502);
+    assertThat(errorCode(blank)).isEqualTo("AI_OUTPUT_INVALID");
+
+    chatReplies.add(ok("y".repeat(70_000)));
+    String big = mapper.readTree(chat("hi").body()).get("answer").asText();
+    assertThat(big).hasSize(64_000 + "\n[truncated]".length()).endsWith("\n[truncated]");
+  }
+
   // --- 8. concurrency ----------------------------------------------------------------
   @Test
   void secondConcurrentRequestIsRejectedAsBusy() throws Exception {

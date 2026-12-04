@@ -3,8 +3,13 @@ import type { components, paths } from "./api-schema";
 type Schemas = components["schemas"];
 
 /** Expands a contract path template; a path missing from the contract is a compile error. */
-function url<P extends keyof paths>(template: P, params: Record<string, string | number> = {}): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(String(params[key])));
+function url<P extends keyof paths>(
+  template: P,
+  params: Record<string, string | number> = {},
+): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) =>
+    encodeURIComponent(String(params[key])),
+  );
 }
 
 export type Health = Schemas["Health"];
@@ -57,6 +62,8 @@ export type AiSettings = Schemas["AiSettings"];
 
 export type AiProposal = Schemas["AiProposal"];
 
+export type AiChatReply = Schemas["ChatReply"];
+
 // --- scenario definition types (contracts/scenario-schema.json) ---
 
 export type MatchRules = {
@@ -67,16 +74,34 @@ export type MatchRules = {
 
 export type TransitionEmits = { webhook: string; eventType: string };
 
-export type EntityTransition = { from: string; to: string; afterMs: number; emits?: TransitionEmits };
+export type EntityTransition = {
+  from: string;
+  to: string;
+  afterMs: number;
+  emits?: TransitionEmits;
+};
 
 export type WebhookDef = {
   name: string;
   url: string;
   duplicates?: number;
-  retry?: { maxAttempts?: number; initialDelayMs?: number; maxDelayMs?: number; timeoutMs?: number };
+  retry?: {
+    maxAttempts?: number;
+    initialDelayMs?: number;
+    maxDelayMs?: number;
+    timeoutMs?: number;
+  };
 };
 
-export const FAULT_KINDS = ["none", "status", "delay", "timeout", "connection_reset", "empty_response", "malformed_response"] as const;
+export const FAULT_KINDS = [
+  "none",
+  "status",
+  "delay",
+  "timeout",
+  "connection_reset",
+  "empty_response",
+  "malformed_response",
+] as const;
 export type FaultKind = (typeof FAULT_KINDS)[number];
 
 export type FaultStep = {
@@ -88,11 +113,23 @@ export type FaultStep = {
   weight?: number;
 };
 
-export type FaultProfile = { mode: "sequence" | "probability"; repeat?: boolean; steps: FaultStep[] };
+export type FaultProfile = {
+  mode: "sequence" | "probability";
+  repeat?: boolean;
+  steps: FaultStep[];
+};
 
-export type EntityDef = { type: string; states: string[]; initialState: string; transitions?: EntityTransition[] };
+export type EntityDef = {
+  type: string;
+  states: string[];
+  initialState: string;
+  transitions?: EntityTransition[];
+};
 
-export type EndpointEntity = { type: string; action: "create" | "read"; keyPathParam?: string;
+export type EndpointEntity = {
+  type: string;
+  action: "create" | "read";
+  keyPathParam?: string;
   idempotencyKey?: "optional" | "required";
 };
 
@@ -157,7 +194,12 @@ export async function apiError(res: Response): Promise<ApiErrorBody["error"]> {
   if (body?.error) {
     return body.error;
   }
-  return { code: "HTTP_" + res.status, message: `request failed with ${res.status}`, requestId: "", details: [] };
+  return {
+    code: "HTTP_" + res.status,
+    message: `request failed with ${res.status}`,
+    requestId: "",
+    details: [],
+  };
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -166,7 +208,12 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function sendJson<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T & { _etag?: string }> {
+async function sendJson<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers?: Record<string, string>,
+): Promise<T & { _etag?: string }> {
   const res = await fetch(path, {
     method,
     headers: { "Content-Type": "application/json", ...headers, ...authHeaders() },
@@ -210,10 +257,18 @@ export function archiveSandbox(id: string) {
 // --- revisions / drafts ---
 
 export function createDraft(id: string, fromRevision?: number) {
-  return sendJson<Revision>("POST", url("/api/v1/sandboxes/{id}/drafts", { id }), fromRevision ? { fromRevision } : {});
+  return sendJson<Revision>(
+    "POST",
+    url("/api/v1/sandboxes/{id}/drafts", { id }),
+    fromRevision ? { fromRevision } : {},
+  );
 }
 
-export async function fetchRevision(id: string, revision: number, signal?: AbortSignal): Promise<RevisionResponse> {
+export async function fetchRevision(
+  id: string,
+  revision: number,
+  signal?: AbortSignal,
+): Promise<RevisionResponse> {
   const res = await fetch(url("/api/v1/sandboxes/{id}/revisions/{revision}", { id, revision }), {
     signal,
     headers: authHeaders(),
@@ -229,17 +284,28 @@ export function fetchRevisions(id: string, signal?: AbortSignal): Promise<Revisi
 }
 
 export function updateDraft(id: string, revision: number, ifMatch: string, definition: Definition) {
-  return sendJson<Revision>("PUT", url("/api/v1/sandboxes/{id}/drafts/{revision}", { id, revision }), definition, {
-    "If-Match": ifMatch,
-  });
+  return sendJson<Revision>(
+    "PUT",
+    url("/api/v1/sandboxes/{id}/drafts/{revision}", { id, revision }),
+    definition,
+    {
+      "If-Match": ifMatch,
+    },
+  );
 }
 
 export function validateDraft(id: string, revision: number): Promise<ValidateResponse> {
-  return sendJson<ValidateResponse>("POST", url("/api/v1/sandboxes/{id}/drafts/{revision}/validate", { id, revision }));
+  return sendJson<ValidateResponse>(
+    "POST",
+    url("/api/v1/sandboxes/{id}/drafts/{revision}/validate", { id, revision }),
+  );
 }
 
 export function publishDraft(id: string, revision: number) {
-  return sendJson<Revision>("POST", url("/api/v1/sandboxes/{id}/drafts/{revision}/publish", { id, revision }));
+  return sendJson<Revision>(
+    "POST",
+    url("/api/v1/sandboxes/{id}/drafts/{revision}/publish", { id, revision }),
+  );
 }
 
 export async function importIntoDraft(
@@ -258,10 +324,17 @@ export async function importIntoDraft(
 }
 
 /** Fetches a revision's exported definition with the admin token; callers turn the Blob into a download. */
-export async function downloadRevision(id: string, revision: number, format: "json" | "yaml"): Promise<Blob> {
-  const res = await fetch(`${url("/api/v1/sandboxes/{id}/revisions/{revision}/export", { id, revision })}?format=${format}`, {
-    headers: authHeaders(),
-  });
+export async function downloadRevision(
+  id: string,
+  revision: number,
+  format: "json" | "yaml",
+): Promise<Blob> {
+  const res = await fetch(
+    `${url("/api/v1/sandboxes/{id}/revisions/{revision}/export", { id, revision })}?format=${format}`,
+    {
+      headers: authHeaders(),
+    },
+  );
   if (!res.ok) throw await apiError(res);
   return await res.blob();
 }
@@ -273,7 +346,11 @@ export function fetchActiveRun(id: string, signal?: AbortSignal): Promise<Active
 }
 
 export function resetRun(id: string, seed?: number) {
-  return sendJson<ActiveRun>("POST", url("/api/v1/sandboxes/{id}/runs/reset", { id }), seed === undefined ? {} : { seed });
+  return sendJson<ActiveRun>(
+    "POST",
+    url("/api/v1/sandboxes/{id}/runs/reset", { id }),
+    seed === undefined ? {} : { seed },
+  );
 }
 
 // --- request log ---
@@ -291,21 +368,40 @@ export function fetchRequests(
   }
   params.set("page", String(page));
   params.set("size", String(size));
-  return getJson<RequestLogList>(`${url("/api/v1/sandboxes/{id}/requests", { id })}?${params}`, signal);
+  return getJson<RequestLogList>(
+    `${url("/api/v1/sandboxes/{id}/requests", { id })}?${params}`,
+    signal,
+  );
 }
 
 // --- simulation instances ---
 
-export function fetchInstances(id: string, page = 0, size = 20, signal?: AbortSignal): Promise<InstanceList> {
+export function fetchInstances(
+  id: string,
+  page = 0,
+  size = 20,
+  signal?: AbortSignal,
+): Promise<InstanceList> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
-  return getJson<InstanceList>(`${url("/api/v1/sandboxes/{id}/instances", { id })}?${params}`, signal);
+  return getJson<InstanceList>(
+    `${url("/api/v1/sandboxes/{id}/instances", { id })}?${params}`,
+    signal,
+  );
 }
 
 // --- callback deliveries ---
 
-export function fetchDeliveries(id: string, page = 0, size = 20, signal?: AbortSignal): Promise<DeliveryList> {
+export function fetchDeliveries(
+  id: string,
+  page = 0,
+  size = 20,
+  signal?: AbortSignal,
+): Promise<DeliveryList> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
-  return getJson<DeliveryList>(`${url("/api/v1/sandboxes/{id}/deliveries", { id })}?${params}`, signal);
+  return getJson<DeliveryList>(
+    `${url("/api/v1/sandboxes/{id}/deliveries", { id })}?${params}`,
+    signal,
+  );
 }
 
 /** Sets or rotates the write-only signing secret; the server answers 204 and never returns it. */
@@ -341,13 +437,23 @@ export function generateAiDraft(prompt: string): Promise<AiProposal> {
   return sendJson<AiProposal>("POST", url("/api/v1/ai/drafts"), { prompt });
 }
 
+export function askAi(prompt: string, definition?: Definition): Promise<AiChatReply> {
+  return sendJson<AiChatReply>("POST", url("/api/v1/ai/chat"), { prompt, definition });
+}
+
 export function enrichAiDraft(definition: Definition, instructions: string): Promise<AiProposal> {
   return sendJson<AiProposal>("POST", url("/api/v1/ai/enrichments"), { definition, instructions });
 }
 
 // --- playground ---
 
-export function runPlayground(id: string, method: string, path: string, headers: Record<string, string>, body?: string) {
+export function runPlayground(
+  id: string,
+  method: string,
+  path: string,
+  headers: Record<string, string>,
+  body?: string,
+) {
   return sendJson<PlaygroundResult>("POST", url("/api/v1/sandboxes/{id}/playground", { id }), {
     method,
     path,

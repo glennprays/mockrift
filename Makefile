@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: up down logs ps test-server test-web golden
+.PHONY: up down logs ps test-server test-web golden eval-live
 
 up:
 	$(COMPOSE) up -d --build
@@ -23,3 +23,7 @@ test-web:
 
 golden:
 	./scripts/golden.sh
+
+# Manual: calls a real AI provider. Needs MOCKRIFT_EVAL_BASE_URL, MOCKRIFT_EVAL_API_KEY, MOCKRIFT_EVAL_MODEL.
+eval-live:
+	cd apps/server && ./mvnw -q test -Dtest='AiEvalLiveTests'
