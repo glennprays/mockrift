@@ -68,6 +68,20 @@ public class GlobalExceptionHandler {
         .body(Map.of("error", ApiError.of("BAD_REQUEST", "invalid request parameter")));
   }
 
+  /** Unreadable bodies: 413 when the size-cap stream aborted the read, else 400 (was the generic 500). */
+  @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+  public ResponseEntity<Map<String, ApiError>> handleUnreadable(
+      org.springframework.http.converter.HttpMessageNotReadableException e) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof PayloadTooLargeException) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(Map.of("error", ApiError.of("PAYLOAD_TOO_LARGE", t.getMessage())));
+      }
+    }
+    return ResponseEntity.badRequest()
+        .body(Map.of("error", ApiError.of("BAD_REQUEST", "unreadable request body")));
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, ApiError>> handleUnhandled(Exception e) {
     org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);

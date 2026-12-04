@@ -33,8 +33,8 @@ Ports bind to `127.0.0.1` only. The container binds `0.0.0.0` internally, so `MO
 - The mock listener (port 8081) is a separate, unauthenticated data plane; WireMock's `/__admin` API is unconditionally rejected with 401.
 - Callback delivery is default-deny (`MOCKRIFT_CALLBACKS_ALLOWED_HOSTS`), at-least-once (receivers must deduplicate), does not follow redirects, and checks the address actually dialed.
 - AI chat uses Spring AI's OpenAI OkHttp client whose redirect policy this application does not control, and AI base-URL validation is resolve-then-connect, leaving a DNS-rebinding window. Model listing and callbacks do not follow redirects.
-- Request-log headers are redacted and bodies are capped at 16 KiB, but there is no automatic retention purge.
-- There is no Mockrift-specific HTTP body-size cap beyond framework/container defaults.
+- Request-log headers are redacted and bodies are capped at 16 KiB; entries older than `MOCKRIFT_REQUEST_LOG_RETENTION` (default 7d) are purged in bounded batches while the simulation worker is enabled.
+- Management API requests are capped at 5 MiB (`MOCKRIFT_MAX_BODY_BYTES`; oversized bodies get 413 `PAYLOAD_TOO_LARGE`) and mock-listener requests with a declared Content-Length at 1 MiB (`MOCKRIFT_LISTENER_MAX_BODY_BYTES`); chunked mock-listener requests without a Content-Length are not pre-checked.
 - Republishing on a single node has a short remove/add window.
 - Public/hosted multi-tenant deployment is not supported.
 - `make golden` is a local-only smoke test (it uses a fixed non-secret token); it is not run in CI.

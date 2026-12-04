@@ -32,6 +32,8 @@ mockrift:
   security:
     secret-key: ${MOCKRIFT_SECRET_KEY:}
     admin-token: ${MOCKRIFT_ADMIN_TOKEN:}
+    max-body-bytes: ${MOCKRIFT_MAX_BODY_BYTES:5242880}
+    listener-max-body-bytes: ${MOCKRIFT_LISTENER_MAX_BODY_BYTES:1048576}
   ai:
     timeout: 120s
     models-timeout: 15s
@@ -57,3 +59,7 @@ mockrift:
       poll-interval-ms: 500
       batch-size: 10
       lease-ms: 60000
+  request-log:
+    retention: ${MOCKRIFT_REQUEST_LOG_RETENTION:7d}
+    retention-batch: 500
+    purge-interval-ms: 60000
