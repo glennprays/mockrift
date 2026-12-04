@@ -31,20 +31,17 @@ public class AiSettingsService {
   }
 
   public View get() {
-    return repository.find().map(this::view).orElse(new View(null, null, false, false, cipher.available(), false));
+    return repository.find().map(this::view).orElse(new View(null, null, false, false, true, false));
   }
 
   private View view(AiSettingsRepository.Row r) {
     boolean keySet = r.apiKeyEnc() != null;
     boolean consent = r.consentAt() != null;
-    boolean ready = r.baseUrl() != null && r.model() != null && keySet && consent && cipher.available();
-    return new View(r.baseUrl(), r.model(), keySet, consent, cipher.available(), ready);
+    boolean ready = r.baseUrl() != null && r.model() != null && keySet && consent;
+    return new View(r.baseUrl(), r.model(), keySet, consent, true, ready);
   }
 
   public View save(String baseUrl, String model, String apiKey, boolean consent) {
-    if (!cipher.available()) {
-      throw ApiException.conflict("SECRET_KEY_MISSING", "set MOCKRIFT_SECRET_KEY to store an AI provider key");
-    }
     String url = normalizeBaseUrl(baseUrl);
     String m = null;
     if (model != null && !model.isBlank()) {
@@ -61,7 +58,7 @@ public class AiSettingsService {
       if (trimmed.isEmpty() || trimmed.length() > 512) {
         throw ApiException.badRequest("BAD_REQUEST", "apiKey must be 1 to 512 characters");
       }
-      keyEnc = cipher.encrypt(trimmed);
+      keyEnc = cipher.encrypt(SecretCipher.Purpose.AI_PROVIDER_KEY, null, trimmed);
     } else {
       // a key must never be sent to a host it was not entered for
       keyEnc = sameUrl ? existing.get().apiKeyEnc() : null;
@@ -82,7 +79,7 @@ public class AiSettingsService {
 
   public Connection requireConnection(boolean needModelAndConsent) {
     AiSettingsRepository.Row r = repository.find().orElseThrow(AiSettingsService::notConfigured);
-    if (r.apiKeyEnc() == null || !cipher.available()) {
+    if (r.apiKeyEnc() == null) {
       throw notConfigured();
     }
     if (needModelAndConsent) {
@@ -95,10 +92,10 @@ public class AiSettingsService {
     }
     String key;
     try {
-      key = cipher.decrypt(r.apiKeyEnc());
+      key = cipher.decrypt(SecretCipher.Purpose.AI_PROVIDER_KEY, null, r.apiKeyEnc());
     } catch (SecretCipher.UnreadableSecretException e) {
       throw ApiException.conflict("AI_KEY_UNREADABLE",
-          "the stored API key cannot be decrypted with the current MOCKRIFT_SECRET_KEY; enter it again");
+          "the stored API key cannot be read; enter it again in Settings");
     }
     requireAllowedHost(URI.create(r.baseUrl()).getHost());
     return new Connection(r.baseUrl(), key, r.model());

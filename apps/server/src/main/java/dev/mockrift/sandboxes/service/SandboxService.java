@@ -1,12 +1,14 @@
 package dev.mockrift.sandboxes.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import dev.mockrift.activity.ActivityService;
 import dev.mockrift.sandboxes.domain.JsonbConfig;
 import dev.mockrift.sandboxes.domain.Sandbox;
 import dev.mockrift.sandboxes.domain.SandboxRevision;
 import dev.mockrift.sandboxes.domain.SandboxRevisionRepository;
 import dev.mockrift.sandboxes.domain.SandboxRepository;
 import dev.mockrift.shared.api.ApiException;
+import dev.mockrift.simulation.delivery.SandboxSecretRepository;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -31,10 +33,19 @@ public class SandboxService {
   private final DefinitionValidator validator;
   private final org.springframework.context.ApplicationEventPublisher events;
   private final Clock clock;
+  private final ActivityService activity;
+  private final SandboxSecretRepository secrets;
+  private final java.security.SecureRandom random = new java.security.SecureRandom();
+
+  /** A new mock plus its signing secret, which exists in plaintext only in this return value. */
+  public record Created(Sandbox sandbox, String signingSecret) {}
 
   public SandboxService(SandboxRepository sandboxes, SandboxRevisionRepository revisions,
       TransactionTemplate tx, DefinitionValidator validator,
-      org.springframework.context.ApplicationEventPublisher events, Clock clock) {
+      org.springframework.context.ApplicationEventPublisher events, Clock clock,
+      ActivityService activity, SandboxSecretRepository secrets) {
+    this.activity = activity;
+    this.secrets = secrets;
     this.sandboxes = sandboxes;
     this.revisions = revisions;
     this.tx = tx;
@@ -47,17 +58,47 @@ public class SandboxService {
     return OffsetDateTime.now(clock);
   }
 
-  public Sandbox create(String slug, String name) {
+  /** Creates the mock and generates its 32-byte signing secret; both commit together. */
+  public Created create(String slug, String name) {
     validateSlug(slug);
     if (sandboxes.existsBySlug(slug)) {
       throw ApiException.conflict("DUPLICATE_SLUG", "sandbox slug '" + slug + "' already exists");
     }
+    String secret = newSigningSecret();
     return tx.execute(status -> {
       Sandbox sandbox = Sandbox.create(slug, name, now());
       Sandbox saved = sandboxes.save(sandbox);
       saved.markNotNew();
-      return saved;
+      secrets.put(saved.getId(), secret, now());
+      activity.record("mock.create", saved.getId(), Map.of("slug", slug, "name", name));
+      return new Created(saved, secret);
     });
+  }
+
+  /** Replaces the signing secret and returns the new value once. Deliveries sign with the current secret at send time. */
+  public String rotateSigningSecret(UUID id) {
+    get(id);
+    String secret = newSigningSecret();
+    tx.executeWithoutResult(status -> {
+      secrets.put(id, secret, now());
+      activity.record("signing_secret.rotate", id, Map.of());
+    });
+    return secret;
+  }
+
+  /** Legacy operator-supplied secret (write-only endpoint kept for existing clients). */
+  public void setSigningSecret(UUID id, String secret) {
+    get(id);
+    tx.executeWithoutResult(status -> {
+      secrets.put(id, secret, now());
+      activity.record("signing_secret.set", id, Map.of());
+    });
+  }
+
+  private String newSigningSecret() {
+    byte[] raw = new byte[32];
+    random.nextBytes(raw);
+    return "whsec_" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
   }
 
   public List<Sandbox> list(String status, int page, int size) {
@@ -95,8 +136,10 @@ public class SandboxService {
     }
     if (name != null) {
       s.setName(name);
-      // Persistence via save happens in controller flow; aggregate mutates here.
-      sandboxes.save(s);
+      tx.executeWithoutResult(status -> {
+        sandboxes.save(s);
+        activity.record("mock.rename", id, Map.of("name", name));
+      });
     }
     return s;
   }
@@ -107,7 +150,11 @@ public class SandboxService {
       throw ApiException.conflict("SANDBOX_ARCHIVED", "sandbox is already archived");
     }
     s.archive(now());
-    Sandbox saved = sandboxes.save(s);
+    Sandbox saved = tx.execute(status -> {
+      Sandbox archived = sandboxes.save(s);
+      activity.record("mock.archive", id, Map.of("slug", s.getSlug()));
+      return archived;
+    });
     events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(id,
         dev.mockrift.simulation.service.ServingEvent.Type.ARCHIVE));
     return saved;
@@ -135,7 +182,12 @@ public class SandboxService {
         .findFirst()
         .map(r -> r.getRevision() + 1)
         .orElse(1);
-    return revisions.save(SandboxRevision.newDraft(sandboxId, next, definition, JsonbConfig.checksum(definition), now()));
+    return tx.execute(status -> {
+      SandboxRevision draft = revisions.save(
+          SandboxRevision.newDraft(sandboxId, next, definition, JsonbConfig.checksum(definition), now()));
+      activity.record("draft.create", sandboxId, Map.of("revision", next));
+      return draft;
+    });
   }
 
   public List<SandboxRevision> revisions(UUID sandboxId) {
@@ -161,7 +213,11 @@ public class SandboxService {
           "stale draft: expected If-Match " + actual + " but got " + expectedUpdatedAtEpochMillis);
     }
     r.applyDefinition(definition, checksum, now());
-    return revisions.save(r);
+    return tx.execute(status -> {
+      SandboxRevision saved = revisions.save(r);
+      activity.record("draft.save", sandboxId, Map.of("revision", revision, "checksum", checksum));
+      return saved;
+    });
   }
 
   public SandboxRevision publish(UUID sandboxId, int revision) {
@@ -175,7 +231,11 @@ public class SandboxService {
     }
     assignEndpointIds(r);
     r.publish(now());
-    SandboxRevision saved = revisions.save(r);
+    SandboxRevision saved = tx.execute(status -> {
+      SandboxRevision published = revisions.save(r);
+      activity.record("mock.publish", sandboxId, Map.of("revision", revision));
+      return published;
+    });
     events.publishEvent(new dev.mockrift.simulation.service.ServingEvent(sandboxId,
         dev.mockrift.simulation.service.ServingEvent.Type.PUBLISH));
     return saved;

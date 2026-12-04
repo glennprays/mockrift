@@ -32,8 +32,19 @@ mockrift:
   security:
     secret-key: ${MOCKRIFT_SECRET_KEY:}
     admin-token: ${MOCKRIFT_ADMIN_TOKEN:}
+    team-password: ${MOCKRIFT_TEAM_PASSWORD:}
+    data-dir: ${MOCKRIFT_DATA_DIR:./data}
+    session:
+      idle: 12h
+      absolute: 7d
+    login:
+      max-failures-per-address: 5
+      max-failures-global: 60
+      window: 5m
     max-body-bytes: ${MOCKRIFT_MAX_BODY_BYTES:5242880}
     listener-max-body-bytes: ${MOCKRIFT_LISTENER_MAX_BODY_BYTES:1048576}
+  public:
+    management-base-url: ${MOCKRIFT_PUBLIC_MANAGEMENT_URL:}
   ai:
     timeout: 120s
     models-timeout: 15s

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.8.1
+  version: 0.9.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -10,6 +10,246 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/session:
+    get:
+      summary: Restore the browser session
+      description: Always 200; signedIn tells the UI whether to show sign-in or the workbench.
+      operationId: getSession
+      responses:
+        '200':
+          description: Current session state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+    post:
+      summary: Sign in with the team password and a display name
+      description: >-
+        Sets an HttpOnly, SameSite=Lax session cookie (Secure except on plain HTTP to loopback) and returns the
+        CSRF token to send as X-CSRF-Token on writes.
+      operationId: signIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                password:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: INVALID_CREDENTIALS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          description: TOO_MANY_ATTEMPTS; Retry-After says how long to wait
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+    delete:
+      summary: Sign out
+      operationId: signOut
+      responses:
+        '204':
+          description: Session invalidated and cookie cleared
+        '403':
+          description: CSRF_REJECTED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/access/password:
+    put:
+      summary: Change the team password; every session ends
+      operationId: changeTeamPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  writeOnly: true
+                newPassword:
+                  type: string
+                  writeOnly: true
+                  minLength: 12
+                  maxLength: 128
+      responses:
+        '204':
+          description: Password changed; all sessions invalidated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: PASSWORD_INCORRECT, CSRF_REJECTED, or the caller is an API token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/access/sign-out-everyone:
+    post:
+      summary: End every browser session
+      operationId: signOutEveryone
+      responses:
+        '200':
+          description: Number of sessions ended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signedOut]
+                properties:
+                  signedOut:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/access/tokens:
+    get:
+      summary: List API tokens (never their secrets)
+      operationId: listApiTokens
+      responses:
+        '200':
+          description: Tokens, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiToken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      summary: Create a named API token; the secret is shown once
+      operationId: createApiToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, secret]
+                properties:
+                  token:
+                    $ref: '#/components/schemas/ApiToken'
+                  secret:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/access/tokens/{tokenId}:
+    delete:
+      summary: Revoke an API token
+      operationId: revokeApiToken
+      parameters:
+        - name: tokenId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Revoked (idempotent)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/activity:
+    get:
+      summary: Activity trail, newest first
+      operationId: listActivity
+      parameters:
+        - name: mock
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: before
+          in: query
+          required: false
+          description: Id of the last entry of the previous page.
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ActivityEntry'
+                  next:
+                    type: integer
+                    format: int64
+                    description: Pass as before for the next page; -1 when there are no more.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/health:
     get:
       summary: Liveness probe
@@ -59,11 +299,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '201':
-          description: Sandbox created
+          description: Sandbox created; the generated signing secret is returned this once
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Sandbox'
+                $ref: '#/components/schemas/CreatedSandbox'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -465,11 +705,33 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/signing-secret/rotate:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    post:
+      summary: Generate a new signing secret; returned once
+      description: Deliveries sign with the secret current at send time.
+      operationId: rotateSigningSecret
+      responses:
+        '200':
+          description: The new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signingSecret]
+                properties:
+                  signingSecret:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/sandboxes/{id}/callback-signing-secret:
     parameters:
       - $ref: '#/components/parameters/SandboxId'
     put:
-      summary: Set or rotate the write-only callback signing secret
+      summary: Set the write-only callback signing secret (legacy; prefer rotate)
       operationId: setCallbackSigningSecret
       requestBody:
         required: true
@@ -703,10 +965,12 @@ components:
       type: apiKey
       in: header
       name: Authorization
-      description: Bearer <token> when MOCKRIFT_ADMIN_TOKEN is configured
+      description: >-
+        Bearer <token>: the legacy admin token or a named API token (mrk_...). Browser clients use the
+        session cookie plus an X-CSRF-Token header on writes instead.
   responses:
     Unauthorized:
-      description: Admin token missing or invalid (only when MOCKRIFT_ADMIN_TOKEN is configured)
+      description: Authentication missing or invalid (only when a team password or admin token is configured)
       content:
         application/json:
           schema:
@@ -760,6 +1024,80 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorBody'
   schemas:
+    Session:
+      type: object
+      required: [authRequired, signedIn]
+      properties:
+        authRequired:
+          type: boolean
+        signedIn:
+          type: boolean
+        displayName:
+          type: string
+          nullable: true
+        csrfToken:
+          type: string
+          nullable: true
+    ApiToken:
+      type: object
+      required: [id, name, hint, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hint:
+          type: string
+          description: Last four characters of the token.
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+        lastUsedAt:
+          type: string
+          nullable: true
+        revokedAt:
+          type: string
+          nullable: true
+    ActivityEntry:
+      type: object
+      required: [id, occurredAt, actorKind, actorName, action, details]
+      properties:
+        id:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+        actorKind:
+          type: string
+          enum: [user, token, admin-token, agent, system, local]
+        actorName:
+          type: string
+        approvedBy:
+          type: string
+          nullable: true
+        action:
+          type: string
+        mockId:
+          type: string
+          format: uuid
+          nullable: true
+        mockSlug:
+          type: string
+          nullable: true
+        details:
+          type: object
+          additionalProperties: true
+    CreatedSandbox:
+      allOf:
+        - $ref: '#/components/schemas/Sandbox'
+        - type: object
+          required: [signingSecret]
+          properties:
+            signingSecret:
+              type: string
+              description: Shown exactly once; rotate to get a new one.
     Health:
       type: object
       required: [status]
