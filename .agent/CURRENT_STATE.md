@@ -53,6 +53,11 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Web: top-bar nav, Settings page, "Generate with AI" panel in the revision editor (diff, assumptions, warnings, errors, raw JSON, Apply = normal draft save with If-Match; publish stays manual).
 - Verified: server `./mvnw verify` 148/148 (17 new), web `make test-web` 74/74 (10 new), `git grep` for provider host/key patterns empty. Not run: manual e2e on `make up` with a real provider.
 
+## P3-02 OpenAPI enrichment (ADR-0010 amendment; PR #20, stacked on #19)
+- D-008 resolved by ADR-0009's import subset. `POST /api/v1/ai/enrichments` (contract 0.6.0, 23 operations): draft definition + optional guidance -> proposal; same consent/validation/one-repair loop as `/ai/drafts`; server restores any dropped `METHOD path` with warning `AI removed <METHOD> <path>; restored from the draft`; definition > 200000 chars -> 400 `AI_INPUT_TOO_LARGE`.
+- Web: AI panel has Generate/Enrich modes; "Enrich with AI" button appears after an OpenAPI import.
+- Verified: server `./mvnw verify` 152/152 (4 new), web `make test-web` 78/78 (4 new). Not run: manual e2e with a real provider / Petstore import.
+
 ## Stack pins (ADR-0003; machine-readable lock: `apps/server/pom.xml`)
 - Java 25 (Temurin 25.0.1 locally), Spring Boot 4.1.2, Spring AI 2.0.2 (`spring-ai-bom`; all modalities disabled via `spring.ai.model.*=none` — see deviations), WireMock 3.13.2 `wiremock-standalone` (embedded bean on 8081), Testcontainers 2.0.5 (BOM), PostgreSQL `postgres:18-alpine`.
 - Web: Bun 1.4.2, Vite 8.3.8, React 19.3.1, Tailwind v4 (`@tailwindcss/vite`), TypeScript 5.9 (typescript-eslint does not support TS 7 yet), TanStack Router 1.170 + Query 5.107, shadcn-style primitives (hand-written registry sources), openapi-typescript 7.13.0 (dev; generates `src/lib/api-schema.ts`).
@@ -67,7 +72,7 @@ Last verified: 2026-12-03. Phase 1 complete and merged into `dev` (PRs #5–#10)
 - Phase 1 end-to-end (PRs #5–#7 sessions): publish via API → real HTTP on 8081 returns configured templated JSON (`Content-Type: application/json`); unmatched → 404 NO_MATCH; republish swaps without stub accumulation; archive removes all sandbox-tagged stubs; Authorization redacted in stored log; UI flow create→edit→validate→publish→playground→request-log exercised live in browser.
 
 ## Next exact actions
-1. P3-02 OpenAPI enrichment (D-008 record + AI enrichment of an imported draft); see `.agent/SESSION_HANDOFF.md`.
+1. P4-01 end-to-end golden flow; see `.agent/SESSION_HANDOFF.md`.
 2. Owner manual e2e of P3-01 on `make up` with the real provider (Settings UI only).
 3. Attach the P2-01 browser-check screenshots to PR #12 by hand if wanted (`gh` cannot upload images).
 4. At next image work: digest-pin the four base images (registry throttling blocked pinning earlier).

@@ -406,4 +406,128 @@ class MockriftAiTests {
     assertThat(generate("tiny api").statusCode()).isEqualTo(502);
     assertThat(output.getAll()).doesNotContain(KEY);
   }
+
+  // --- 10-13. enrichment (P3-02) ----------------------------------------------------
+  private static final String PETS_OPENAPI = """
+      openapi: 3.0.3
+      info:
+        title: Pets
+        version: "1"
+      paths:
+        /pets:
+          get:
+            responses:
+              "200":
+                description: ok
+                content:
+                  application/json:
+                    example:
+                      items: []
+          post:
+            responses:
+              "201":
+                description: created
+                content:
+                  application/json:
+                    example:
+                      id: 7
+        /pets/{id}:
+          delete:
+            responses:
+              "204":
+                description: gone
+      """;
+
+  private static final String PETS_ENRICHED = "{\"schemaVersion\":\"0.3\",\"name\":\"Pets\","
+      + "\"entities\":[{\"type\":\"pet\",\"states\":[\"NEW\",\"READY\"],\"initialState\":\"NEW\","
+      + "\"transitions\":[{\"from\":\"NEW\",\"to\":\"READY\",\"afterMs\":1000}]}],\"endpoints\":["
+      + "{\"method\":\"GET\",\"path\":\"/pets\",\"response\":{\"status\":200,\"bodyJson\":{\"items\":[]}}},"
+      + "{\"method\":\"POST\",\"path\":\"/pets\",\"entity\":{\"type\":\"pet\",\"action\":\"create\"},"
+      + "\"response\":{\"status\":201,\"bodyJson\":{\"id\":\"{{instance.key}}\",\"state\":\"{{instance.state}}\"}}},"
+      + "{\"method\":\"DELETE\",\"path\":\"/pets/{id}\",\"response\":{\"status\":204}}]}";
+
+  private HttpResponse<String> enrich(Object definition, String instructions) throws Exception {
+    ObjectNode body = mapper.createObjectNode().put("instructions", instructions);
+    body.set("definition", mapper.valueToTree(definition));
+    return mgmt("POST", "/api/v1/ai/enrichments", body.toString());
+  }
+
+  private static Map<String, Object> smallDefinition() throws Exception {
+    return new ObjectMapper().readValue(VALID_SMALL.formatted("0"), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+  }
+
+  @Test
+  void enrichSendsTheDraftBetweenDefinitionTags() throws Exception {
+    configure();
+    chatReplies.add(ok(VALID_SMALL.formatted("0")));
+    HttpResponse<String> r = enrich(smallDefinition(), "add realism");
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+    assertThat(mapper.readTree(r.body()).get("valid").asBoolean()).isTrue();
+    String sent = chatCalls().get(0).body();
+    assertThat(sent).contains("<definition>\\n{\\\"schemaVersion\\\"").contains("</definition>")
+        .contains("<request>\\nadd realism\\n</request>").doesNotContain(KEY);
+  }
+
+  @Test
+  void enrichRestoresEndpointsTheModelDropped() throws Exception {
+    configure();
+    Map<String, Object> input = new ObjectMapper().readValue(
+        "{\"schemaVersion\":\"0.3\",\"name\":\"Pets\",\"endpoints\":["
+            + "{\"method\":\"GET\",\"path\":\"/pets\",\"response\":{\"status\":200}},"
+            + "{\"id\":\"e2\",\"method\":\"DELETE\",\"path\":\"/pets/{id}\",\"response\":{\"status\":204}}]}",
+        new com.fasterxml.jackson.core.type.TypeReference<>() {});
+    chatReplies.add(ok("{\"schemaVersion\":\"0.3\",\"name\":\"Pets\",\"endpoints\":["
+        + "{\"method\":\"GET\",\"path\":\"/pets\",\"response\":{\"status\":200,\"body\":\"ok\"}}]}"));
+    HttpResponse<String> r = enrich(input, "");
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+    JsonNode proposal = mapper.readTree(r.body());
+    assertThat(proposal.get("definition").get("endpoints")).hasSize(2);
+    assertThat(proposal.at("/definition/endpoints/1/path").asText()).isEqualTo("/pets/{id}");
+    assertThat(proposal.at("/definition/endpoints/1").has("id")).isFalse();
+    assertThat(proposal.get("warnings")).anyMatch(w -> w.asText().startsWith("AI removed DELETE /pets/{id}"));
+    assertThat(proposal.get("valid").asBoolean()).isTrue();
+  }
+
+  @Test
+  void enrichRejectsOversizedAndEndpointlessDefinitionsWithoutCallingTheProvider() throws Exception {
+    configure();
+    Map<String, Object> big = smallDefinition();
+    big.put("name", "x".repeat(200_001));
+    HttpResponse<String> r = enrich(big, "");
+    assertThat(r.statusCode()).isEqualTo(400);
+    assertThat(errorCode(r)).isEqualTo("AI_INPUT_TOO_LARGE");
+
+    HttpResponse<String> none = enrich(Map.of("name", "x"), "");
+    assertThat(none.statusCode()).isEqualTo(400);
+    assertThat(errorCode(none)).isEqualTo("BAD_REQUEST");
+    assertThat(chatCalls()).isEmpty();
+  }
+
+  @Test
+  void importedOpenApiDraftCanBeEnrichedAppliedAndPublished() throws Exception {
+    configure();
+    String id = draft();
+    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    HttpResponse<String> imported = mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/1/import",
+        mapper.createObjectNode().put("content", PETS_OPENAPI).put("format", "openapi").toString(), "If-Match", etag);
+    assertThat(imported.statusCode()).as(imported.body()).isEqualTo(200);
+    JsonNode definition = mapper.readTree(imported.body()).at("/revision/definition");
+    assertThat(definition.get("endpoints")).hasSize(3);
+
+    chatReplies.add(ok(PETS_ENRICHED));
+    HttpResponse<String> r = enrich(definition, "pets become ready");
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+    JsonNode proposal = mapper.readTree(r.body());
+    assertThat(proposal.get("valid").asBoolean()).as(r.body()).isTrue();
+    assertThat(proposal.at("/definition/entities/0/type").asText()).isEqualTo("pet");
+
+    String etag2 = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/1", null)
+        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    HttpResponse<String> put = mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/1",
+        mapper.writeValueAsString(proposal.get("definition")), "If-Match", etag2);
+    assertThat(put.statusCode()).as(put.body()).isEqualTo(200);
+    HttpResponse<String> publish = mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
+    assertThat(publish.statusCode()).as(publish.body()).isEqualTo(200);
+  }
 }

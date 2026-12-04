@@ -489,7 +489,7 @@ public class DefinitionValidator {
   }
 
   /** Lowercases and collapses trailing slashes for duplicate detection. */
-  static String normalizePath(String path) {
+  public static String normalizePath(String path) {
     String p = path;
     while (p.length() > 1 && p.endsWith("/")) {
       // keep template params intact; only strip redundant trailing slashes

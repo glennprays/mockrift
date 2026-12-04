@@ -313,6 +313,10 @@ export function generateAiDraft(prompt: string): Promise<AiProposal> {
   return sendJson<AiProposal>("POST", url("/api/v1/ai/drafts"), { prompt });
 }
 
+export function enrichAiDraft(definition: Definition, instructions: string): Promise<AiProposal> {
+  return sendJson<AiProposal>("POST", url("/api/v1/ai/enrichments"), { definition, instructions });
+}
+
 // --- playground ---
 
 export function runPlayground(id: string, method: string, path: string, headers: Record<string, string>, body?: string) {

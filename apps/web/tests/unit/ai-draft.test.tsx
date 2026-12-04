@@ -116,4 +116,31 @@ describe("AiDraftPanel", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("AI_PROVIDER_TIMEOUT: the provider did not answer in time"));
     expect(box).toHaveValue("keep me");
   });
+
+  it("enrich mode posts the whole draft with the guidance to /ai/enrichments", async () => {
+    const withEndpoint: Definition = { ...CURRENT, endpoints: [{ method: "GET", path: "/a", response: { status: 200 } }] };
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      Promise.resolve(
+        String(input).endsWith("/ai/enrichments") && init?.method === "POST" ? jsonResponse(proposal()) : jsonResponse(READY),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const onApply = vi.fn();
+    renderWith(<AiDraftPanel current={withEndpoint} initialMode="enrich" disabled={false} onApply={onApply} onClose={vi.fn()} />);
+    expect(await screen.findByText(/The whole draft definition is sent to provider\.example using m1\./)).toBeInTheDocument();
+    const enrich = screen.getByRole("button", { name: "Enrich" });
+    expect(enrich).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Optional guidance"), { target: { value: "make it stateful" } });
+    fireEvent.click(enrich);
+    await screen.findByTestId("ai-proposal");
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ definition: withEndpoint, instructions: "make it stateful" });
+  });
+
+  it("enrich mode is disabled with an explanation when the draft has no endpoints", async () => {
+    stub(READY, () => jsonResponse(proposal()));
+    renderWith(<AiDraftPanel current={CURRENT} initialMode="enrich" disabled={false} onApply={vi.fn()} onClose={vi.fn()} />);
+    expect(await screen.findByText("The draft has no endpoints to enrich.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enrich" })).toBeDisabled();
+  });
 });

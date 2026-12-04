@@ -23,6 +23,8 @@ public class AiSettingsController {
 
   public record DraftRequest(String prompt) {}
 
+  public record EnrichRequest(Map<String, Object> definition, String instructions) {}
+
   private final AiSettingsService settings;
   private final AiProviderClient client;
   private final DraftProposalService proposals;
@@ -60,5 +62,11 @@ public class AiSettingsController {
   @PostMapping("/drafts")
   public DraftProposalService.Proposal draft(@RequestBody DraftRequest request) {
     return proposals.generate(request.prompt());
+  }
+
+  /** Proposes improvements to an existing draft definition; nothing is persisted. */
+  @PostMapping("/enrichments")
+  public DraftProposalService.Proposal enrich(@RequestBody EnrichRequest request) {
+    return proposals.enrich(request.definition(), request.instructions());
   }
 }

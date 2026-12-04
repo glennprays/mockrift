@@ -27,3 +27,10 @@ P3-01 turns a prompt into a typed draft definition. D-006 (default AI provider a
 ## Consequences
 
 Migration V7 (`ai_settings`). New env var `MOCKRIFT_SECRET_KEY`. Losing or changing the master key makes the stored key unreadable (`AI_KEY_UNREADABLE`); the user enters it again.
+
+## Amendment (P3-02): OpenAPI enrichment
+
+- The deterministic importer (ADR-0009) always runs first and never calls the AI.
+- Enrichment is a separate, explicit action on an existing draft: the draft definition is sent to the provider under the same consent.
+- The AI may add state models, webhooks, faults and realistic bodies, but every existing `METHOD path` is kept; the server restores any the model drops (with a warning).
+- The result is a proposal, reviewed and applied exactly like a generated one.
