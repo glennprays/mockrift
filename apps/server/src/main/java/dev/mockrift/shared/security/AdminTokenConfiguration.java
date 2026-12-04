@@ -1,5 +1,6 @@
 package dev.mockrift.shared.security;
 
+import dev.mockrift.shared.api.RequestBodySizeFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -16,6 +17,17 @@ public class AdminTokenConfiguration {
     FilterRegistrationBean<AdminTokenFilter> registration = new FilterRegistrationBean<>(new AdminTokenFilter(token));
     registration.addUrlPatterns("/api/*", "/actuator/*");
     registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+    return registration;
+  }
+
+  /** Runs after the token filter so an unauthenticated oversized request gets 401, not 413. */
+  @Bean
+  FilterRegistrationBean<RequestBodySizeFilter> requestBodySizeFilter(
+      @Value("${mockrift.security.max-body-bytes:5242880}") long maxBytes) {
+    FilterRegistrationBean<RequestBodySizeFilter> registration =
+        new FilterRegistrationBean<>(new RequestBodySizeFilter(maxBytes));
+    registration.addUrlPatterns("/api/*");
+    registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 11);
     return registration;
   }
 }

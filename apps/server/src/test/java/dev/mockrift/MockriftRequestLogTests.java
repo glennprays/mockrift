@@ -46,6 +46,9 @@ class MockriftRequestLogTests {
   @Autowired
   org.springframework.jdbc.core.JdbcTemplate jdbc;
 
+  @Autowired
+  dev.mockrift.simulation.log.RequestLogPurge purge;
+
   private final ObjectMapper mapper = new ObjectMapper();
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -87,6 +90,32 @@ class MockriftRequestLogTests {
         """, "If-Match", etag);
     mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", null);
     return id;
+  }
+
+  @Test
+  void purgeDeletesOnlyOlderEntries() throws Exception {
+    String id = publishOneEndpoint("log-purge");
+    for (int i = 0; i < 2; i++) {
+      HttpResponse<String> hit = http.send(HttpRequest.newBuilder(
+          URI.create("http://127.0.0.1:" + listenerPort() + "/s/log-purge/echo"))
+          .header("Content-Type", "application/json")
+          .POST(HttpRequest.BodyPublishers.ofString("{\"n\":" + i + "}")).build(),
+          HttpResponse.BodyHandlers.ofString());
+      assertThat(hit.statusCode()).isEqualTo(201);
+    }
+    Thread.sleep(300);
+    String count = "SELECT count(*) FROM mock_request_log WHERE sandbox_id = ?::uuid";
+    assertThat(jdbc.queryForObject(count, Integer.class, id)).isEqualTo(2);
+
+    Long oldId = jdbc.queryForObject(
+        "SELECT min(id) FROM mock_request_log WHERE sandbox_id = ?::uuid", Long.class, id);
+    jdbc.update("UPDATE mock_request_log SET occurred_at = occurred_at - interval '8 days' WHERE id = ?", oldId);
+
+    assertThat(purge.runOnce()).isEqualTo(1);
+    assertThat(jdbc.queryForObject(count, Integer.class, id)).isEqualTo(1);
+    assertThat(jdbc.queryForList(
+        "SELECT id FROM mock_request_log WHERE sandbox_id = ?::uuid", Long.class, id)).doesNotContain(oldId);
+    assertThat(purge.runOnce()).isZero();
   }
 
   @Test

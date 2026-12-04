@@ -46,6 +46,17 @@ public class MockRequestLogRepository {
         entry.occurredAt);
   }
 
+  /**
+   * Deletes up to {@code limit} entries older than {@code cutoff}. No index on occurred_at on purpose: the table is
+   * bounded by this purge itself, so the subselect scan over 500-row batches is acceptable.
+   */
+  public int purgeOlderThan(java.time.OffsetDateTime cutoff, int limit) {
+    return jdbc.update(
+        "DELETE FROM mock_request_log WHERE id IN "
+            + "(SELECT id FROM mock_request_log WHERE occurred_at < ? ORDER BY occurred_at, id LIMIT ?)",
+        cutoff, limit);
+  }
+
   public List<MockRequestLog> findBySandbox(UUID sandboxId, Boolean matched, int page, int size) {
     String where = matched == null
         ? "sandbox_id = ?"
