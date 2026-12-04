@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: up down logs ps test-server test-web
+.PHONY: up down logs ps test-server test-web golden
 
 up:
 	$(COMPOSE) up -d --build
@@ -20,3 +20,6 @@ test-server:
 
 test-web:
 	cd apps/web && bun run check:api && bun run lint && bun run typecheck && bun run test && bun run build
+
+golden:
+	./scripts/golden.sh
