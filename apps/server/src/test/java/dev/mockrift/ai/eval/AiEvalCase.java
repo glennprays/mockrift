@@ -24,13 +24,9 @@ public record AiEvalCase(
   public record Assertions(List<String> endpoints, List<String> entities, Map<String, List<String>> states,
       List<String> webhooks, List<String> absentFields) {}
 
-  public boolean isChat() {
-    return "chat".equals(kind);
-  }
-
   /** Cases the live run skips: they test application-side repair/invalid handling, not the model. */
   public boolean liveEligible() {
-    return isChat() || (Boolean.TRUE.equals(expectValid) && (expectAttempts == null || expectAttempts == 1));
+    return (Boolean.TRUE.equals(expectValid) && (expectAttempts == null || expectAttempts == 1));
   }
 
   @Override

@@ -1,18 +1,15 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import {
-  askAi,
   enrichAiDraft,
-  fetchAiSettings,
   generateAiDraft,
-  type AiChatReply,
   type AiProposal,
   type ApiErrorBody,
   type Definition,
 } from "@/lib/api";
-import { hostOf } from "@/features/settings/ai-host";
+import { providerDestination, useAiConfig } from "@/features/settings/ai-config";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { diffDefinitions, type DiffChange, type DiffSection } from "./proposal-diff";
@@ -46,45 +43,30 @@ export function AiDraftPanel({
   onClose,
 }: {
   current: Definition;
-  initialMode?: "generate" | "enrich" | "chat";
+  initialMode?: "generate" | "enrich";
   disabled: boolean;
   onApply: (definition: Definition) => void;
   onClose: () => void;
 }) {
-  const settings = useQuery({
-    queryKey: ["ai-settings"],
-    queryFn: ({ signal }) => fetchAiSettings(signal),
-  });
-  const [mode, setMode] = React.useState<"generate" | "enrich" | "chat">(initialMode);
+  const config = useAiConfig();
+  const [mode, setMode] = React.useState<"generate" | "enrich">(initialMode);
   const [prompt, setPrompt] = React.useState("");
   const [proposal, setProposal] = React.useState<AiProposal | null>(null);
-  const [answer, setAnswer] = React.useState<AiChatReply | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const generate = useMutation({
-    mutationFn: async (): Promise<{ proposal: AiProposal } | { reply: AiChatReply }> => {
-      if (mode === "chat") return { reply: await askAi(prompt, current) };
-      return {
-        proposal: await (mode === "enrich"
-          ? enrichAiDraft(current, prompt)
-          : generateAiDraft(prompt)),
-      };
-    },
+    mutationFn: (): Promise<AiProposal> =>
+      mode === "enrich" ? enrichAiDraft(current, prompt) : generateAiDraft(prompt),
     onMutate: () => {
       setError(null);
       setProposal(null);
-      setAnswer(null);
     },
-    onSuccess: (res) => {
-      if ("reply" in res) setAnswer(res.reply);
-      else setProposal(res.proposal);
-    },
+    onSuccess: (res) => setProposal(res),
     onError: (err) => setError(describe(err)),
   });
 
-  const data = settings.data;
+  const ready = config.ready;
   const enriching = mode === "enrich";
-  const chatting = mode === "chat";
   const nothingToEnrich = enriching && current.endpoints.length === 0;
   const diff = proposal ? diffDefinitions(current, proposal.definition as Definition) : [];
 
@@ -100,10 +82,10 @@ export function AiDraftPanel({
           Close
         </Button>
       </div>
-      {!data?.ready ? (
+      {!ready ? (
         <p className="text-ui text-muted">
-          {settings.isLoading ? "Loading…" : "Configure an AI provider first."}{" "}
-          {!settings.isLoading && (
+          {config.isLoading ? "Loading…" : "Connect a model provider first."}{" "}
+          {!config.isLoading && (
             <Link to="/settings" className="text-ink underline">
               Open Settings
             </Link>
@@ -113,7 +95,7 @@ export function AiDraftPanel({
         <>
           <fieldset className="flex gap-4">
             <legend className="sr-only">Mode</legend>
-            {(["generate", "enrich", "chat"] as const).map((m) => (
+            {(["generate", "enrich"] as const).map((m) => (
               <label key={m} className="flex items-center gap-1 text-ui">
                 <input
                   type="radio"
@@ -123,25 +105,16 @@ export function AiDraftPanel({
                   onChange={() => {
                     setMode(m);
                     setProposal(null);
-                    setAnswer(null);
                     setError(null);
                   }}
                 />
-                {m === "generate"
-                  ? "Describe a new API"
-                  : m === "enrich"
-                    ? "Enrich the current draft"
-                    : "Ask a question"}
+                {m === "generate" ? "Describe a new API" : "Enrich the current draft"}
               </label>
             ))}
           </fieldset>
           <div className="space-y-1">
             <Label htmlFor="ai-prompt">
-              {enriching
-                ? "Optional guidance"
-                : chatting
-                  ? "Ask about this API or Mockrift"
-                  : "Describe the API to mock"}
+              {enriching ? "Optional guidance" : "Describe the API to mock"}
             </Label>
             <textarea
               id="ai-prompt"
@@ -153,8 +126,8 @@ export function AiDraftPanel({
             />
           </div>
           <p className="text-small text-muted">
-            {enriching || chatting ? "The whole draft definition is sent to" : "Sent to"}{" "}
-            {hostOf(data.baseUrl ?? "")} using {data.model}.
+            {enriching ? "The whole draft definition is sent to" : "Sent to"}{" "}
+            {providerDestination(config.provider)} using {config.model}.
           </p>
           {nothingToEnrich && (
             <p className="text-small text-muted">The draft has no endpoints to enrich.</p>
@@ -172,14 +145,10 @@ export function AiDraftPanel({
             {generate.isPending
               ? enriching
                 ? "Enriching…"
-                : chatting
-                  ? "Asking…"
-                  : "Generating…"
+                : "Generating…"
               : enriching
                 ? "Enrich"
-                : chatting
-                  ? "Ask"
-                  : "Generate"}
+                : "Generate"}
           </Button>
         </>
       )}
@@ -188,12 +157,7 @@ export function AiDraftPanel({
           {error}
         </p>
       )}
-      {chatting && answer && (
-        <p className="whitespace-pre-wrap text-ui" data-testid="ai-chat-answer">
-          {answer.answer}
-        </p>
-      )}
-      {!chatting && proposal && (
+      {proposal && (
         <div className="space-y-3" data-testid="ai-proposal">
           {diff.length === 0 ? (
             <p className="text-ui text-muted">No differences from the current draft.</p>

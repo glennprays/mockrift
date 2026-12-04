@@ -165,7 +165,8 @@ class MockriftAiTests {
     calls.clear();
     chatReplies.clear();
     modelsStatus = 200;
-    jdbc.update("DELETE FROM ai_settings");
+    jdbc.update("DELETE FROM ai_defaults");
+    jdbc.update("DELETE FROM ai_providers");
   }
 
   private HttpResponse<String> mgmt(String method, String path, String body, String... headers) throws Exception {
@@ -179,16 +180,23 @@ class MockriftAiTests {
     return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
   }
 
-  private HttpResponse<String> saveSettings(String url, String key, boolean consent) throws Exception {
-    ObjectNode body = mapper.createObjectNode().put("baseUrl", url).put("model", "test-model").put("consent", consent);
+  private HttpResponse<String> addProvider(String url, String key) throws Exception {
+    ObjectNode body = mapper.createObjectNode().put("type", "openai-compatible").put("name", "test " + counter.incrementAndGet())
+        .put("baseUrl", url);
     if (key != null) {
       body.put("apiKey", key);
     }
-    return mgmt("PUT", "/api/v1/ai/settings", body.toString());
+    return mgmt("POST", "/api/v1/ai/providers", body.toString());
   }
 
+  /** Connects the fake provider and makes it the default, as Settings does. */
   private void configure() throws Exception {
-    assertThat(saveSettings(baseUrl, KEY, true).statusCode()).isEqualTo(200);
+    HttpResponse<String> r = addProvider(baseUrl, KEY);
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
+    String id = mapper.readTree(r.body()).get("id").asText();
+    assertThat(mgmt("PUT", "/api/v1/ai/defaults", "{\"providerId\":\"" + id + "\",\"model\":\"test-model\"}").statusCode())
+        .isEqualTo(200);
+    calls.clear();
   }
 
   private HttpResponse<String> generate(String prompt) throws Exception {
@@ -215,56 +223,57 @@ class MockriftAiTests {
   private static final String VALID_SMALL = "{\"schemaVersion\":\"0.3\",\"name\":\"s\",\"endpoints\":["
       + "{\"method\":\"GET\",\"path\":\"/a\",\"response\":{\"status\":200,\"body\":\"ok\",\"delayMs\":%s}}]}";
 
-  // --- 1. settings -------------------------------------------------------------
+  // --- 1. providers -------------------------------------------------------------
   @Test
-  void settingsAreWriteOnlyEncryptedAndGuarded() throws Exception {
-    JsonNode fresh = mapper.readTree(mgmt("GET", "/api/v1/ai/settings", null).body());
-    assertThat(fresh.get("apiKeySet").asBoolean()).isFalse();
-    assertThat(fresh.get("ready").asBoolean()).isFalse();
+  void providersAreWriteOnlyEncryptedBoundToTheirIdAndGuarded() throws Exception {
+    JsonNode fresh = mapper.readTree(mgmt("GET", "/api/v1/ai/config", null).body());
+    assertThat(fresh.get("providers")).isEmpty();
     assertThat(fresh.get("encryptionAvailable").asBoolean()).isTrue();
 
-    HttpResponse<String> put = saveSettings(baseUrl + "/", KEY, true);
-    assertThat(put.statusCode()).as(put.body()).isEqualTo(200);
-    HttpResponse<String> get = mgmt("GET", "/api/v1/ai/settings", null);
-    assertThat(get.body()).doesNotContain("apiKey\"").doesNotContain(KEY);
-    assertThat(put.body()).doesNotContain(KEY);
-    JsonNode view = mapper.readTree(get.body());
-    assertThat(view.get("baseUrl").asText()).isEqualTo(baseUrl);
-    assertThat(view.get("ready").asBoolean()).isTrue();
-    String stored = jdbc.queryForObject("SELECT api_key_enc FROM ai_settings", String.class);
+    HttpResponse<String> add = addProvider(baseUrl + "/", KEY);
+    assertThat(add.statusCode()).as(add.body()).isEqualTo(201);
+    assertThat(add.body()).doesNotContain(KEY);
+    JsonNode provider = mapper.readTree(add.body());
+    assertThat(provider.get("keyLast4").asText()).isEqualTo(KEY.substring(KEY.length() - 4));
+    assertThat(provider.get("baseUrl").asText()).isEqualTo(baseUrl);
+    assertThat(mgmt("GET", "/api/v1/ai/config", null).body()).doesNotContain(KEY).doesNotContain("apiKey\"");
+
+    String id = provider.get("id").asText();
+    String stored = jdbc.queryForObject("SELECT key_enc FROM ai_providers WHERE id = ?::uuid", String.class, id);
     assertThat(stored).startsWith("v2:").doesNotContain(KEY);
 
-    // no apiKey keeps the stored key
-    assertThat(mapper.readTree(saveSettings(baseUrl, null, true).body()).get("apiKeySet").asBoolean()).isTrue();
-
-    // another base URL without a key drops key and consent
-    JsonNode moved = mapper.readTree(saveSettings("http://127.0.0.1:1/v1", null, false).body());
-    assertThat(moved.get("apiKeySet").asBoolean()).isFalse();
-    assertThat(moved.get("consentGiven").asBoolean()).isFalse();
+    // replacing the key keeps the id; changing the address demands the key again
+    assertThat(mgmt("PUT", "/api/v1/ai/providers/" + id, "{\"name\":\"renamed\"}").statusCode()).isEqualTo(200);
+    assertThat(mgmt("PUT", "/api/v1/ai/providers/" + id, "{\"baseUrl\":\"http://127.0.0.1:1/v1\"}").statusCode()).isEqualTo(400);
 
     for (String bad : List.of("ftp://x/v1", "http://user:p@127.0.0.1/v1", "http://169.254.169.254/v1")) {
-      HttpResponse<String> r = saveSettings(bad, KEY, true);
+      HttpResponse<String> r = addProvider(bad, KEY);
       assertThat(r.statusCode()).as(bad).isEqualTo(400);
       assertThat(errorCode(r)).isEqualTo("AI_BASE_URL_INVALID");
     }
 
-    assertThat(mgmt("DELETE", "/api/v1/ai/settings", null).statusCode()).isEqualTo(204);
-    assertThat(mapper.readTree(mgmt("GET", "/api/v1/ai/settings", null).body()).get("apiKeySet").asBoolean()).isFalse();
+    assertThat(mgmt("DELETE", "/api/v1/ai/providers/" + id, null).statusCode()).isEqualTo(204);
+    assertThat(mapper.readTree(mgmt("GET", "/api/v1/ai/config", null).body()).get("providers")).isEmpty();
+  }
+
+  @Test
+  void aRejectedKeyStoresNothing() throws Exception {
+    modelsStatus = 401;
+    HttpResponse<String> denied = addProvider(baseUrl, KEY);
+    assertThat(denied.statusCode()).isEqualTo(502);
+    assertThat(errorCode(denied)).isEqualTo("AI_PROVIDER_AUTH");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_providers", Integer.class)).isZero();
   }
 
   // --- 2. models -----------------------------------------------------------------
   @Test
-  void listsModelsWithBearerKeyAndMapsAuthFailure() throws Exception {
+  void listsModelsOfConnectedProvidersWithBearerKey() throws Exception {
     configure();
     HttpResponse<String> r = mgmt("GET", "/api/v1/ai/models", null);
     assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
-    assertThat(mapper.readTree(r.body()).get("models")).extracting(JsonNode::asText).containsExactly("alpha", "zeta");
+    assertThat(mapper.readTree(r.body()).get("items")).extracting(n -> n.get("id").asText()).containsExactly("alpha", "zeta");
+    assertThat(mapper.readTree(r.body()).get("items").get(0).get("supportsEffort").asBoolean()).isFalse();
     assertThat(calls.get(0).headers().get("authorization")).isEqualTo("Bearer " + KEY);
-
-    modelsStatus = 401;
-    HttpResponse<String> denied = mgmt("GET", "/api/v1/ai/models", null);
-    assertThat(denied.statusCode()).isEqualTo(502);
-    assertThat(errorCode(denied)).isEqualTo("AI_PROVIDER_AUTH");
   }
 
   // --- 3. golden flow ------------------------------------------------------------
@@ -356,15 +365,10 @@ class MockriftAiTests {
 
   // --- 7. gates ------------------------------------------------------------------
   @Test
-  void refusesWithoutConfigurationConsentOrValidPrompt() throws Exception {
+  void refusesWithoutAModelOrWithAnInvalidPrompt() throws Exception {
     HttpResponse<String> none = generate("x");
     assertThat(none.statusCode()).isEqualTo(409);
-    assertThat(errorCode(none)).isEqualTo("AI_NOT_CONFIGURED");
-
-    assertThat(saveSettings(baseUrl, KEY, false).statusCode()).isEqualTo(200);
-    HttpResponse<String> noConsent = generate("x");
-    assertThat(noConsent.statusCode()).isEqualTo(409);
-    assertThat(errorCode(noConsent)).isEqualTo("AI_CONSENT_REQUIRED");
+    assertThat(errorCode(none)).isEqualTo("NO_MODEL");
 
     configure();
     for (String prompt : List.of("   ", "x".repeat(8001))) {
@@ -373,48 +377,6 @@ class MockriftAiTests {
       assertThat(errorCode(r)).isEqualTo("AI_PROMPT_INVALID");
     }
     assertThat(chatCalls()).isEmpty();
-  }
-
-  // --- 7b. free-form chat ----------------------------------------------------------
-  private HttpResponse<String> chat(String prompt) throws Exception {
-    return mgmt("POST", "/api/v1/ai/chat", mapper.createObjectNode().put("prompt", prompt).toString());
-  }
-
-  @Test
-  void chatAnswersProseAndEnforcesGates() throws Exception {
-    HttpResponse<String> none = chat("hi");
-    assertThat(none.statusCode()).isEqualTo(409);
-    assertThat(errorCode(none)).isEqualTo("AI_NOT_CONFIGURED");
-
-    configure();
-    chatReplies.add(ok("  Hello! Ask me about your scenario.\n"));
-    HttpResponse<String> r = chat("hi");
-    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
-    JsonNode reply = mapper.readTree(r.body());
-    assertThat(reply.get("answer").asText()).isEqualTo("Hello! Ask me about your scenario.");
-    assertThat(reply.get("model").asText()).isEqualTo("test-model");
-    assertThat(chatCalls().get(0).body()).contains("<request>\\nhi\\n</request>").contains("Mockrift assistant");
-
-    chatReplies.add(ok("It has one endpoint."));
-    calls.clear();
-    HttpResponse<String> withDef = mgmt("POST", "/api/v1/ai/chat",
-        "{\"prompt\":\"what does it do?\",\"definition\":{\"name\":\"zz-marker\",\"endpoints\":[]}}");
-    assertThat(withDef.statusCode()).as(withDef.body()).isEqualTo(200);
-    assertThat(chatCalls().get(0).body()).contains("<definition>").contains("zz-marker");
-
-    HttpResponse<String> tooLong = chat("x".repeat(9000));
-    assertThat(tooLong.statusCode()).isEqualTo(400);
-    assertThat(errorCode(tooLong)).isEqualTo("AI_PROMPT_INVALID");
-    assertThat(chat("  ").statusCode()).isEqualTo(400);
-
-    chatReplies.add(ok("   "));
-    HttpResponse<String> blank = chat("hi");
-    assertThat(blank.statusCode()).isEqualTo(502);
-    assertThat(errorCode(blank)).isEqualTo("AI_OUTPUT_INVALID");
-
-    chatReplies.add(ok("y".repeat(70_000)));
-    String big = mapper.readTree(chat("hi").body()).get("answer").asText();
-    assertThat(big).hasSize(64_000 + "\n[truncated]".length()).endsWith("\n[truncated]");
   }
 
   // --- 8. concurrency ----------------------------------------------------------------

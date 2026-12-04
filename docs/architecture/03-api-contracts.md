@@ -18,10 +18,22 @@ Version control: REST management API `/api/v1`. Contract-first docs in `contract
 | GET | `/api/v1/sandboxes/{id}/revisions/{revision}/export` | Export a revision as JSON or YAML (implemented) |
 | GET | `/api/v1/runs/{id}/events` | Paginated correlated actual events (proposed, event timeline task) |
 | GET | `/api/v1/runs/{id}/planned-events` | Planned scenario timeline (proposed, event timeline task) |
-| GET | `/api/v1/ai/settings` | AI provider settings; the API key is never returned (implemented) |
-| PUT | `/api/v1/ai/settings` | Save base URL, model, write-only API key, consent (implemented) |
-| DELETE | `/api/v1/ai/settings` | Remove the provider and its stored key (implemented) |
-| GET | `/api/v1/ai/models` | List the provider's models; doubles as connection test (implemented) |
+| GET | `/api/v1/ai/config` | Connected providers (key last 4 only) and the defaults (implemented) |
+| POST | `/api/v1/ai/providers` | Connect a provider; validated with one call before it is stored (implemented) |
+| PUT, DELETE | `/api/v1/ai/providers/{providerId}` | Replace or remove a provider (implemented) |
+| GET | `/api/v1/ai/models` | Models of every connected provider, with `supportsEffort` (implemented) |
+| PUT | `/api/v1/ai/defaults` | Provider, model and effort new conversations start with (implemented) |
+| GET | `/api/v1/ai/tool-settings` | What the agent may do, per tool (implemented) |
+| PUT | `/api/v1/ai/tool-settings/{tool}` | Ask every time or allow; reset state always asks (implemented) |
+| POST | `/api/v1/sandboxes/{id}/agent/conversations` | Start an agent conversation scoped to one mock (implemented) |
+| GET | `/api/v1/sandboxes/{id}/agent/conversations/{conversationId}` | Messages and actions waiting for a decision (implemented) |
+| POST | `/api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages` | Run a turn until it answers, hits a limit or needs approval (implemented) |
+| POST | `/api/v1/agent/actions/{actionId}/decision` | Allow or deny one pending action (implemented) |
+| GET | `/api/v1/sandboxes/{id}/drafts/{revision}/publish-preview` | Hot or state change, what changed, items at risk, confirm checksum (implemented) |
+| GET, POST | `/api/v1/faults`, `/api/v1/sandboxes/{id}/faults` | Runtime fault switches (implemented) |
+| PUT, DELETE | `/api/v1/faults/{faultId}` | Switch on or off without publish or reset; delete (implemented) |
+| GET | `/api/v1/traffic` | Calls, state changes and webhooks across mocks (implemented) |
+| GET | `/api/v1/receivers` | Allowed webhook receiver hosts, read only (implemented) |
 | POST | `/api/v1/ai/drafts` | Prompt -> validated proposal; nothing persisted, no publish (implemented) |
 | POST | `/api/v1/ai/enrichments` | Existing draft definition (+ guidance) -> validated proposal; dropped endpoints restored (implemented) |
 | GET | `/api/v1/health` | Health/readiness as configured |

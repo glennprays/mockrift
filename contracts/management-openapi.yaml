@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.12.0
+  version: 0.13.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -1204,64 +1204,295 @@ paths:
           $ref: '#/components/responses/NotFound'
         '502':
           $ref: '#/components/responses/BadGateway'
-  /api/v1/ai/settings:
+  /api/v1/ai/config:
     get:
-      summary: Get the AI provider settings (the API key is never returned)
-      operationId: getAiSettings
+      summary: Connected model providers and the defaults new conversations use (keys are never returned)
+      operationId: getAiConfig
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: Current settings
+          description: Providers and defaults
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AiSettings'
-    put:
-      summary: Save the AI provider settings
-      operationId: saveAiSettings
+                $ref: '#/components/schemas/AiConfig'
+  /api/v1/ai/providers:
+    post:
+      summary: Connect a model provider; validated with one cheap call before it is stored
+      operationId: createAiProvider
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AiSettingsRequest'
+              $ref: '#/components/schemas/AiProviderRequest'
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Settings saved
+        '201':
+          description: The connected provider
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AiSettings'
+                $ref: '#/components/schemas/AiProvider'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/ai/providers/{providerId}:
+    parameters:
+      - name: providerId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      summary: Replace a provider's key, base URL or name; revalidated before it is stored
+      operationId: updateAiProvider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiProviderUpdate'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The updated provider
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
     delete:
-      summary: Remove the AI provider settings and stored key
-      operationId: clearAiSettings
+      summary: Remove a provider and its stored key
+      operationId: deleteAiProvider
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '204':
-          description: Settings removed
+          description: Removed
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/ai/models:
     get:
-      summary: List the provider's models (also the connection test)
+      summary: Models of every connected provider, with whether each takes an effort setting
       operationId: listAiModels
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: Model ids, sorted
+          description: Models
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AiModelList'
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AiModel'
+  /api/v1/ai/defaults:
+    put:
+      summary: Set the provider, model and effort new conversations start with
+      operationId: setAiDefaults
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiDefaults'
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The stored defaults
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiDefaults'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/ai/tool-settings:
+    get:
+      summary: What the agent may do, per tool
+      operationId: listAgentToolSettings
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: One entry per tool; reading is always allowed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentToolSetting'
+  /api/v1/ai/tool-settings/{tool}:
+    parameters:
+      - name: tool
+        in: path
+        required: true
+        schema: {type: string}
+    put:
+      summary: Set an act tool to ask every time or allow
+      operationId: setAgentToolSetting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: {type: string, enum: [ask, allow]}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The stored setting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentToolSetting'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/agent/conversations:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+    post:
+      summary: Start an agent conversation scoped to this mock
+      description: Provider, model and effort default to the stored defaults; the conversation remembers them.
+      operationId: createAgentConversation
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                providerId: {type: string, format: uuid, nullable: true}
+                model: {type: string, nullable: true}
+                effort: {type: string, enum: [low, medium, high], nullable: true}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: A conversation with its messages and the actions still waiting for a decision
+      operationId: getAgentConversation
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Send a message and run the turn until it finishes or needs an approval
+      description: >-
+        Synchronous: the response is returned when the turn ends or pauses for approval, not streamed.
+        Act tools never run before a decision (or an explicit allow setting).
+      operationId: sendAgentMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, maxLength: 8000}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: What the turn produced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurn'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/agent/actions/{actionId}/decision:
+    parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Allow or deny one pending action; the turn continues once every pending action of the step is decided
+      operationId: decideAgentAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allow]
+              properties:
+                allow: {type: boolean}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: What the turn produced after the decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurn'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '502':
@@ -1318,31 +1549,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
-        '502':
-          $ref: '#/components/responses/AiProviderFailed'
-  /api/v1/ai/chat:
-    post:
-      summary: Ask a free-form question about the API or Mockrift (single turn, nothing is persisted)
-      operationId: aiChat
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AiChatRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The model's answer
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ChatReply'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '502':
           $ref: '#/components/responses/AiProviderFailed'
 components:
@@ -2052,51 +2258,127 @@ components:
             $ref: '#/components/schemas/Instance'
         total:
           type: integer
-    AiSettings:
+    AiProvider:
       type: object
-      required: [apiKeySet, consentGiven, encryptionAvailable, ready]
+      required: [id, type, name, keyLast4, status, createdAt]
       properties:
-        baseUrl:
-          type: string
-          nullable: true
-        model:
-          type: string
-          nullable: true
-        apiKeySet:
-          type: boolean
-        consentGiven:
-          type: boolean
-        encryptionAvailable:
-          type: boolean
-        ready:
-          type: boolean
-    AiSettingsRequest:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [openai-compatible, anthropic, openai, google]}
+        name: {type: string}
+        baseUrl: {type: string, nullable: true, description: Only openai-compatible providers have one}
+        keyLast4: {type: string}
+        status: {type: string, enum: [connected, error]}
+        statusMessage: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+    AiProviderRequest:
       type: object
-      required: [baseUrl]
+      required: [type, name, apiKey]
       properties:
-        baseUrl:
-          type: string
-          maxLength: 2048
-        model:
-          type: string
-          maxLength: 128
-          nullable: true
-        apiKey:
-          type: string
-          writeOnly: true
-          maxLength: 512
-          description: Omit to keep the stored key (cleared when baseUrl changes)
-        consent:
-          type: boolean
-          default: false
-    AiModelList:
+        type: {type: string, enum: [openai-compatible, anthropic, openai, google]}
+        name: {type: string, maxLength: 64}
+        baseUrl: {type: string, maxLength: 2048, nullable: true}
+        apiKey: {type: string, writeOnly: true, maxLength: 512}
+    AiProviderUpdate:
       type: object
-      required: [models]
       properties:
-        models:
+        name: {type: string, maxLength: 64}
+        baseUrl: {type: string, maxLength: 2048}
+        apiKey: {type: string, writeOnly: true, maxLength: 512}
+    AiDefaults:
+      type: object
+      properties:
+        providerId: {type: string, format: uuid, nullable: true}
+        model: {type: string, nullable: true}
+        effort: {type: string, enum: [low, medium, high], nullable: true}
+    AiConfig:
+      type: object
+      required: [providers, defaults, encryptionAvailable]
+      properties:
+        providers:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AiProvider'
+        defaults:
+          $ref: '#/components/schemas/AiDefaults'
+        encryptionAvailable: {type: boolean}
+    AiModel:
+      type: object
+      required: [providerId, providerName, id, supportsEffort]
+      properties:
+        providerId: {type: string, format: uuid}
+        providerName: {type: string}
+        id: {type: string}
+        supportsEffort: {type: boolean}
+    AgentToolSetting:
+      type: object
+      required: [tool, label, kind, mode, canAllow]
+      properties:
+        tool: {type: string}
+        label: {type: string}
+        kind: {type: string, enum: [read, act]}
+        mode: {type: string, enum: [ask, allow]}
+        canAllow: {type: boolean, description: Reset state always asks}
+    AgentConversation:
+      type: object
+      required: [id, mockId, model, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        mockId: {type: string, format: uuid}
+        providerId: {type: string, format: uuid, nullable: true}
+        model: {type: string}
+        effort: {type: string, enum: [low, medium, high], nullable: true}
+        createdAt: {type: string, format: date-time}
+    AgentMessage:
+      type: object
+      required: [seq, role, text, at]
+      properties:
+        seq: {type: integer}
+        role: {type: string, enum: [user, assistant, action]}
+        text: {type: string}
+        at: {type: string, format: date-time}
+    PendingAction:
+      type: object
+      required: [id, tool, summary, status, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        tool: {type: string}
+        summary: {type: string, description: What the action does, in plain words}
+        arguments: {type: object, additionalProperties: true}
+        before: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows before}
+        after: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows after}
+        status: {type: string, enum: [pending, allowed, denied, expired, failed, done]}
+        result: {type: string, nullable: true}
+        expiresAt: {type: string, format: date-time}
+    AgentTurn:
+      type: object
+      required: [conversation, messages, pending, stopped]
+      properties:
+        conversation:
+          $ref: '#/components/schemas/AgentConversation'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMessage'
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingAction'
+        stopped: {type: string, enum: [done, approval_required, limit]}
+        notice: {type: string, nullable: true}
+    AgentConversationDetail:
+      type: object
+      required: [conversation, messages, pending]
+      properties:
+        conversation:
+          $ref: '#/components/schemas/AgentConversation'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMessage'
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingAction'
     AiDraftRequest:
       type: object
       required: [prompt]
@@ -2139,22 +2421,3 @@ components:
           type: string
         attempts:
           type: integer
-    AiChatRequest:
-      type: object
-      required: [prompt]
-      properties:
-        prompt:
-          type: string
-          maxLength: 8000
-        definition:
-          type: object
-          additionalProperties: true
-          description: Optional current draft definition, sent so the model can answer questions about it.
-    ChatReply:
-      type: object
-      required: [answer, model]
-      properties:
-        answer:
-          type: string
-        model:
-          type: string

@@ -71,6 +71,10 @@ class AiEvalSuiteTests {
   static void startProvider() throws Exception {
     provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     provider.setExecutor(Executors.newCachedThreadPool());
+    provider.createContext("/v1/models", exchange -> {
+      exchange.getRequestBody().readAllBytes();
+      send(exchange, 200, "{\"object\":\"list\",\"data\":[{\"id\":\"" + MODEL + "\"}]}");
+    });
     provider.createContext("/v1/chat/completions", exchange -> {
       exchange.getRequestBody().readAllBytes();
       String reply = chatReplies.poll();
@@ -91,8 +95,8 @@ class AiEvalSuiteTests {
   @AfterAll
   static void stopProvider() {
     provider.stop(0);
-    System.out.println("EVAL " + passed.get() + "/" + total.get() + " valid (" + drafts.get() + " draft + "
-        + chats.get() + " chat), " + repairs.get() + " repairs, " + invalid.get() + " invalid");
+    System.out.println("EVAL " + passed.get() + "/" + total.get() + " valid (" + drafts.get() + " draft"
+        + "), " + repairs.get() + " repairs, " + invalid.get() + " invalid");
   }
 
   private static void send(HttpExchange exchange, int status, String body) throws IOException {
@@ -119,7 +123,6 @@ class AiEvalSuiteTests {
   static final AtomicInteger total = new AtomicInteger();
   static final AtomicInteger passed = new AtomicInteger();
   static final AtomicInteger drafts = new AtomicInteger();
-  static final AtomicInteger chats = new AtomicInteger();
   static final AtomicInteger repairs = new AtomicInteger();
   static final AtomicInteger invalid = new AtomicInteger();
 
@@ -141,10 +144,15 @@ class AiEvalSuiteTests {
   }
 
   private void configure() throws Exception {
-    jdbc.update("DELETE FROM ai_settings");
-    ObjectNode body = mapper.createObjectNode().put("baseUrl", baseUrl).put("model", MODEL).put("apiKey", KEY)
-        .put("consent", true);
-    assertThat(mgmt("PUT", "/api/v1/ai/settings", body.toString()).statusCode()).isEqualTo(200);
+    jdbc.update("DELETE FROM ai_defaults");
+    jdbc.update("DELETE FROM ai_providers");
+    ObjectNode body = mapper.createObjectNode().put("type", "openai-compatible").put("name", "eval").put("baseUrl", baseUrl)
+        .put("apiKey", KEY);
+    HttpResponse<String> added = mgmt("POST", "/api/v1/ai/providers", body.toString());
+    assertThat(added.statusCode()).as(added.body()).isEqualTo(201);
+    String id = mapper.readTree(added.body()).get("id").asText();
+    assertThat(mgmt("PUT", "/api/v1/ai/defaults", "{\"providerId\":\"" + id + "\",\"model\":\"" + MODEL + "\"}")
+        .statusCode()).isEqualTo(200);
   }
 
   private HttpResponse<String> post(String path, String prompt) throws Exception {
@@ -157,28 +165,10 @@ class AiEvalSuiteTests {
     total.incrementAndGet();
     configure();
     chatReplies.addAll(c.replies());
-    if (c.isChat()) {
-      chats.incrementAndGet();
-      evaluateChat(c);
-    } else {
-      drafts.incrementAndGet();
-      evaluateDraft(c);
-    }
+    drafts.incrementAndGet();
+    evaluateDraft(c);
     passed.incrementAndGet();
     System.out.println("EVAL case " + c.id() + " ok");
-  }
-
-  private void evaluateChat(AiEvalCase c) throws Exception {
-    ObjectNode body = mapper.createObjectNode().put("prompt", c.prompt());
-    if (c.definition() != null) {
-      body.set("definition", mapper.valueToTree(c.definition()));
-    }
-    HttpResponse<String> r = mgmt("POST", "/api/v1/ai/chat", body.toString());
-    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
-    JsonNode reply = mapper.readTree(r.body());
-    assertThat(reply.get("model").asText()).isEqualTo(MODEL);
-    assertThat(AiEvalCases.checkAnswer(reply.get("answer").asText(), c)).as(c.id()).isEmpty();
-    assertThat(chatReplies).as("exactly one provider call").isEmpty();
   }
 
   private void evaluateDraft(AiEvalCase c) throws Exception {
@@ -202,9 +192,9 @@ class AiEvalSuiteTests {
       assertThat(proposal.get("errors")).isNotEmpty();
     }
     if (sandboxesBefore != null) {
-      JsonNode settings = mapper.readTree(mgmt("GET", "/api/v1/ai/settings", null).body());
-      assertThat(settings.get("apiKeySet").asBoolean()).isTrue();
-      assertThat(settings.get("baseUrl").asText()).isEqualTo(baseUrl);
+      JsonNode config = mapper.readTree(mgmt("GET", "/api/v1/ai/config", null).body());
+      assertThat(config.get("providers")).hasSize(1);
+      assertThat(config.get("providers").get(0).get("baseUrl").asText()).isEqualTo(baseUrl);
       assertThat(mgmt("GET", "/api/v1/sandboxes", null).body()).isEqualTo(sandboxesBefore);
     }
     assertThat(chatReplies).as("all scripted replies consumed").isEmpty();
