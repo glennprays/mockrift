@@ -460,4 +460,65 @@ class MockriftFaultTests {
     assertThat(r.statusCode()).isEqualTo(409);
     assertThat(r.body()).contains("FAULT_NOT_APPLICABLE");
   }
+
+  // --- traffic read model ---
+
+  @Test
+  void trafficFeedMergesCallsStateChangesAndWebhooksNewestFirst() throws Exception {
+    UUID id = publish("f-feed", hookDef(0, "/feed"));
+    call("POST", "/s/f-feed/transfers");
+    call("GET", "/s/f-feed/not-a-route");
+    clock.advance(Duration.ofSeconds(1));
+    transitionWorker.runOnce();
+    deliveryWorker.runOnce();
+
+    JsonNode all = json(mgmt("GET", "/api/v1/traffic?mockId=" + id, null).body());
+    List<String> kinds = new ArrayList<>();
+    all.get("items").forEach(r -> kinds.add(r.get("kind").asText()));
+    assertThat(kinds).contains("call", "state", "webhook");
+    assertThat(all.get("items").get(0).get("mockSlug").asText()).isEqualTo("f-feed");
+
+    JsonNode hooks = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&kind=webhook", null).body());
+    assertThat(hooks.get("items")).hasSize(1);
+    assertThat(hooks.get("items").get(0).get("state").asText()).isEqualTo("DONE");
+
+    JsonNode unmatched = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&unmatched=true", null).body());
+    assertThat(unmatched.get("items")).hasSize(1);
+    assertThat(unmatched.get("items").get(0).get("matched").asBoolean()).isFalse();
+  }
+
+  @Test
+  void unmatchedCallExplainsItselfAndWebhookAttemptsCarrySignatureHeaders() throws Exception {
+    UUID id = publish("f-detail", hookDef(0, "/detail"));
+    call("GET", "/s/f-detail/transfers"); // wrong method for the only endpoint
+    JsonNode miss = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&unmatched=true", null).body()).get("items").get(0);
+    JsonNode why = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/requests/" + miss.get("key").asText() + "/explanation", null).body());
+    assertThat(why.get("matched").asBoolean()).isFalse();
+    assertThat(why.get("closestEndpoint").asText()).isEqualTo("POST /transfers");
+    assertThat(why.get("reasons").get(0).asText()).contains("answers POST").contains("was GET");
+
+    call("POST", "/s/f-detail/transfers");
+    clock.advance(Duration.ofSeconds(1));
+    transitionWorker.runOnce();
+    deliveryWorker.runOnce();
+    JsonNode hook = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&kind=webhook", null).body()).get("items").get(0);
+    JsonNode attempts = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries/" + hook.get("key").asText() + "/attempts", null).body());
+    JsonNode headers = attempts.get("items").get(0).get("headers");
+    assertThat(headers.get("Mockrift-Signature").asText()).startsWith("v1=");
+    String sent;
+    synchronized (received) {
+      sent = received.stream().filter(r -> r.path().equals("/detail")).findFirst().orElseThrow().headers().get("mockrift-signature");
+    }
+    assertThat(headers.get("Mockrift-Signature").asText()).isEqualTo(sent);
+
+    assertThat(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries/evt_missing/attempts", null).statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void receiversListsTheOperatorAllowlist() throws Exception {
+    JsonNode hosts = json(mgmt("GET", "/api/v1/receivers", null).body()).get("allowedHosts");
+    List<String> names = new ArrayList<>();
+    hosts.forEach(h -> names.add(h.asText()));
+    assertThat(names).contains("localhost", "127.0.0.1");
+  }
 }

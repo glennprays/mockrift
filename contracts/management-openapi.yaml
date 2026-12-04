@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.11.0
+  version: 0.12.0
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -814,6 +814,127 @@ paths:
                 $ref: '#/components/schemas/FaultList'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/traffic:
+    get:
+      summary: Calls, state changes and webhooks across mocks, newest first
+      description: Limited to the request-log retention window.
+      operationId: listTraffic
+      parameters:
+        - name: mockId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: kind
+          in: query
+          schema: {type: string, enum: [all, call, state, webhook]}
+        - name: unmatched
+          in: query
+          description: Calls that matched no endpoint; excludes state changes and webhooks
+          schema: {type: boolean, default: false}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: One page of the feed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrafficPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/receivers:
+    get:
+      summary: Hosts webhooks may be sent to; set by the server operator, read only
+      operationId: listReceivers
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Allowed receiver hosts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowedHosts]
+                properties:
+                  allowedHosts:
+                    type: array
+                    items: {type: string}
+  /api/v1/sandboxes/{id}/requests/{requestId}/explanation:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: requestId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+    get:
+      summary: Why a recorded call did or did not match, judged against the live revision
+      operationId: explainRequest
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The closest endpoint and the rules that failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matched, reasons]
+                properties:
+                  matched: {type: boolean}
+                  closestEndpoint: {type: string, nullable: true}
+                  reasons:
+                    type: array
+                    items: {type: string}
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/sandboxes/{id}/deliveries/{eventId}/attempts:
+    parameters:
+      - $ref: '#/components/parameters/SandboxId'
+      - name: eventId
+        in: path
+        required: true
+        schema: {type: string}
+    get:
+      summary: Every attempt of one webhook event with the headers the receiver saw
+      description: The signature is recomputed from the mock's current signing secret.
+      operationId: listDeliveryAttempts
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Attempts, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eventId, payload, items]
+                properties:
+                  eventId: {type: string}
+                  payload: {type: string}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [attemptId, startedAt, outcome, headers]
+                      properties:
+                        attemptId: {type: string}
+                        startedAt: {type: string, format: date-time}
+                        outcome: {type: string}
+                        responseCode: {type: integer, nullable: true}
+                        durationMs: {type: integer, format: int64, nullable: true}
+                        headers:
+                          type: object
+                          additionalProperties: {type: string}
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/sandboxes/{id}/runs/active:
     parameters:
       - $ref: '#/components/parameters/SandboxId'
@@ -1498,6 +1619,33 @@ components:
         fromRevision:
           type: integer
           description: Copy this revision's definition; omitted starts from an empty definition.
+    TrafficPage:
+      type: object
+      required: [items, hasMore, retentionHours]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrafficRow'
+        hasMore: {type: boolean}
+        retentionHours: {type: integer, format: int64}
+    TrafficRow:
+      type: object
+      required: [kind, key, mockId, mockName, mockSlug, at, label, detail]
+      properties:
+        kind: {type: string, enum: [call, state, webhook]}
+        key: {type: string, description: Request id for a call, transition id for a state change, event id for a webhook}
+        mockId: {type: string, format: uuid}
+        mockName: {type: string}
+        mockSlug: {type: string}
+        at: {type: string, format: date-time}
+        label: {type: string, description: HTTP method, entity type or event type}
+        detail: {type: string, description: URL, entity key or receiver URL}
+        state: {type: string, nullable: true, description: From and to for a state change, delivery status for a webhook}
+        code: {type: integer, nullable: true}
+        ms: {type: integer, nullable: true}
+        matched: {type: boolean, nullable: true}
+        errorCode: {type: string, nullable: true}
     PublishPreview:
       type: object
       required: [classification, changes, liveItems, needsConfirmation, checksum]

@@ -71,6 +71,27 @@ public class DeliveryRepository {
         status, dueAt, errorCode, jobId, workerId) == 1;
   }
 
+  public record AttemptView(String attemptId, String eventId, String payload, OffsetDateTime startedAt, String outcome,
+      Integer responseCode, Long durationMs) {}
+
+  /** Attempts of one event, oldest first; empty when the event does not belong to the sandbox. */
+  public List<AttemptView> attempts(UUID sandboxId, String eventId) {
+    return jdbc.query(
+        "SELECT a.attempt_id, e.event_id, e.payload, a.started_at, a.outcome, a.response_code, a.duration_ms "
+            + "FROM delivery_attempts a JOIN delivery_jobs j ON j.id = a.job_id "
+            + "JOIN webhook_events e ON e.id = j.event_id JOIN simulation_runs r ON r.id = e.run_id "
+            + "WHERE e.event_id = ? AND r.sandbox_id = ? ORDER BY a.started_at, a.id",
+        (rs, n) -> {
+          int code = rs.getInt("response_code");
+          Integer responseCode = rs.wasNull() ? null : code;
+          long ms = rs.getLong("duration_ms");
+          Long duration = rs.wasNull() ? null : ms;
+          return new AttemptView(rs.getString("attempt_id"), rs.getString("event_id"), rs.getString("payload"),
+              rs.getObject("started_at", OffsetDateTime.class), rs.getString("outcome"), responseCode, duration);
+        },
+        eventId, sandboxId);
+  }
+
   /** A runtime duplicate switch raises the job's duplicate count (never lowers it). */
   public void raiseDuplicates(UUID jobId, int duplicates) {
     jdbc.update("UPDATE delivery_jobs SET duplicates = GREATEST(duplicates, ?) WHERE id = ?", duplicates, jobId);
