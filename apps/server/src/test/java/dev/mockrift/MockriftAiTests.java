@@ -394,6 +394,13 @@ class MockriftAiTests {
     assertThat(reply.get("model").asText()).isEqualTo("test-model");
     assertThat(chatCalls().get(0).body()).contains("<request>\\nhi\\n</request>").contains("Mockrift assistant");
 
+    chatReplies.add(ok("It has one endpoint."));
+    calls.clear();
+    HttpResponse<String> withDef = mgmt("POST", "/api/v1/ai/chat",
+        "{\"prompt\":\"what does it do?\",\"definition\":{\"name\":\"zz-marker\",\"endpoints\":[]}}");
+    assertThat(withDef.statusCode()).as(withDef.body()).isEqualTo(200);
+    assertThat(chatCalls().get(0).body()).contains("<definition>").contains("zz-marker");
+
     HttpResponse<String> tooLong = chat("x".repeat(9000));
     assertThat(tooLong.statusCode()).isEqualTo(400);
     assertThat(errorCode(tooLong)).isEqualTo("AI_PROMPT_INVALID");

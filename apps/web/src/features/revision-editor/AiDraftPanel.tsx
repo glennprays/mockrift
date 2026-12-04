@@ -63,7 +63,7 @@ export function AiDraftPanel({
 
   const generate = useMutation({
     mutationFn: async (): Promise<{ proposal: AiProposal } | { reply: AiChatReply }> => {
-      if (mode === "chat") return { reply: await askAi(prompt) };
+      if (mode === "chat") return { reply: await askAi(prompt, current) };
       return {
         proposal: await (mode === "enrich"
           ? enrichAiDraft(current, prompt)
@@ -153,7 +153,7 @@ export function AiDraftPanel({
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            {enriching ? "The whole draft definition is sent to" : "Sent to"}{" "}
+            {enriching || chatting ? "The whole draft definition is sent to" : "Sent to"}{" "}
             {hostOf(data.baseUrl ?? "")} using {data.model}.
           </p>
           {nothingToEnrich && (

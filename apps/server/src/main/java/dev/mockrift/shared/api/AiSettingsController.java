@@ -24,7 +24,7 @@ public class AiSettingsController {
 
   public record DraftRequest(String prompt) {}
 
-  public record ChatRequest(String prompt) {}
+  public record ChatRequest(String prompt, Map<String, Object> definition) {}
 
   public record EnrichRequest(Map<String, Object> definition, String instructions) {}
 
@@ -73,7 +73,7 @@ public class AiSettingsController {
   /** Single-turn free-form chat; nothing is persisted. */
   @PostMapping("/chat")
   public AiChatService.ChatReply chat(@RequestBody ChatRequest request) {
-    return chat.ask(request.prompt());
+    return chat.ask(request.prompt(), request.definition());
   }
 
   /** Proposes improvements to an existing draft definition; nothing is persisted. */

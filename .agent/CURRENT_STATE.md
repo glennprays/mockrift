@@ -97,6 +97,6 @@ Last verified: 2026-12-04 (PRs #22, #23 merged; `main` promoted via PR #24). Pha
 
 ## P3-03 + bounds (PR #26, PR #27; merged into `dev`)
 - AI chat: `AiChatService` + `POST /api/v1/ai/chat` (single turn, consent-gated, prompt <= 8000 chars, answer truncated at 64,000 chars, nothing persisted). System prompt `ai/chat-system-prompt.md` deflects definition creation to Generate/Enrich by prompt only; no server-side guard (add one if a live model emits definition JSON).
-- Eval: cases in `apps/server/src/test/resources/ai-eval/cases/*.json`; `AiEvalSuiteTests` (CI, mocked) and `AiEvalLiveTests` (env-gated, threshold 75%, repair/invalid cases excluded). Live run not yet executed by the owner.
+- Eval: cases in `apps/server/src/test/resources/ai-eval/cases/*.json`; `AiEvalSuiteTests` (CI, mocked) and `AiEvalLiveTests` (env-gated, threshold 60% (lowered once from 75% after the first live run; 18/20 = 90% with `cx/gpt-5.6-luna`), repair/invalid cases excluded). Chat requests optionally carry the current `definition` (contract 0.8.1); the draft prompt requires exact user-given methods, paths and webhook names.
 - Retention: `RequestLogPurge`/`RequestLogPurgeScheduler`, `MOCKRIFT_REQUEST_LOG_RETENTION` (7d), age-only, 500-row batches, no occurred_at index.
 - Body caps: management 5 MiB (`RequestBodySizeFilter`, order after the token filter, 413 `PAYLOAD_TOO_LARGE`), listener 1 MiB declared Content-Length only (`BodySizeRequestFilter`); chunked listener bodies unchecked.

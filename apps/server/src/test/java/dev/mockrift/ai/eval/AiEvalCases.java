@@ -50,10 +50,10 @@ public final class AiEvalCases {
     if (a.endpoints() != null) {
       List<String> actual = new ArrayList<>();
       for (JsonNode e : definition.path("endpoints")) {
-        actual.add(e.path("method").asText() + " " + e.path("path").asText());
+        actual.add(e.path("method").asText() + " " + normalizePath(e.path("path").asText()));
       }
       for (String expected : a.endpoints()) {
-        if (!actual.contains(expected)) {
+        if (!actual.contains(normalizePath(expected))) {
           failures.add("missing endpoint " + expected + " (got " + actual + ")");
         }
       }
@@ -123,6 +123,11 @@ public final class AiEvalCases {
       }
     }
     return failures;
+  }
+
+  /** Path parameter names do not change behavior: {userId} and {id} are the same endpoint. */
+  private static String normalizePath(String endpoint) {
+    return endpoint.replaceAll("\\{[^}/]+}", "{}");
   }
 
   private static JsonNode entity(JsonNode definition, String type) {

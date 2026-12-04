@@ -11,7 +11,7 @@ Date: 2026-12-04. Delivered P0-04 (PR #22, merged into `dev` @ 37d5d3d) and P4-0
 - P3-03 delivered in PR #26 (eval suite + AI chat), retention + body caps in PR #27; both merged into `dev`. Deferred by the owner until the UI redesign: `dev -> main` promotion, `v0.1.0` tag, GHCR, SBOM/scan, backup/restore docs.
 
 ## Next action
-Run `make eval-live` against a real provider (record the score; lower the threshold to 60% once if it lands 60-75%). Then plan the UI redesign. Preserve the wire contract during it (`Authorization: Bearer`, `UNAUTHORIZED`, health exemptions). Owner still needs the manual live-provider checks for P3-01/P3-02 via Settings.
+Live eval done (18/20 with `cx/gpt-5.6-luna`, threshold 60%). Then plan the UI redesign. Preserve the wire contract during it (`Authorization: Bearer`, `UNAUTHORIZED`, health exemptions). Owner still needs the manual live-provider checks for P3-01/P3-02 via Settings.
 
 ## Environment
 Homelab (`ssh homelab`): Java 25 in `~/.local/jdk`, Bun in `~/.bun`; `export PATH=~/.local/jdk/bin:~/.bun/bin:$PATH`. Docker needed for server tests and `make golden`. `gh` is authenticated. `make up` needs `MOCKRIFT_ADMIN_TOKEN` in `.env`.

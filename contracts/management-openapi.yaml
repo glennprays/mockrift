@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Mockrift Management API
-  version: 0.8.0
+  version: 0.8.1
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
@@ -1233,6 +1233,10 @@ components:
         prompt:
           type: string
           maxLength: 8000
+        definition:
+          type: object
+          additionalProperties: true
+          description: Optional current draft definition, sent so the model can answer questions about it.
     ChatReply:
       type: object
       required: [answer, model]

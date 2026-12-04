@@ -697,6 +697,10 @@ export interface components {
         };
         AiChatRequest: {
             prompt: string;
+            /** @description Optional current draft definition, sent so the model can answer questions about it. */
+            definition?: {
+                [key: string]: unknown;
+            };
         };
         ChatReply: {
             answer: string;
