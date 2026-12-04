@@ -588,3 +588,59 @@ export function createMockFromTemplate(templateId: string, name: string, receive
 export function createMockFromImport(name: string, content: string) {
   return sendJson<StartedMock>("POST", url("/api/v1/sandboxes/from-import"), { name, content, format: "auto" });
 }
+
+// --- traffic read model ---
+
+export type TrafficRow = Schemas["TrafficRow"];
+export type TrafficPage = Schemas["TrafficPage"];
+export type TrafficKind = "all" | "call" | "state" | "webhook";
+
+export function fetchTraffic(
+  q: { mockId?: string; kind?: TrafficKind; unmatched?: boolean; page?: number; size?: number },
+  signal?: AbortSignal,
+): Promise<TrafficPage> {
+  const params = new URLSearchParams();
+  if (q.mockId) params.set("mockId", q.mockId);
+  if (q.kind && q.kind !== "all") params.set("kind", q.kind);
+  if (q.unmatched) params.set("unmatched", "true");
+  params.set("page", String(q.page ?? 0));
+  params.set("size", String(q.size ?? 50));
+  return getJson<TrafficPage>(`${url("/api/v1/traffic")}?${params}`, signal);
+}
+
+export type RequestExplanation = {
+  matched: boolean;
+  closestEndpoint?: string | null;
+  reasons: string[];
+};
+
+export function explainRequest(id: string, requestId: string, signal?: AbortSignal): Promise<RequestExplanation> {
+  return getJson<RequestExplanation>(
+    url("/api/v1/sandboxes/{id}/requests/{requestId}/explanation", { id, requestId }),
+    signal,
+  );
+}
+
+export type DeliveryAttempts = {
+  eventId: string;
+  payload: string;
+  items: Array<{
+    attemptId: string;
+    startedAt: string;
+    outcome: string;
+    responseCode?: number | null;
+    durationMs?: number | null;
+    headers: Record<string, string>;
+  }>;
+};
+
+export function fetchDeliveryAttempts(id: string, eventId: string, signal?: AbortSignal): Promise<DeliveryAttempts> {
+  return getJson<DeliveryAttempts>(
+    url("/api/v1/sandboxes/{id}/deliveries/{eventId}/attempts", { id, eventId }),
+    signal,
+  );
+}
+
+export function fetchReceivers(signal?: AbortSignal): Promise<{ allowedHosts: string[] }> {
+  return getJson(url("/api/v1/receivers"), signal);
+}

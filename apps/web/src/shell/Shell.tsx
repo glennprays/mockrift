@@ -2,7 +2,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 
-import { fetchSandbox } from "@/lib/api";
+import { fetchFaults, fetchSandbox } from "@/lib/api";
 import { isLive, mockStatus } from "@/lib/format";
 import { useAuth } from "./auth";
 import { useWorkspace, tabId } from "./workspace";
@@ -45,7 +45,8 @@ export function Shell() {
   });
 
   const full = view !== "mocks";
-  const faultsOn = 0; // runtime fault switches arrive with the fault overlay; none exist yet
+  const faults = useQuery({ queryKey: ["faults"], queryFn: ({ signal }) => fetchFaults(signal), refetchInterval: 5000 });
+  const faultsOn = (faults.data?.items ?? []).filter((f) => f.on).length;
   const changes = mockId ? (workspace.dirty[mockId] ? 1 : 0) : 0;
 
   return (

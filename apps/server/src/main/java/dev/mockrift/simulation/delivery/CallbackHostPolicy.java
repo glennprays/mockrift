@@ -30,6 +30,11 @@ public class CallbackHostPolicy {
     }
   }
 
+  /** The operator's allowlist, sorted, for read-only display. */
+  public java.util.List<String> allowedHosts() {
+    return allowed.stream().sorted().toList();
+  }
+
   public boolean isHostAllowed(String host) {
     return host != null && allowed.contains(normalize(host));
   }

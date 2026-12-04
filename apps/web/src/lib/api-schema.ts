@@ -515,6 +515,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calls, state changes and webhooks across mocks, newest first
+         * @description Limited to the request-log retention window.
+         */
+        get: operations["listTraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/receivers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hosts webhooks may be sent to; set by the server operator, read only */
+        get: operations["listReceivers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/requests/{requestId}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                requestId: number;
+            };
+            cookie?: never;
+        };
+        /** Why a recorded call did or did not match, judged against the live revision */
+        get: operations["explainRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/deliveries/{eventId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Every attempt of one webhook event with the headers the receiver saw
+         * @description The signature is recomputed from the mock's current signing secret.
+         */
+        get: operations["listDeliveryAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sandboxes/{id}/runs/active": {
         parameters: {
             query?: never;
@@ -886,6 +966,34 @@ export interface components {
         CreateDraftRequest: {
             /** @description Copy this revision's definition; omitted starts from an empty definition. */
             fromRevision?: number;
+        };
+        TrafficPage: {
+            items: components["schemas"]["TrafficRow"][];
+            hasMore: boolean;
+            /** Format: int64 */
+            retentionHours: number;
+        };
+        TrafficRow: {
+            /** @enum {string} */
+            kind: "call" | "state" | "webhook";
+            /** @description Request id for a call */
+            key: string;
+            /** Format: uuid */
+            mockId: string;
+            mockName: string;
+            mockSlug: string;
+            /** Format: date-time */
+            at: string;
+            /** @description HTTP method */
+            label: string;
+            /** @description URL */
+            detail: string;
+            /** @description From and to for a state change */
+            state?: string | null;
+            code?: number | null;
+            ms?: number | null;
+            matched?: boolean | null;
+            errorCode?: string | null;
         };
         PublishPreview: {
             /** @enum {string} */
@@ -2200,6 +2308,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FaultList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTraffic: {
+        parameters: {
+            query?: {
+                mockId?: string;
+                kind?: "all" | "call" | "state" | "webhook";
+                /** @description Calls that matched no endpoint; excludes state changes and webhooks */
+                unmatched?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the feed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listReceivers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Allowed receiver hosts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowedHosts: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    explainRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                requestId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The closest endpoint and the rules that failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        matched: boolean;
+                        closestEndpoint?: string | null;
+                        reasons: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listDeliveryAttempts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempts, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        eventId: string;
+                        payload: string;
+                        items: {
+                            attemptId: string;
+                            /** Format: date-time */
+                            startedAt: string;
+                            outcome: string;
+                            responseCode?: number | null;
+                            /** Format: int64 */
+                            durationMs?: number | null;
+                            headers: {
+                                [key: string]: string;
+                            };
+                        }[];
+                    };
                 };
             };
             401: components["responses"]["Unauthorized"];

@@ -1,5 +1,6 @@
 import { AiSettings } from "./AiSettings";
 import { AccessSettings } from "./AccessSettings";
+import { ReceiverSettings } from "./ReceiverSettings";
 import { AI_DATA_NOTICE } from "./ai-copy";
 import { PageFrame } from "@/shell/PageFrame";
 import { applyTheme, storedTheme, type Theme } from "@/lib/theme";
@@ -20,6 +21,8 @@ export function SettingsPage() {
       <p className="max-w-[80ch] text-muted">{AI_DATA_NOTICE}</p>
       <h2 className="mt-5 mb-2 font-semibold">Access</h2>
       <AccessSettings />
+      <h2 className="mt-5 mb-2 font-semibold">Webhook receivers</h2>
+      <ReceiverSettings />
       <h2 className="mt-5 mb-2 font-semibold">Appearance</h2>
       <div className="flex gap-1.5">
         {(["dark", "light"] as const).map((t) => (
