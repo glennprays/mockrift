@@ -46,5 +46,7 @@ jobs:
       - name: Scan tracked files for known credential patterns
         shell: bash
         run: |
-          ! git grep -nI 'rylo' -- .
-          ! git grep -nIE 'sk-[0-9a-f]{8,}' -- . ':!apps/web/bun.lock'
+          # `! cmd` is exempt from errexit, so use explicit if/exit. The bracketed
+          # pattern keeps this file from matching its own scan.
+          if git grep -nI 'ry[l]o' -- .; then exit 1; fi
+          if git grep -nIE 'sk-[0-9a-f]{8,}' -- . ':!apps/web/bun.lock'; then exit 1; fi
