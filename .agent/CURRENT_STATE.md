@@ -6,7 +6,7 @@ Last verified: 2026-12-04 (PRs #22, #23 merged; `main` promoted via PR #24). Pha
 - `main` @ 7aa7a3a (PR #24, dev→main promotion of P0-04..P4-02, no tag); `dev` synced to `main` via PR #25 (dev integration was 56c19e8 = PR #23 merge). Earlier: PR #22 (CI) 37d5d3d, PR #17 (P2-03) d434968.
 - PR #14 merged (636d7ec), PR #15 (P2-02 server) merged (ef01fcc), PR #16 (deliveries UI) merged (c6a9805). PR #17 (P2-03) merged (d434968).
 - Ruleset `protect-main-dev` (id 27218183) active on `main` + `dev`: PR required (0 approvals, thread resolution), no force-push, no deletion; required status checks `server`, `web`, `secrets` (added 2026-12-04 after the first green run).
-- Latest tagged release: none (owner deferred `v0.1.0`, GHCR, SBOM/scan until the UI redesign). Current phase: Phase 4 complete (P4-01, P4-02, P0-04 done); P3-03 (AI evaluation suite, PR #26) and the bounds/retention work (PR #27) are open for review; no TODO items remain in `.agent/TASKS.md`.
+- Latest tagged release: none (owner deferred `v0.1.0`, GHCR, SBOM/scan until the UI redesign). Current phase: Phase 4 complete (P4-01, P4-02, P0-04 done); P3-03 (AI evaluation suite, PR #26) and the bounds/retention work (PR #27) merged into `dev`; no TODO items remain in `.agent/TASKS.md`.
 
 ## Phase 1 delivered (PRs #5–#8)
 - PR #5: sandbox CRUD + draft/published revisions, Flyway V1, Spring Data JDBC, shared `DefinitionValidator` (JSON Schema 0.2 + semantic rules), ETag If-Match on drafts, 422 publish validation. json-schema-validator = `com.networknt:json-schema-validator` 1.5.6 (ADR contingency option used; see PR body).
@@ -95,7 +95,7 @@ Last verified: 2026-12-04 (PRs #22, #23 merged; `main` promoted via PR #24). Pha
 - Verified: `make test-server` 163/163, `make test-web` 81/81, tokenized `make golden` passed.
 - Deferred until UI redesign: `dev -> main`, `v0.1.0` tag, GHCR, SBOM/scan, backup/restore docs. P3-03 not done.
 
-## P3-03 + bounds (PR #26, PR #27; open)
+## P3-03 + bounds (PR #26, PR #27; merged into `dev`)
 - AI chat: `AiChatService` + `POST /api/v1/ai/chat` (single turn, consent-gated, prompt <= 8000 chars, answer truncated at 64,000 chars, nothing persisted). System prompt `ai/chat-system-prompt.md` deflects definition creation to Generate/Enrich by prompt only; no server-side guard (add one if a live model emits definition JSON).
 - Eval: cases in `apps/server/src/test/resources/ai-eval/cases/*.json`; `AiEvalSuiteTests` (CI, mocked) and `AiEvalLiveTests` (env-gated, threshold 75%, repair/invalid cases excluded). Live run not yet executed by the owner.
 - Retention: `RequestLogPurge`/`RequestLogPurgeScheduler`, `MOCKRIFT_REQUEST_LOG_RETENTION` (7d), age-only, 500-row batches, no occurred_at index.
