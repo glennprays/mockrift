@@ -751,7 +751,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/FaultPresets'
   /api/v1/sandboxes/{id}/faults:
     parameters:
       - $ref: '#/components/parameters/SandboxId'
@@ -777,7 +777,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/FaultSpec'
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1500,6 +1500,7 @@ components:
           description: Copy this revision's definition; omitted starts from an empty definition.
     PublishPreview:
       type: object
+      required: [classification, changes, liveItems, needsConfirmation, checksum]
       properties:
         classification:
           type: string
@@ -1508,6 +1509,11 @@ components:
           type: array
           items:
             type: object
+            required: [kind, pointer, summary]
+            properties:
+              kind: {type: string, enum: [HOT, STATE]}
+              pointer: {type: string}
+              summary: {type: string}
         liveItems:
           type: integer
         needsConfirmation:
@@ -1519,6 +1525,59 @@ components:
           nullable: true
     Fault:
       type: object
+      required: [id, mockId, mockName, mockSlug, kind, rule, n, on, description, served, fired]
+      properties:
+        id: {type: string, format: uuid}
+        mockId: {type: string, format: uuid}
+        mockName: {type: string}
+        mockSlug: {type: string}
+        endpointRef: {type: string, nullable: true, description: Null covers every endpoint of the mock}
+        kind:
+          type: string
+          enum: [status, delay, timeout, reset, duplicate, suppress_delivery, webhook_before_response]
+        rule:
+          type: string
+          enum: [every_nth, percent, next_n]
+        n: {type: integer}
+        statusCode: {type: integer, nullable: true}
+        delayMs: {type: integer, nullable: true}
+        preset: {type: string, nullable: true}
+        on: {type: boolean}
+        switchedBy: {type: string, nullable: true}
+        switchedAt: {type: string, format: date-time, nullable: true}
+        autoOffAt: {type: string, format: date-time, nullable: true}
+        description: {type: string}
+        served: {type: integer, format: int64, description: Calls counted in the active run}
+        fired: {type: integer, format: int64, description: Calls the fault changed in the active run}
+    FaultSpec:
+      type: object
+      required: [kind, rule]
+      properties:
+        endpointRef: {type: string, nullable: true}
+        kind:
+          type: string
+          enum: [status, delay, timeout, reset, duplicate, suppress_delivery, webhook_before_response]
+        rule:
+          type: string
+          enum: [every_nth, percent, next_n]
+        n: {type: integer}
+        statusCode: {type: integer, nullable: true}
+        delayMs: {type: integer, nullable: true}
+        autoOffMinutes: {type: integer, nullable: true}
+    FaultPresets:
+      type: object
+      properties:
+        presets:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              properties:
+                label: {type: string}
+                kind: {type: string}
+                rule: {type: string}
+                n: {type: integer}
     FaultList:
       type: object
       properties:

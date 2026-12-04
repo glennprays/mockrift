@@ -58,6 +58,16 @@ function pick(name: string, label: string) {
   fireEvent.click(screen.getByRole("option", { name: new RegExp(`^${label}`) }));
 }
 
+const HOT_PREVIEW = { classification: "hot", changes: [], liveItems: 0, needsConfirmation: false, checksum: "c1", liveRevision: 1 };
+const STATE_PREVIEW = {
+  classification: "state",
+  changes: [{ kind: "STATE", pointer: "/entities/0", summary: "A move of transfer now takes a different time" }],
+  liveItems: 4,
+  needsConfirmation: true,
+  checksum: "c2",
+  liveRevision: 1,
+};
+
 describe("RevisionEditor", () => {
   it("renders the no-open-draft state when only published revisions exist", async () => {
     vi.stubGlobal(
@@ -160,6 +170,9 @@ describe("RevisionEditor", () => {
             }),
           );
         }
+        if (input.endsWith("/publish-preview")) {
+          return Promise.resolve(jsonResponse(HOT_PREVIEW));
+        }
         if (input.endsWith("/publish")) {
           return Promise.resolve(
             jsonResponse({
@@ -222,6 +235,9 @@ describe("RevisionEditor", () => {
               publishedAt: null, updatedAt: "",
             }, 200, { ETag: '"2"' }),
           );
+        }
+        if (input.endsWith("/publish-preview")) {
+          return Promise.resolve(jsonResponse(HOT_PREVIEW));
         }
         if (input.endsWith("/publish")) {
           return Promise.resolve(jsonResponse({
@@ -765,7 +781,7 @@ describe("RevisionEditor", () => {
   });
 
   /** Stubs fetch with a draft holding `definition`; returns the captured PUT bodies. */
-  function stubDraft(definition: Record<string, unknown>, validate?: unknown) {
+  function stubDraft(definition: Record<string, unknown>, validate?: unknown, preview: unknown = HOT_PREVIEW) {
     const putBodies: Array<Record<string, unknown>> = [];
     vi.stubGlobal(
       "fetch",
@@ -783,6 +799,9 @@ describe("RevisionEditor", () => {
         }
         if (input.endsWith("/validate") && validate !== undefined) {
           return jsonResponse(validate);
+        }
+        if (input.endsWith("/publish-preview")) {
+          return jsonResponse(preview);
         }
         return jsonResponse({});
       }),
@@ -973,6 +992,37 @@ describe("RevisionEditor", () => {
     await waitFor(() => expect(screen.getByTestId("validation-errors")).toBeInTheDocument());
     expect(within(screen.getByTestId("endpoint-card-0")).getByRole("tab", { name: /Headers.*1 to fix/ })).toBeInTheDocument();
     expect(within(screen.getByTestId("endpoint-card-0")).getByRole("tab", { name: /^Response$/ })).toBeInTheDocument();
+  });
+
+  const publishEditor = () =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <RevisionEditor sandboxId="sb-1" />
+      </QueryClientProvider>,
+    );
+
+  it("asks for confirmation naming the cleared items and sends the checksum when a publish changes state", async () => {
+    stubDraft({ schemaVersion: "0.3", name: "demo", endpoints: [{ method: "GET", path: "/a", response: { status: 200 } }] }, undefined, STATE_PREVIEW);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    publishEditor();
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.getByText("Revision published.")).toBeInTheDocument());
+    expect(confirm.mock.calls[0][0]).toContain("clears 4 items");
+    expect(confirm.mock.calls[0][0]).toContain("takes a different time");
+    const publish = vi.mocked(fetch).mock.calls.find(([u, i]) => String(u).endsWith("/publish") && i?.method === "POST");
+    expect(JSON.parse(String(publish?.[1]?.body))).toEqual({ confirmChecksum: "c2" });
+  });
+
+  it("publishes nothing when the confirmation is declined", async () => {
+    stubDraft({ schemaVersion: "0.3", name: "demo", endpoints: [{ method: "GET", path: "/a", response: { status: 200 } }] }, undefined, STATE_PREVIEW);
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    publishEditor();
+    await waitFor(() => expect(screen.getByTestId("endpoint-card-0")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled());
+    const posted = vi.mocked(fetch).mock.calls.filter(([u, i]) => String(u).endsWith("/publish") && i?.method === "POST");
+    expect(posted).toHaveLength(0);
   });
 
   it("refreshes the mock's own status after publishing, not just the tree", async () => {

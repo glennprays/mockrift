@@ -390,8 +390,125 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate and publish a draft */
+        /**
+         * Validate and publish a draft
+         * @description A hot change keeps the run and its items. A state change (states or transitions) clears them, so when items exist the call is refused with PUBLISH_NEEDS_CONFIRMATION unless confirmChecksum equals the checksum from publish-preview.
+         */
         post: operations["publishDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/drafts/{revision}/publish-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        /** Say what publishing a draft would do, without doing it */
+        get: operations["previewPublish"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/faults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every fault switch across all mocks */
+        get: operations["listAllFaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/faults/{faultId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faultId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch a fault on or off; takes effect within a second, no publish and no reset */
+        put: operations["setFault"];
+        post?: never;
+        /** Delete a fault switch */
+        delete: operations["deleteFault"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fault-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The exact rules each fault preset applies */
+        get: operations["listFaultPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/faults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        /** Fault switches of one mock */
+        get: operations["listFaults"];
+        put?: never;
+        /** Create a fault switch (off until switched on) */
+        post: operations["createFault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{id}/fault-presets/{preset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                preset: "flaky_provider" | "full_outage" | "slow_day" | "all_off";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a preset to one mock */
+        post: operations["applyFaultPreset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -769,6 +886,79 @@ export interface components {
         CreateDraftRequest: {
             /** @description Copy this revision's definition; omitted starts from an empty definition. */
             fromRevision?: number;
+        };
+        PublishPreview: {
+            /** @enum {string} */
+            classification: "hot" | "state";
+            changes: {
+                /** @enum {string} */
+                kind: "HOT" | "STATE";
+                pointer: string;
+                summary: string;
+            }[];
+            liveItems: number;
+            needsConfirmation: boolean;
+            checksum: string;
+            liveRevision?: number | null;
+        };
+        Fault: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            mockName: string;
+            mockSlug: string;
+            /** @description Null covers every endpoint of the mock */
+            endpointRef?: string | null;
+            /** @enum {string} */
+            kind: "status" | "delay" | "timeout" | "reset" | "duplicate" | "suppress_delivery" | "webhook_before_response";
+            /** @enum {string} */
+            rule: "every_nth" | "percent" | "next_n";
+            n: number;
+            statusCode?: number | null;
+            delayMs?: number | null;
+            preset?: string | null;
+            on: boolean;
+            switchedBy?: string | null;
+            /** Format: date-time */
+            switchedAt?: string | null;
+            /** Format: date-time */
+            autoOffAt?: string | null;
+            description: string;
+            /**
+             * Format: int64
+             * @description Calls counted in the active run
+             */
+            served: number;
+            /**
+             * Format: int64
+             * @description Calls the fault changed in the active run
+             */
+            fired: number;
+        };
+        FaultSpec: {
+            endpointRef?: string | null;
+            /** @enum {string} */
+            kind: "status" | "delay" | "timeout" | "reset" | "duplicate" | "suppress_delivery" | "webhook_before_response";
+            /** @enum {string} */
+            rule: "every_nth" | "percent" | "next_n";
+            n?: number;
+            statusCode?: number | null;
+            delayMs?: number | null;
+            autoOffMinutes?: number | null;
+        };
+        FaultPresets: {
+            presets?: {
+                [key: string]: {
+                    label?: string;
+                    kind?: string;
+                    rule?: string;
+                    n?: number;
+                }[];
+            };
+        };
+        FaultList: {
+            items?: components["schemas"]["Fault"][];
         };
         Revision: {
             /** Format: uuid */
@@ -1794,7 +1984,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    confirmChecksum?: string;
+                };
+            };
+        };
         responses: {
             /** @description The published revision */
             200: {
@@ -1809,6 +2005,205 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    previewPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                revision: components["parameters"]["RevisionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Classification (hot keeps items, state clears them), the changes, and a checksum to confirm with */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishPreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAllFaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fault switches with their state and counts for the active run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setFault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    on: boolean;
+                    autoOffMinutes?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The updated switch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteFault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                faultId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFaultPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presets by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultPresets"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listFaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fault switches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createFault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaultSpec"];
+            };
+        };
+        responses: {
+            /** @description The new switch */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fault"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    applyFaultPreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SandboxId"];
+                preset: "flaky_provider" | "full_outage" | "slow_day" | "all_off";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resulting switches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getActiveRun: {

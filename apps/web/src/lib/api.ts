@@ -287,10 +287,55 @@ export function validateDraft(id: string, revision: number): Promise<ValidateRes
   );
 }
 
-export function publishDraft(id: string, revision: number) {
+export type PublishPreview = Schemas["PublishPreview"];
+
+export function previewPublish(id: string, revision: number, signal?: AbortSignal): Promise<PublishPreview> {
+  return getJson<PublishPreview>(
+    url("/api/v1/sandboxes/{id}/drafts/{revision}/publish-preview", { id, revision }),
+    signal,
+  );
+}
+
+/** A state change that clears items needs the checksum from previewPublish as confirmation. */
+export function publishDraft(id: string, revision: number, confirmChecksum?: string) {
   return sendJson<Revision>(
     "POST",
     url("/api/v1/sandboxes/{id}/drafts/{revision}/publish", { id, revision }),
+    confirmChecksum ? { confirmChecksum } : undefined,
+  );
+}
+
+// --- runtime fault switches ---
+
+export type Fault = Schemas["Fault"];
+export type FaultSpec = Schemas["FaultSpec"];
+export type FaultPresets = Schemas["FaultPresets"];
+export type FaultPresetName = "flaky_provider" | "full_outage" | "slow_day" | "all_off";
+
+export function fetchFaults(signal?: AbortSignal): Promise<{ items: Fault[] }> {
+  return getJson(url("/api/v1/faults"), signal);
+}
+
+export function fetchFaultPresets(signal?: AbortSignal): Promise<FaultPresets> {
+  return getJson(url("/api/v1/fault-presets"), signal);
+}
+
+export function createFault(sandboxId: string, spec: FaultSpec) {
+  return sendJson<Fault>("POST", url("/api/v1/sandboxes/{id}/faults", { id: sandboxId }), spec);
+}
+
+export function setFault(faultId: string, on: boolean, autoOffMinutes?: number) {
+  return sendJson<Fault>("PUT", url("/api/v1/faults/{faultId}", { faultId }), { on, autoOffMinutes });
+}
+
+export function deleteFault(faultId: string) {
+  return sendJson<void>("DELETE", url("/api/v1/faults/{faultId}", { faultId }));
+}
+
+export function applyFaultPreset(sandboxId: string, preset: FaultPresetName) {
+  return sendJson<{ items: Fault[] }>(
+    "POST",
+    url("/api/v1/sandboxes/{id}/fault-presets/{preset}", { id: sandboxId, preset }),
   );
 }
 
