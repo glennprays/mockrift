@@ -1,9 +1,12 @@
 package dev.mockrift.ai;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.mockrift.shared.api.ApiException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -17,6 +20,8 @@ public class AiChatService {
   public record ChatReply(String answer, String model) {}
 
   private static final int MAX_ANSWER_CHARS = 64_000;
+  private static final int MAX_DEFINITION_CHARS = 200_000;
+  private static final ObjectMapper MAPPER = new ObjectMapper();
   private static final String TRUNCATED = "\n[truncated]";
 
   private final AiSettingsService settings;
@@ -32,12 +37,29 @@ public class AiChatService {
     this.systemPrompt = load("/ai/chat-system-prompt.md");
   }
 
-  public ChatReply ask(String prompt) {
+  /** The user message: optional current definition, then the question; shared with the live eval runner. */
+  public static String userMessage(String prompt, String definitionJson) {
+    String definition = definitionJson == null ? "" : "<definition>\n" + definitionJson + "\n</definition>\n";
+    return definition + "<request>\n" + prompt + "\n</request>";
+  }
+
+  public ChatReply ask(String prompt, Map<String, Object> definition) {
     if (prompt == null || prompt.isBlank() || prompt.length() > maxPromptChars) {
       throw ApiException.badRequest("AI_PROMPT_INVALID", "prompt must be 1 to " + maxPromptChars + " characters");
     }
+    String json = null;
+    if (definition != null) {
+      try {
+        json = MAPPER.writeValueAsString(definition);
+      } catch (JsonProcessingException e) {
+        throw ApiException.badRequest("BAD_REQUEST", "definition cannot be serialized");
+      }
+      if (json.length() > MAX_DEFINITION_CHARS) {
+        throw ApiException.badRequest("AI_INPUT_TOO_LARGE", "definition exceeds " + MAX_DEFINITION_CHARS + " characters");
+      }
+    }
     AiSettingsService.Connection c = settings.requireConnection(true);
-    String reply = client.chat(c, systemPrompt, "<request>\n" + prompt + "\n</request>");
+    String reply = client.chat(c, systemPrompt, userMessage(prompt, json));
     String answer = reply == null ? "" : reply.trim();
     if (answer.isEmpty()) {
       throw new AiProviderException("AI_OUTPUT_INVALID", "the model returned an empty reply");

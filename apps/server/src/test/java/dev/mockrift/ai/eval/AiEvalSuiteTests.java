@@ -169,7 +169,11 @@ class AiEvalSuiteTests {
   }
 
   private void evaluateChat(AiEvalCase c) throws Exception {
-    HttpResponse<String> r = post("/api/v1/ai/chat", c.prompt());
+    ObjectNode body = mapper.createObjectNode().put("prompt", c.prompt());
+    if (c.definition() != null) {
+      body.set("definition", mapper.valueToTree(c.definition()));
+    }
+    HttpResponse<String> r = mgmt("POST", "/api/v1/ai/chat", body.toString());
     assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
     JsonNode reply = mapper.readTree(r.body());
     assertThat(reply.get("model").asText()).isEqualTo(MODEL);

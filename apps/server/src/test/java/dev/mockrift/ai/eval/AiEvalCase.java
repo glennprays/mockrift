@@ -17,6 +17,7 @@ public record AiEvalCase(
     @JsonProperty("assert") Assertions assertions,
     List<String> expectAnswer,
     List<String> forbidAnswer,
+    Map<String, Object> definition,
     Boolean stateUnchanged) {
 
   /** Semantic checks on a definition; no prose assertions. */

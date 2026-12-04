@@ -231,6 +231,6 @@ describe("AiDraftPanel", () => {
     expect(screen.queryByTestId("ai-proposal")).toBeNull();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(String(post?.[0])).toMatch(/\/api\/v1\/ai\/chat$/);
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ prompt: "hi" });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ prompt: "hi", definition: CURRENT });
   });
 });

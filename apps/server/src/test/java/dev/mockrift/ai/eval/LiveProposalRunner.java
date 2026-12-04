@@ -41,8 +41,9 @@ public final class LiveProposalRunner {
     }
   }
 
-  public String chat(String prompt) {
-    return client.chat(connection, chatPrompt, "<request>\n" + prompt + "\n</request>").trim();
+  public String chat(String prompt, Map<String, Object> definition) throws com.fasterxml.jackson.core.JsonProcessingException {
+    String json = definition == null ? null : new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(definition);
+    return client.chat(connection, chatPrompt, dev.mockrift.ai.AiChatService.userMessage(prompt, json)).trim();
   }
 
   private static String load(String resource) {

@@ -7,5 +7,102 @@
   ],
   "expectAnswer": [
     "10"
-  ]
+  ],
+  "definition": {
+    "schemaVersion": "0.3",
+    "name": "Payment Provider",
+    "entities": [
+      {
+        "type": "transfer",
+        "states": [
+          "PROCESSING",
+          "SUCCESS"
+        ],
+        "initialState": "PROCESSING",
+        "transitions": [
+          {
+            "from": "PROCESSING",
+            "to": "SUCCESS",
+            "afterMs": 10000,
+            "emits": {
+              "webhook": "merchant",
+              "eventType": "transfer.completed"
+            }
+          }
+        ]
+      }
+    ],
+    "endpoints": [
+      {
+        "method": "POST",
+        "path": "/transfers",
+        "entity": {
+          "type": "transfer",
+          "action": "create",
+          "idempotencyKey": "optional"
+        },
+        "response": {
+          "status": 202,
+          "bodyJson": {
+            "transferId": "{{instance.key}}",
+            "referenceId": "{{jsonPath request.body '$.referenceId'}}",
+            "status": "{{instance.state}}"
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/transfers/{id}",
+        "entity": {
+          "type": "transfer",
+          "action": "read",
+          "keyPathParam": "id"
+        },
+        "response": {
+          "status": 200,
+          "bodyJson": {
+            "transferId": "{{instance.key}}",
+            "status": "{{instance.state}}"
+          }
+        }
+      }
+    ],
+    "scenarios": [
+      {
+        "name": "Delayed success",
+        "initialState": "PROCESSING",
+        "transitionAfterMs": 10000
+      },
+      {
+        "name": "Timeout after commit",
+        "initialState": "PROCESSING",
+        "transitionAfterMs": 10000
+      },
+      {
+        "name": "Duplicate completion webhook",
+        "initialState": "PROCESSING",
+        "transitionAfterMs": 10000
+      }
+    ],
+    "assumptions": [
+      "5s client timeout for timeout scenario",
+      "15s server response delay",
+      "HMAC-signed webhook configured by developer"
+    ],
+    "warnings": [
+      "Timeout, 503 and duplicate-callback behaviour is in scenario-faults.yaml"
+    ],
+    "webhooks": [
+      {
+        "name": "merchant",
+        "url": "http://localhost:9000/webhooks/transfers",
+        "retry": {
+          "maxAttempts": 5,
+          "initialDelayMs": 1000,
+          "maxDelayMs": 30000,
+          "timeoutMs": 5000
+        }
+      }
+    ]
+  }
 }

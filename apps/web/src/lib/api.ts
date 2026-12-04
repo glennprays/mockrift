@@ -437,8 +437,8 @@ export function generateAiDraft(prompt: string): Promise<AiProposal> {
   return sendJson<AiProposal>("POST", url("/api/v1/ai/drafts"), { prompt });
 }
 
-export function askAi(prompt: string): Promise<AiChatReply> {
-  return sendJson<AiChatReply>("POST", url("/api/v1/ai/chat"), { prompt });
+export function askAi(prompt: string, definition?: Definition): Promise<AiChatReply> {
+  return sendJson<AiChatReply>("POST", url("/api/v1/ai/chat"), { prompt, definition });
 }
 
 export function enrichAiDraft(definition: Definition, instructions: string): Promise<AiProposal> {
