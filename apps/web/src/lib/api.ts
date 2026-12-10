@@ -4,7 +4,7 @@ import { getCsrfToken, notifySessionExpired, setCsrfToken } from "./session";
 type Schemas = components["schemas"];
 
 /** Expands a contract path template; a path missing from the contract is a compile error. */
-function url<P extends keyof paths>(
+export function url<P extends keyof paths>(
   template: P,
   params: Record<string, string | number> = {},
 ): string {
@@ -202,13 +202,13 @@ export async function apiError(res: Response): Promise<ApiErrorBody["error"]> {
   };
 }
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await apiFetch(path, { signal });
   if (!res.ok) throw await apiError(res);
   return (await res.json()) as T;
 }
 
-async function sendJson<T>(
+export async function sendJson<T>(
   method: string,
   path: string,
   body?: unknown,

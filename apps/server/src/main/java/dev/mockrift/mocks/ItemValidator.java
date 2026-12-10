@@ -231,6 +231,31 @@ public class ItemValidator {
     } else {
       r.putNull("body");
     }
+    JsonNode ex = in.path("exampleRequest");
+    ObjectNode exOut = r.putObject("exampleRequest");
+    JsonNode exBody = ex.get("body");
+    if (exBody != null && !exBody.isNull()) {
+      if (exBody.toString().length() > MAX_BODY_CHARS) {
+        err.add(new FieldError(at + ".exampleRequest.body", "The example request is too large (256 KiB at most)."));
+      } else {
+        exOut.set("body", exBody);
+      }
+    } else {
+      exOut.putNull("body");
+    }
+    ObjectNode exHeaders = exOut.putObject("headers");
+    if (ex.path("headers").isObject()) {
+      Iterator<Map.Entry<String, JsonNode>> eh = ex.get("headers").fields();
+      while (eh.hasNext()) {
+        var e = eh.next();
+        String lower = e.getKey().toLowerCase(Locale.ROOT);
+        if (HEADER.matcher(e.getKey()).matches() && e.getValue().isTextual() && e.getValue().asText().length() <= 1024
+            && !Set.of("authorization", "cookie", "proxy-authorization", "mockrift-key").contains(lower)
+            && exHeaders.size() < 50) {
+          exHeaders.put(e.getKey(), e.getValue().asText());
+        }
+      }
+    }
     JsonNode rule = in.get("rule");
     if (rule == null || rule.isNull()) {
       r.putNull("rule");

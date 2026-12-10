@@ -351,6 +351,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an unsaved endpoint in the caller's private preview session
+         * @description Evaluates the endpoint as the editor has it, saved or not, against the preview session of the signed-in caller, starting from the mock's initial data. Never touches shared data or other sessions. The session is derived on the server from the caller; it cannot be chosen by the client. Without mockId the endpoint is tried against an empty mock.
+         */
+        post: operations["sendPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Calls received by a mock, newest first */
+        get: operations["listMockCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calls/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One call with its redacted request and response */
+        get: operations["getCall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1719,6 +1775,51 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        PreviewResult: {
+            status: number;
+            headers: {
+                [key: string]: string;
+            };
+            body: string;
+            timeMs: number;
+            delayMs?: number;
+            matched: boolean;
+            responseId?: string | null;
+            scenarios?: string[];
+            sessionKey: string;
+            revision: number;
+            explanation?: {
+                [key: string]: unknown;
+            };
+        };
+        MockCall: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            session: string;
+            /** Format: date-time */
+            at: string;
+            method: string;
+            path: string;
+            status: number;
+            durationMs: number;
+            matched: boolean;
+            preview: boolean;
+            endpointId?: string | null;
+            responseId?: string | null;
+            revision: number;
+            scenarios?: string[];
+            explanation?: {
+                [key: string]: unknown;
+            } | null;
+            request?: {
+                [key: string]: unknown;
+            };
+            response?: {
+                [key: string]: unknown;
+            };
+        };
     };
     responses: {
         /** @description Authentication missing or invalid (only when a team password or admin token is configured) */
@@ -2532,6 +2633,100 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
+        };
+    };
+    sendPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    mockId?: string | null;
+                    endpointId?: string | null;
+                    endpoint: components["schemas"]["MockItem"];
+                    request: {
+                        method: string;
+                        path: string;
+                        headers?: {
+                            [key: string]: string;
+                        };
+                        query?: {
+                            [key: string]: string;
+                        };
+                        /** @description A JSON value or a string. */
+                        body?: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description What the endpoint answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResult"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listMockCalls: {
+        parameters: {
+            query?: {
+                endpointId?: string;
+                session?: string;
+                unmatched?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls, including Sends (preview sessions) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockCall"][];
+                    };
+                };
+            };
+        };
+    };
+    getCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockCall"];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getHealth: {
