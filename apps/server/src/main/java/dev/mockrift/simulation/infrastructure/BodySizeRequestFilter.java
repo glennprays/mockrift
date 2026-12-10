@@ -21,20 +21,26 @@ public class BodySizeRequestFilter implements StubRequestFilterV2 {
 
   @Override
   public RequestFilterAction filter(Request request, ServeEvent serveEvent) {
+    var rejection = rejection(request);
+    return rejection == null ? RequestFilterAction.continueWith(request) : RequestFilterAction.stopWith(rejection);
+  }
+
+  /** The 413 answer when the declared body is over the cap, else null. */
+  public com.github.tomakehurst.wiremock.http.ResponseDefinition rejection(Request request) {
     String declared = request.getHeader("Content-Length");
     if (declared != null) {
       try {
         if (Long.parseLong(declared.trim()) > maxBytes) {
-          return RequestFilterAction.stopWith(ResponseDefinitionBuilder.responseDefinition().withStatus(413)
+          return ResponseDefinitionBuilder.responseDefinition().withStatus(413)
               .withHeader("Content-Type", "application/json").withBody("{\"error\":{\"code\":\"PAYLOAD_TOO_LARGE\","
               + "\"message\":\"request body exceeds " + maxBytes + " bytes\",\"requestId\":\"" + UUID.randomUUID()
-              + "\",\"details\":[]}}").build());
+              + "\",\"details\":[]}}").build();
         }
       } catch (NumberFormatException ignored) {
         // malformed length: let the HTTP layer handle it
       }
     }
-    return RequestFilterAction.continueWith(request);
+    return null;
   }
 
   @Override

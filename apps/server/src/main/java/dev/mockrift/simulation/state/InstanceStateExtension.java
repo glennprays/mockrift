@@ -295,7 +295,8 @@ public class InstanceStateExtension
         .withStatus(status)
         .withHeader("Content-Type", "application/json")
         .withBody("{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message
-            + "\",\"requestId\":\"{{randomValue type='UUID'}}\"}}");
+            + "\",\"requestId\":\"{{randomValue type='UUID'}}\"}}")
+        .withTransformers("response-template");
     extraHeaders.forEach(builder::withHeader);
     Integer delay = event.getResponseDefinition().getFixedDelayMilliseconds();
     if (delay != null) {

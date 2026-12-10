@@ -30,6 +30,9 @@ public class ItemValidator {
   static final Pattern STATE = Pattern.compile("^[A-Za-z0-9_-]{1,32}$");
   static final Pattern SLUG = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}$");
   static final Pattern HEADER = Pattern.compile("^[A-Za-z0-9-]{1,64}$");
+  /** Set by the transport; a mock cannot choose them. */
+  static final Set<String> TRANSPORT_HEADERS = Set.of("content-length", "transfer-encoding", "connection", "keep-alive",
+      "upgrade", "te", "trailer", "host", "set-cookie2");
   static final Pattern EVENT = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
   static final int MAX_RESPONSES = 50;
   static final int MAX_RECORDS = 1000;
@@ -204,6 +207,10 @@ public class ItemValidator {
       int count = 0;
       while (it.hasNext()) {
         var e = it.next();
+        if (TRANSPORT_HEADERS.contains(e.getKey().toLowerCase(Locale.ROOT))) {
+          err.add(new FieldError(at + ".headers", "Header \"" + e.getKey() + "\" is set by the server and cannot be changed."));
+          continue;
+        }
         if (!HEADER.matcher(e.getKey()).matches() || !e.getValue().isTextual() || e.getValue().asText().length() > 1024
             || e.getValue().asText().chars().anyMatch(c -> c == '\r' || c == '\n') || ++count > 50) {
           err.add(new FieldError(at + ".headers", "Header \"" + e.getKey() + "\" is not valid. Names use letters, digits and dashes; values are single lines."));

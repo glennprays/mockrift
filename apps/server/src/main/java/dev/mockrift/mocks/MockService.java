@@ -327,6 +327,15 @@ public class MockService {
     return out;
   }
 
+  /** Validates an unsaved endpoint against a mock's other items without writing; mockId null means no mock yet. */
+  public ItemValidator.Result validateDraftEndpoint(UUID mockId, JsonNode raw, String existingId) {
+    String id = existingId != null && ItemValidator.validUuid(existingId) ? existingId : UUID.randomUUID().toString();
+    ItemValidator.Context ctx = mockId == null
+        ? new ItemValidator.Context(Map.of(), Map.of(), Map.of())
+        : context(load(mockId, false));
+    return validator.validate("endpoint", raw, id, ctx);
+  }
+
   // ---- restore ------------------------------------------------------------------------------------------------
 
   /** Restores the whole mock (items null) or only the listed items from a past revision, as a new revision. */

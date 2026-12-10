@@ -646,6 +646,120 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/preview:
+    post:
+      summary: Send an unsaved endpoint in the caller's private preview session
+      description: >-
+        Evaluates the endpoint as the editor has it, saved or not, against the preview session of the signed-in
+        caller, starting from the mock's initial data. Never touches shared data or other sessions. The session is
+        derived on the server from the caller; it cannot be chosen by the client. Without mockId the endpoint is
+        tried against an empty mock.
+      operationId: sendPreview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, request]
+              properties:
+                mockId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                endpointId:
+                  type: string
+                  nullable: true
+                endpoint:
+                  $ref: '#/components/schemas/MockItem'
+                request:
+                  type: object
+                  required: [method, path]
+                  properties:
+                    method:
+                      type: string
+                    path:
+                      type: string
+                    headers:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    query:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    body:
+                      description: A JSON value or a string.
+      responses:
+        '200':
+          description: What the endpoint answered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/calls:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Calls received by a mock, newest first
+      operationId: listMockCalls
+      parameters:
+        - name: endpointId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: session
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: unmatched
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Calls, including Sends (preview sessions)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockCall'
+  /api/v1/calls/{callId}:
+    get:
+      summary: One call with its redacted request and response
+      operationId: getCall
+      parameters:
+        - name: callId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The call
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockCall'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/health:
     get:
       summary: Liveness probe
@@ -2795,3 +2909,84 @@ components:
           items:
             type: object
             additionalProperties: true
+    PreviewResult:
+      type: object
+      required: [status, headers, body, timeMs, matched, sessionKey, revision]
+      properties:
+        status:
+          type: integer
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        body:
+          type: string
+        timeMs:
+          type: integer
+        delayMs:
+          type: integer
+        matched:
+          type: boolean
+        responseId:
+          type: string
+          nullable: true
+        scenarios:
+          type: array
+          items:
+            type: string
+        sessionKey:
+          type: string
+        revision:
+          type: integer
+        explanation:
+          type: object
+          additionalProperties: true
+    MockCall:
+      type: object
+      required: [id, mockId, session, at, method, path, status, durationMs, matched, preview, revision]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mockId:
+          type: string
+          format: uuid
+        session:
+          type: string
+        at:
+          type: string
+          format: date-time
+        method:
+          type: string
+        path:
+          type: string
+        status:
+          type: integer
+        durationMs:
+          type: integer
+        matched:
+          type: boolean
+        preview:
+          type: boolean
+        endpointId:
+          type: string
+          nullable: true
+        responseId:
+          type: string
+          nullable: true
+        revision:
+          type: integer
+        scenarios:
+          type: array
+          items:
+            type: string
+        explanation:
+          type: object
+          nullable: true
+          additionalProperties: true
+        request:
+          type: object
+          additionalProperties: true
+        response:
+          type: object
+          additionalProperties: true

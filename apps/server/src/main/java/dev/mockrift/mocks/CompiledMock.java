@@ -214,6 +214,41 @@ public final class CompiledMock {
     return prev[b.length()];
   }
 
+  /** A copy with one endpoint replaced (same id) or added; used by Send to try an unsaved tab. */
+  public CompiledMock withEndpoint(JsonNode endpoint) {
+    List<Endpoint> next = new ArrayList<>();
+    String id = endpoint.path("id").asText();
+    Map<String, String> shapes = new HashMap<>();
+    for (Endpoint e : endpoints) {
+      if (!e.id().equals(id)) {
+        next.add(e);
+      }
+    }
+    String method = endpoint.path("method").asText();
+    String path = endpoint.path("path").asText();
+    for (Endpoint e : next) {
+      if (shapeKey(e.method(), e.path()).equals(shapeKey(method, path))) {
+        throw new CompileException("Another endpoint already handles " + method + " " + path);
+      }
+    }
+    next.add(new Endpoint(id, method, path, segments(path), endpoint));
+    next.sort(Comparator.comparing((Endpoint e) -> e.segments().length).thenComparing(CompiledMock::bySpecificity));
+    return new CompiledMock(this.id, slug, name, revision, next, resourcesById, scenariosBySlug, scenariosById, receivers);
+  }
+
+  /** A mock with nothing in it, for trying an endpoint that is not in a mock yet. */
+  public static CompiledMock empty() {
+    com.fasterxml.jackson.databind.node.ObjectNode snap = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+    var m = snap.putObject("mock");
+    m.put("slug", "preview");
+    m.put("name", "Preview");
+    m.putArray("receivers");
+    snap.putArray("endpoints");
+    snap.putArray("resources");
+    snap.putArray("scenarios");
+    return compile(snap, UUID.randomUUID(), 0);
+  }
+
   /** Public so the service can detect a clash between a saved endpoint and the rest before compiling. */
   public static String shapeKey(String method, String path) {
     return method + " " + shape(segments(path));

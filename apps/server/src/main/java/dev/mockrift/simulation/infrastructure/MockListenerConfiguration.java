@@ -31,12 +31,15 @@ public class MockListenerConfiguration {
       dev.mockrift.simulation.log.RequestLogCapture capture,
       dev.mockrift.simulation.state.FaultExtension faults,
       dev.mockrift.simulation.state.InstanceStateExtension instanceState,
+      dev.mockrift.mocks.CallService v2Calls,
       @Value("${mockrift.security.listener-max-body-bytes:1048576}") long maxBodyBytes) {
+    BodySizeRequestFilter bodyLimit = new BodySizeRequestFilter(maxBodyBytes);
     WireMockServer server = new WireMockServer(wireMockConfig()
         .port(port)
         .bindAddress(bindAddress)
-        // Response body templates ({{randomValue type='UUID'}}, {{request.query.*}} …) are a P1 feature.
-        .globalTemplating(true)
+        // Templating is opt-in per stub (withTransformers("response-template")): v2 answers are rendered once by
+        // Mockrift itself and must never be evaluated a second time by WireMock.
+        .globalTemplating(false)
         // The listener serves only /s/...: no request journal (it would retain
         // unredacted headers in memory) and every /__admin route answers 401.
         // Stubs are managed in process through the WireMockServer API.
@@ -47,7 +50,7 @@ public class MockListenerConfiguration {
         // run before the built-in response-template transformer, so instance
         // data is available to body templates. Neither depends on the
         // listener: construction order is capture, instance state, listener.
-        .extensions(capture.action(), faults, instanceState, new BodySizeRequestFilter(maxBodyBytes)));
+        .extensions(capture.action(), faults, instanceState, new dev.mockrift.mocks.V2ListenerFilter(v2Calls, bodyLimit), bodyLimit));
     server.stubFor(get(urlEqualTo("/s/__health"))
         .willReturn(aResponse()
             .withStatus(200)

@@ -283,9 +283,9 @@ public class ServingService {
       transformers.add(InstanceStateExtension.NAME);
       response.withTransformerParameter(InstanceStateExtension.PLAN_PARAM, plan);
     }
-    if (!transformers.isEmpty()) {
-      response.withTransformers(transformers.toArray(String[]::new));
-    }
+    // Legacy stubs template their bodies; templating is opt-in on the listener, after the state extensions.
+    transformers.add("response-template");
+    response.withTransformers(transformers.toArray(String[]::new));
 
     StubMapping stub = builder.willReturn(response).build();
     Map<String, Object> meta = new HashMap<>();
