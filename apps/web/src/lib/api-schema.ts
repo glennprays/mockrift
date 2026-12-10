@@ -511,6 +511,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mocks/{mockId}/scenarios/{scenarioId}/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                scenarioId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a scenario on for everyone
+         * @description until is a timestamp, or null for until turned off. Turning it on again renews it.
+         */
+        post: operations["turnOnScenario"];
+        /** Turn a scenario off for everyone */
+        delete: operations["turnOffScenario"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scenarios that are on for everyone, for the status bar */
+        get: operations["getStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Server-sent events for the workbench
+         * @description Events mock_changed and scenario_changed carry ids only; refetch what you show. The connection ends after a few minutes, so clients reconnect and refetch. At most a fixed number of streams are open at once (503 beyond that).
+         */
+        get: operations["streamEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Mock overview facts */
+        get: operations["getMockOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/access-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Require an access key for this mock, or stop requiring one
+         * @description A new key is returned once and stored only as a hash. rotate replaces an existing key.
+         */
+        put: operations["setMockAccessKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/signing-secret/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate the webhook signing secret; the new value is shown once */
+        post: operations["rotateMockSigningSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Recent webhook deliveries of a mock */
+        get: operations["listMockDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/deliveries/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        /** One event with every delivery attempt */
+        get: operations["getMockDelivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1930,6 +2090,53 @@ export interface components {
             pending: number;
             lastUsedAt?: string | null;
         };
+        ScenarioActivation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            mockName: string;
+            mockSlug: string;
+            scenarioId: string;
+            scenarioName?: string | null;
+            slug?: string | null;
+            by: string;
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            until?: string | null;
+        };
+        MockOverview: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            revision: number;
+            savedBy?: string | null;
+            savedAt?: string | null;
+            requireAccessKey: boolean;
+            receivers: {
+                url: string;
+                host?: string | null;
+                allowed: boolean;
+                problem?: string | null;
+            }[];
+        };
+        MockDelivery: {
+            eventId: string;
+            eventType: string;
+            session: string;
+            recordId?: string;
+            url: string;
+            host?: string | null;
+            status: string;
+            attempts: number;
+            maxAttempts: number;
+            lastError?: string | null;
+            lastCode?: number | null;
+            occurredAt: string;
+            hostAllowed: boolean;
+        };
     };
     responses: {
         /** @description Authentication missing or invalid (only when a team password or admin token is configured) */
@@ -2994,6 +3201,242 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
+        };
+    };
+    turnOnScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                scenarioId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    until?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The activation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioActivation"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    turnOffScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                scenarioId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Turned off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active activations with who and until when */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scenarios: components["schemas"]["ScenarioActivation"][];
+                        /** Format: date-time */
+                        now: string;
+                    };
+                };
+            };
+        };
+    };
+    streamEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description text/event-stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description TOO_MANY_SUBSCRIBERS */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    getMockOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revision, who saved it, access key requirement and receivers with whether each host is allowed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockOverview"];
+                };
+            };
+        };
+    };
+    setMockAccessKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    require?: boolean;
+                    rotate?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The new state, with accessKey only when one was just issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requireAccessKey: boolean;
+                        accessKey?: string;
+                    };
+                };
+            };
+        };
+    };
+    rotateMockSigningSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signingSecret: string;
+                    };
+                };
+            };
+        };
+    };
+    listMockDeliveries: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deliveries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockDelivery"][];
+                    };
+                };
+            };
+        };
+    };
+    getMockDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed payload and the attempts with their signature headers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getHealth: {

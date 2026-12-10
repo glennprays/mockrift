@@ -81,6 +81,7 @@ public class MockSessions {
       int pending = jdbc.update("DELETE FROM mock_pending_changes WHERE mock_id = ? AND session_key = ?", mockId, session);
       jdbc.update("DELETE FROM mock_session_seeds WHERE mock_id = ? AND session_key = ?", mockId, session);
       jdbc.update("DELETE FROM mock_idempotency WHERE mock_id = ? AND session_key = ?", mockId, session);
+      jdbc.update("DELETE FROM mock_effect_counters WHERE mock_id = ? AND session_key = ?", mockId, session);
       activity.record("session.reset", mockId, Map.of("session", session, "records", removed, "pending", pending));
       Map<String, Object> out = new LinkedHashMap<>();
       out.put("session", session);

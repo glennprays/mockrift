@@ -917,6 +917,195 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mocks/{mockId}/scenarios/{scenarioId}/activation:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: scenarioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Turn a scenario on for everyone
+      description: until is a timestamp, or null for until turned off. Turning it on again renews it.
+      operationId: turnOnScenario
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                until:
+                  type: string
+                  format: date-time
+                  nullable: true
+      responses:
+        '200':
+          description: The activation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioActivation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Turn a scenario off for everyone
+      operationId: turnOffScenario
+      responses:
+        '204':
+          description: Turned off
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/status:
+    get:
+      summary: Scenarios that are on for everyone, for the status bar
+      operationId: getStatus
+      responses:
+        '200':
+          description: Active activations with who and until when
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scenarios, now]
+                properties:
+                  scenarios:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ScenarioActivation'
+                  now:
+                    type: string
+                    format: date-time
+  /api/v1/events:
+    get:
+      summary: Server-sent events for the workbench
+      description: >-
+        Events mock_changed and scenario_changed carry ids only; refetch what you show. The connection ends after a few
+        minutes, so clients reconnect and refetch. At most a fixed number of streams are open at once (503 beyond that).
+      operationId: streamEvents
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '503':
+          description: TOO_MANY_SUBSCRIBERS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mocks/{mockId}/overview:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Mock overview facts
+      operationId: getMockOverview
+      responses:
+        '200':
+          description: Revision, who saved it, access key requirement and receivers with whether each host is allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockOverview'
+  /api/v1/mocks/{mockId}/access-key:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    put:
+      summary: Require an access key for this mock, or stop requiring one
+      description: A new key is returned once and stored only as a hash. rotate replaces an existing key.
+      operationId: setMockAccessKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                require:
+                  type: boolean
+                rotate:
+                  type: boolean
+      responses:
+        '200':
+          description: The new state, with accessKey only when one was just issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requireAccessKey]
+                properties:
+                  requireAccessKey:
+                    type: boolean
+                  accessKey:
+                    type: string
+  /api/v1/mocks/{mockId}/signing-secret/rotate:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    post:
+      summary: Rotate the webhook signing secret; the new value is shown once
+      operationId: rotateMockSigningSecret
+      responses:
+        '200':
+          description: The new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signingSecret]
+                properties:
+                  signingSecret:
+                    type: string
+  /api/v1/mocks/{mockId}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Recent webhook deliveries of a mock
+      operationId: listMockDeliveries
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Deliveries, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockDelivery'
+  /api/v1/mocks/{mockId}/deliveries/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: One event with every delivery attempt
+      operationId: getMockDelivery
+      responses:
+        '200':
+          description: The signed payload and the attempts with their signature headers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/health:
     get:
       summary: Liveness probe
@@ -3160,3 +3349,104 @@ components:
         lastUsedAt:
           type: string
           nullable: true
+    ScenarioActivation:
+      type: object
+      required: [id, mockId, mockName, mockSlug, scenarioId, by, since]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mockId:
+          type: string
+          format: uuid
+        mockName:
+          type: string
+        mockSlug:
+          type: string
+        scenarioId:
+          type: string
+        scenarioName:
+          type: string
+          nullable: true
+        slug:
+          type: string
+          nullable: true
+        by:
+          type: string
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+          nullable: true
+    MockOverview:
+      type: object
+      required: [id, slug, name, revision, requireAccessKey, receivers]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        revision:
+          type: integer
+        savedBy:
+          type: string
+          nullable: true
+        savedAt:
+          type: string
+          nullable: true
+        requireAccessKey:
+          type: boolean
+        receivers:
+          type: array
+          items:
+            type: object
+            required: [url, allowed]
+            properties:
+              url:
+                type: string
+              host:
+                type: string
+                nullable: true
+              allowed:
+                type: boolean
+              problem:
+                type: string
+                nullable: true
+    MockDelivery:
+      type: object
+      required: [eventId, eventType, session, url, status, attempts, maxAttempts, occurredAt, hostAllowed]
+      properties:
+        eventId:
+          type: string
+        eventType:
+          type: string
+        session:
+          type: string
+        recordId:
+          type: string
+        url:
+          type: string
+        host:
+          type: string
+          nullable: true
+        status:
+          type: string
+        attempts:
+          type: integer
+        maxAttempts:
+          type: integer
+        lastError:
+          type: string
+          nullable: true
+        lastCode:
+          type: integer
+          nullable: true
+        occurredAt:
+          type: string
+        hostAllowed:
+          type: boolean

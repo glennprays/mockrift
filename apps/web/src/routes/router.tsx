@@ -6,6 +6,7 @@ import { WorkspaceProvider } from "@/shell/workspace";
 import { SignInPage } from "@/features/auth/SignInPage";
 import { Home } from "@/features/workbench/Home";
 import { TrafficPage } from "@/features/traffic/TrafficPage";
+import { ScenariosPage } from "@/features/scenarios/ScenariosPage";
 import { ActivityPage } from "@/features/activity/ActivityPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 
@@ -38,11 +39,12 @@ function Root() {
 const rootRoute = createRootRoute({ component: Root });
 const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home });
 const trafficRoute = createRoute({ getParentRoute: () => rootRoute, path: "/traffic", component: TrafficPage });
+const scenariosRoute = createRoute({ getParentRoute: () => rootRoute, path: "/scenarios", component: ScenariosPage });
 const activityRoute = createRoute({ getParentRoute: () => rootRoute, path: "/activity", component: ActivityPage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
 const signInRoute = createRoute({ getParentRoute: () => rootRoute, path: "/sign-in", component: () => <Navigate to="/" replace /> });
 
-const routeTree = rootRoute.addChildren([indexRoute, trafficRoute, activityRoute, settingsRoute, signInRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, trafficRoute, scenariosRoute, activityRoute, settingsRoute, signInRoute]);
 
 export const router = createRouter({ routeTree });
 

@@ -25,11 +25,14 @@ public class Evaluator {
 
   private final DataEngine data;
   private final Idempotency idempotency;
+  private final ScenarioService scenarios;
   private final org.springframework.transaction.support.TransactionTemplate tx;
 
-  public Evaluator(DataEngine data, Idempotency idempotency, org.springframework.transaction.support.TransactionTemplate tx) {
+  public Evaluator(DataEngine data, Idempotency idempotency, ScenarioService scenarios,
+      org.springframework.transaction.support.TransactionTemplate tx) {
     this.data = data;
     this.idempotency = idempotency;
+    this.scenarios = scenarios;
     this.tx = tx;
   }
 
@@ -40,16 +43,19 @@ public class Evaluator {
       return noMatch(mock, req, sessionKey);
     }
     CompiledMock.Endpoint endpoint = match.get().endpoint();
-    boolean touchesData = !"none".equals(endpoint.json().path("data").path("action").asText("none"))
-        || !"off".equals(endpoint.json().path("idempotency").path("mode").asText("off"));
-    if (!touchesData || mock.id() == null || mock.revision() == 0) {
-      return render(mock, endpoint, match.get().params(), req, sessionKey, null);
+    boolean persistent = mock.id() != null && mock.revision() != 0;
+    if (!persistent) {
+      return render(mock, endpoint, match.get().params(), req, sessionKey, null, ScenarioService.Plan.NONE);
     }
-    return tx.execute(status -> render(mock, endpoint, match.get().params(), req, sessionKey, idempotency));
+    // One transaction: counters, idempotency claim, data effect, state changes and the stored replay commit together.
+    return tx.execute(status -> {
+      ScenarioService.Plan plan = scenarios.plan(mock, endpoint, req, sessionKey);
+      return render(mock, endpoint, match.get().params(), req, sessionKey, idempotency, plan);
+    });
   }
 
   private CallOutcome render(CompiledMock mock, CompiledMock.Endpoint endpoint, Map<String, String> params, CallRequest req,
-      String sessionKey, Idempotency idem) {
+      String sessionKey, Idempotency idem, ScenarioService.Plan plan) {
     JsonNode body = parseBody(req);
     Idempotency.Decision decision = null;
     if (idem != null) {
@@ -59,19 +65,68 @@ public class Evaluator {
       }
     }
     Templates.Scope base = new Templates.Scope(req.method(), req.path(), req.headers(), req.query(), body, params, null, null);
-    JsonNode response = pick(endpoint.json().path("responses"), req, body, params);
+    // 1 header scenarios, 2 scenarios for everyone, 3 response rules, 4 the default (the plan already ordered 1 and 2)
+    JsonNode response = chosen(endpoint, plan.useResponseId()) != null ? chosen(endpoint, plan.useResponseId())
+        : pick(endpoint.json().path("responses"), req, body, params);
     DataEngine.Applied applied = idem == null ? new DataEngine.Applied(null, null, null)
-        : data.apply(mock, endpoint, params, req, body, sessionKey, base);
+        : data.apply(mock, endpoint, params, req, body, sessionKey, base, plan.headerNames());
     if (applied.early() != null) {
-      return with(applied.early(), endpoint.id(), sessionKey);
+      return withScenarios(with(applied.early(), endpoint.id(), sessionKey), plan);
     }
     Templates.Scope scope = new Templates.Scope(req.method(), req.path(), req.headers(), req.query(), body, params,
         applied.record(), applied.records());
-    CallOutcome outcome = render(endpoint, response, scope, sessionKey, List.of());
+    CallOutcome outcome = applyPlan(render(endpoint, response, scope, sessionKey, plan.applied()), plan);
     if (idem != null) {
       idem.store(mock.id(), sessionKey, endpoint.json(), decision, outcome);
     }
     return outcome;
+  }
+
+  private static JsonNode chosen(CompiledMock.Endpoint endpoint, String responseId) {
+    if (responseId == null) {
+      return null;
+    }
+    for (JsonNode r : endpoint.json().path("responses")) {
+      if (responseId.equals(r.path("id").asText())) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  /** status, timeout, reset_connection and delay replace or modify the chosen response. */
+  static CallOutcome applyPlan(CallOutcome o, ScenarioService.Plan plan) {
+    Map<String, String> headers = new LinkedHashMap<>(o.headers());
+    if (plan.any()) {
+      headers.put("Mockrift-Scenario-Applied", String.join(",", plan.applied()));
+    }
+    if (plan.reset()) {
+      return new CallOutcome(o.status(), headers, o.body(), 0, CallOutcome.Fault.CONNECTION_RESET, true, o.endpointId(),
+          o.responseId(), plan.applied(), o.explanation(), o.sessionKey(), o.callId());
+    }
+    byte[] body = o.body();
+    int status = o.status();
+    int delay = o.delayMs() + plan.delayMs();
+    if (plan.failStatus() != null) {
+      status = plan.failStatus();
+      String json = "{\"error\":\"scenario_" + plan.failScenario() + "\",\"message\":\"Scenario " + plan.failScenario()
+          + " made this call fail with " + status + ".\"}";
+      body = json.getBytes(StandardCharsets.UTF_8);
+      headers.put("Content-Type", "application/json");
+    }
+    if (plan.timeoutMs() != null) {
+      delay = Math.min(60_000, delay + plan.timeoutMs());
+      status = 504;
+      body = ("{\"error\":\"scenario_" + plan.failScenario() + "\",\"message\":\"Timed out by scenario " + plan.failScenario() + ".\"}")
+          .getBytes(StandardCharsets.UTF_8);
+      headers.put("Content-Type", "application/json");
+    }
+    return new CallOutcome(status, headers, body, Math.min(60_000, delay), o.fault(), true, o.endpointId(), o.responseId(),
+        plan.applied(), o.explanation(), o.sessionKey(), o.callId());
+  }
+
+  private static CallOutcome withScenarios(CallOutcome o, ScenarioService.Plan plan) {
+    return applyPlan(o, ScenarioService.Plan.NONE.equals(plan) ? plan : new ScenarioService.Plan(plan.headerNames(), plan.applied(), null, null, null, null, false, 0));
   }
 
   private static CallOutcome with(CallOutcome o, String endpointId, String sessionKey) {

@@ -21,10 +21,12 @@ public class MockMaintenance {
   private final StateMachine machine;
   private final Idempotency idempotency;
   private final SessionSweeper sweeper;
+  private final Activations activations;
   private final int batchSize;
 
-  public MockMaintenance(StateMachine machine, Idempotency idempotency, SessionSweeper sweeper,
+  public MockMaintenance(StateMachine machine, Idempotency idempotency, SessionSweeper sweeper, Activations activations,
       @Value("${mockrift.simulation.worker.batch-size:100}") int batchSize) {
+    this.activations = activations;
     this.machine = machine;
     this.idempotency = idempotency;
     this.sweeper = sweeper;
@@ -41,6 +43,15 @@ public class MockMaintenance {
       }
     } catch (RuntimeException e) {
       log.error("state change tick failed", e);
+    }
+  }
+
+  @Scheduled(fixedDelayString = "${mockrift.scenarios.expiry-poll-ms:1000}")
+  public void expireScenarios() {
+    try {
+      activations.expireDue();
+    } catch (RuntimeException e) {
+      log.error("scenario expiry failed", e);
     }
   }
 

@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import dev.mockrift.simulation.delivery.CallbackHostPolicy;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,19 +38,19 @@ public class DataEngine {
 
   private final RecordStore records;
   private final StateMachine machine;
-  private final CallbackHostPolicy hostPolicy;
+  private final Receivers receivers;
   private final int maxRecords;
 
-  public DataEngine(RecordStore records, StateMachine machine, CallbackHostPolicy hostPolicy,
+  public DataEngine(RecordStore records, StateMachine machine, Receivers receivers,
       @Value("${mockrift.simulation.max-records-per-resource:10000}") int maxRecords) {
     this.records = records;
     this.machine = machine;
-    this.hostPolicy = hostPolicy;
+    this.receivers = receivers;
     this.maxRecords = maxRecords;
   }
 
   public Applied apply(CompiledMock mock, CompiledMock.Endpoint endpoint, Map<String, String> params, CallRequest req,
-      JsonNode body, String session, Templates.Scope scope) {
+      JsonNode body, String session, Templates.Scope scope, List<String> scenarioNames) {
     JsonNode data = endpoint.json().path("data");
     String action = data.path("action").asText("none");
     if ("none".equals(action)) {
@@ -86,8 +85,9 @@ public class DataEngine {
         String id = "rec_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         String state = resource.hasNonNull("initialState") ? resource.get("initialState").asText() : null;
         RecordStore.Rec rec = records.insert(mockId, session, resourceId, id, fields, state, callback);
-        machine.scheduleFrom(mockId, session, resource, id, state);
-        machine.fireCallTriggers(mockId, session, resource, rec, endpoint.id());
+        machine.scheduleFrom(mockId, session, resource, id, state, scenarioNames);
+        machine.fireCallTriggers(mockId, session, resource, rec, endpoint.id(), scenarioNames);
+        machine.applyMoveEffects(mock, mockId, session, resource, id, scenarioNames);
         return new Applied(current(mockId, session, resourceId, id), null, null);
       }
       case "read": {
@@ -100,7 +100,7 @@ public class DataEngine {
         if (rec.isEmpty()) {
           return notFound(resource, key);
         }
-        machine.fireCallTriggers(mockId, session, resource, rec.get(), endpoint.id());
+        machine.fireCallTriggers(mockId, session, resource, rec.get(), endpoint.id(), scenarioNames);
         return new Applied(current(mockId, session, resourceId, key), null, null);
       }
       case "update": {
@@ -111,7 +111,7 @@ public class DataEngine {
         ObjectNode merged = rec.get().data().isObject() ? ((ObjectNode) rec.get().data()).deepCopy() : F.objectNode();
         merged.setAll(fields(data.path("mapping"), body, scope));
         records.updateData(mockId, session, resourceId, key, merged);
-        machine.fireCallTriggers(mockId, session, resource, rec.get(), endpoint.id());
+        machine.fireCallTriggers(mockId, session, resource, rec.get(), endpoint.id(), scenarioNames);
         return new Applied(current(mockId, session, resourceId, key), null, null);
       }
       case "delete": {
@@ -120,7 +120,7 @@ public class DataEngine {
           return notFound(resource, key);
         }
         JsonNode shown = rec.get().view();
-        machine.fireCallTriggers(mockId, session, resource, rec.get(), endpoint.id());
+        machine.fireCallTriggers(mockId, session, resource, rec.get(), endpoint.id(), scenarioNames);
         records.delete(mockId, session, resourceId, key);
         return new Applied(shown, null, null);
       }
@@ -161,14 +161,7 @@ public class DataEngine {
 
   /** A plain-words problem with a record callback URL, or null when it may be used (checked again at dial time). */
   public String callbackProblem(String url) {
-    String problem = ReceiverUrls.problem(url);
-    if (problem != null) {
-      return "Mockrift-Callback-Url: " + problem;
-    }
-    String host = URI.create(url).getHost();
-    if (!hostPolicy.isHostAllowed(host)) {
-      return host + " is outside the hosts this server allows for callbacks.";
-    }
-    return null;
+    String problem = receivers.problem(url);
+    return problem == null ? null : url.length() > 2048 || !problem.contains(" ") ? "Mockrift-Callback-Url: " + problem : problem;
   }
 }

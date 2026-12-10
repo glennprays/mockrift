@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { blankEndpoint, blankResource, type EndpointItem, type ResourceItem } from "@/lib/v2";
+import { blankEndpoint, blankResource, blankScenario, type EndpointItem, type ResourceItem, type ScenarioItem } from "@/lib/v2";
 
 /**
  * Open tabs and their unsaved work. An unsaved tab IS the draft: there is no draft or publish on the server.
@@ -34,13 +34,30 @@ export type ResourceTab = {
   base: number;
 };
 
-export type Tab = EndpointTab | ResourceTab;
+export type ScenarioTab = {
+  id: string;
+  kind: "scenario";
+  mockId: string;
+  itemId: string | null;
+  draft: ScenarioItem;
+  saved: ScenarioItem | null;
+  base: number;
+};
+
+export type MockTab = { id: string; kind: "mock"; mockId: string; itemId: null; section?: "overview" | "webhooks" | "sessions" | "history" };
+
+export type Tab = EndpointTab | ResourceTab | ScenarioTab | MockTab;
 
 type State = { tabs: Tab[]; active: string | null };
 
 type Ctx = State & {
   openEndpoint: (init: { mockId: string | null; itemId: string | null; item: EndpointItem; base: number; note?: EndpointTab["note"]; unsaved?: boolean }) => string;
   newEndpoint: (seed?: Partial<EndpointItem>, note?: EndpointTab["note"]) => string;
+  openMock: (mockId: string, section?: MockTab["section"]) => string;
+  openScenario: (init: { mockId: string; itemId: string | null; item: ScenarioItem; base: number }) => string;
+  newScenario: (mockId: string, base: number) => string;
+  updateScenario: (id: string, update: (draft: ScenarioItem) => ScenarioItem) => void;
+  markScenarioSaved: (id: string, saved: { itemId: string; item: ScenarioItem; base: number }) => void;
   openResource: (init: { mockId: string; itemId: string | null; item: ResourceItem; base: number }) => string;
   newResource: (mockId: string, base: number) => string;
   updateResource: (id: string, update: (draft: ResourceItem) => ResourceItem) => void;
@@ -83,7 +100,19 @@ function normalizeResource(item: ResourceItem | null): string {
   return JSON.stringify({ ...rest, stateChanges: item.stateChanges.map(({ id: _c, ...c }) => (void _c, c)) });
 }
 
+function normalizeScenario(item: ScenarioItem | null): string {
+  if (item === null) return "";
+  const { id: _i, touchedRevision: _t, ...rest } = item;
+  void _i;
+  void _t;
+  return JSON.stringify({ ...rest, effects: item.effects.map(({ id: _e, ...e }) => (void _e, e)) });
+}
+
 export function isDirtyTab(tab: Tab): boolean {
+  if (tab.kind === "mock") return false;
+  if (tab.kind === "scenario") {
+    return tab.itemId === null ? normalizeScenario(tab.draft) !== normalizeScenario(blankScenario()) : normalizeScenario(tab.draft) !== normalizeScenario(tab.saved);
+  }
   if (tab.kind === "resource") {
     return tab.itemId === null ? normalizeResource(tab.draft) !== normalizeResource(blankResource()) : normalizeResource(tab.draft) !== normalizeResource(tab.saved);
   }
@@ -95,7 +124,7 @@ function load(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<State>) : {};
-    const tabs = Array.isArray(parsed.tabs) ? parsed.tabs.filter((t): t is Tab => typeof t?.id === "string" && (t.kind === "endpoint" || t.kind === "resource")) : [];
+    const tabs = Array.isArray(parsed.tabs) ? parsed.tabs.filter((t): t is Tab => typeof t?.id === "string" && (t.kind === "endpoint" || t.kind === "resource" || t.kind === "scenario" || t.kind === "mock")) : [];
     const active = typeof parsed.active === "string" && tabs.some((t) => t.id === parsed.active) ? parsed.active : (tabs[0]?.id ?? null);
     return { tabs, active };
   } catch {
@@ -140,6 +169,44 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }));
         return id;
       },
+      openMock: (mockId, section) => {
+        let id = "";
+        setState((s) => {
+          const existing = s.tabs.find((t) => t.kind === "mock" && t.mockId === mockId);
+          if (existing) {
+            id = existing.id;
+            return { tabs: s.tabs.map((t) => (t.id === existing.id && t.kind === "mock" ? { ...t, section: section ?? t.section } : t)), active: existing.id };
+          }
+          id = newId();
+          return { tabs: [...s.tabs, { id, kind: "mock", mockId, itemId: null, section }], active: id };
+        });
+        return id;
+      },
+      openScenario: ({ mockId, itemId, item, base }) => {
+        let id = "";
+        setState((s) => {
+          const existing = itemId === null ? undefined : s.tabs.find((t) => t.kind === "scenario" && t.mockId === mockId && t.itemId === itemId);
+          if (existing) {
+            id = existing.id;
+            return { ...s, active: existing.id };
+          }
+          id = newId();
+          return { tabs: [...s.tabs, { id, kind: "scenario", mockId, itemId, draft: item, saved: item, base }], active: id };
+        });
+        return id;
+      },
+      newScenario: (mockId, base) => {
+        const id = newId();
+        setState((s) => ({ tabs: [...s.tabs, { id, kind: "scenario", mockId, itemId: null, draft: blankScenario(), saved: null, base }], active: id }));
+        return id;
+      },
+      updateScenario: (id, update) =>
+        setState((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === id && t.kind === "scenario" ? { ...t, draft: update(t.draft) } : t)) })),
+      markScenarioSaved: (id, saved) =>
+        setState((s) => ({
+          ...s,
+          tabs: s.tabs.map((t) => (t.id === id && t.kind === "scenario" ? { ...t, itemId: saved.itemId, draft: saved.item, saved: saved.item, base: saved.base } : t)),
+        })),
       openResource: ({ mockId, itemId, item, base }) => {
         let id = "";
         setState((s) => {

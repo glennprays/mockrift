@@ -7,19 +7,21 @@ import { methodClass, methodShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MockTree } from "./MockTree";
 import { AgentPanel } from "@/features/agent/AgentPanel";
-import { ActivityIcon, AgentIcon, MocksIcon, SettingsIcon, TrafficIcon, Wordmark } from "./icons";
+import { ActivityIcon, AgentIcon, FaultsIcon, MocksIcon, SettingsIcon, TrafficIcon, Wordmark } from "./icons";
 
-type View = "mocks" | "traffic" | "activity" | "settings";
+type View = "mocks" | "traffic" | "scenarios" | "activity" | "settings";
 
 const RAIL: Array<{ view: View; label: string; to: string; Icon: () => React.ReactElement; end?: boolean }> = [
   { view: "mocks", label: "Mocks", to: "/", Icon: MocksIcon },
   { view: "traffic", label: "Traffic", to: "/traffic", Icon: TrafficIcon },
+  { view: "scenarios", label: "Scenarios", to: "/scenarios", Icon: FaultsIcon },
   { view: "activity", label: "Activity", to: "/activity", Icon: ActivityIcon },
   { view: "settings", label: "Settings", to: "/settings", Icon: SettingsIcon, end: true },
 ];
 
 function viewOf(pathname: string): View {
   if (pathname.startsWith("/traffic")) return "traffic";
+  if (pathname.startsWith("/scenarios")) return "scenarios";
   if (pathname.startsWith("/activity")) return "activity";
   if (pathname.startsWith("/settings")) return "settings";
   return "mocks";
@@ -27,6 +29,7 @@ function viewOf(pathname: string): View {
 
 /** Workbench frame: top bar, rail, tree, tabs and editor (Outlet), agent, tools, status bar. */
 export function Shell() {
+  useLiveEvents();
   const auth = useAuth();
   const workspace = useWorkspace();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -111,6 +114,7 @@ export function Shell() {
           </span>
         )}
         {active?.mockId && <MockStatus mockId={active.mockId} />}
+        <EveryoneStatus />
         <span data-testid="unsaved-count">{workspace.unsavedCount === 0 ? "No unsaved tabs" : `${workspace.unsavedCount} unsaved tab${workspace.unsavedCount === 1 ? "" : "s"}`}</span>
         <span className="ml-auto">Signed in as {auth.session?.displayName}</span>
         <button type="button" className="text-inherit hover:text-ink" onClick={() => void auth.signOut()}>
@@ -122,7 +126,8 @@ export function Shell() {
 }
 
 import { useQuery } from "@tanstack/react-query";
-import { listMocks } from "@/lib/v2";
+import { fetchStatus, listMocks, timeLeft } from "@/lib/v2";
+import { useLiveEvents } from "./live";
 
 function MockStatus({ mockId }: { mockId: string }) {
   const mocks = useQuery({ queryKey: ["v2", "mocks"], queryFn: ({ signal }) => listMocks(signal) });
@@ -136,8 +141,27 @@ function MockStatus({ mockId }: { mockId: string }) {
   );
 }
 
+/** Scenarios on for everyone: the name, who turned them on and the time left, for every signed-in user. */
+function EveryoneStatus() {
+  const status = useQuery({ queryKey: ["v2", "status"], queryFn: ({ signal }) => fetchStatus(signal), refetchInterval: 15000 });
+  const [, tick] = React.useState(0);
+  React.useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const items = status.data?.scenarios ?? [];
+  if (items.length === 0) return <span data-testid="everyone-status">No scenario on for everyone</span>;
+  return (
+    <span className="text-accent-line" data-testid="everyone-status">
+      {items.map((a) => `${a.scenarioName ?? "A scenario"} on for everyone, by ${a.by}, ${timeLeft(a.until)}`).join("; ")}
+    </span>
+  );
+}
+
 function tabLabel(tab: Tab): { method: string; text: string } {
   if (tab.kind === "resource") return { method: "", text: tab.draft.name || "New resource" };
+  if (tab.kind === "scenario") return { method: "", text: tab.draft.name || "New scenario" };
+  if (tab.kind === "mock") return { method: "", text: "Overview" };
   const text = tab.draft.path || tab.draft.name || "Untitled endpoint";
   return { method: tab.draft.method, text: tab.draft.path ? text : "Untitled endpoint" };
 }
@@ -156,7 +180,7 @@ function TabStrip() {
               {method ? (
                 <span className={cn("font-mono text-small font-medium", methodClass(method))}>{methodShort(method)}</span>
               ) : (
-                <span className="font-mono text-small font-medium text-muted">res</span>
+                <span className="font-mono text-small font-medium text-muted">{t.kind === "scenario" ? "scn" : t.kind === "mock" ? "mock" : "res"}</span>
               )}
               {text}
               {dirty && <i className="size-1.5 rounded-[1px] bg-muted" title="Unsaved changes" aria-label="Unsaved changes" />}

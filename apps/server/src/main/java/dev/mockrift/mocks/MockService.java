@@ -93,10 +93,12 @@ public class MockService {
   private final SecretCipher cipher;
   private final MockSnapshots snapshots;
   private final ApplicationEventPublisher events;
+  private final Receivers receiverPolicy;
   private final SecureRandom random = new SecureRandom();
 
   public MockService(JdbcTemplate jdbc, TransactionTemplate tx, ItemValidator validator, ActivityService activity,
-      Clock clock, SecretCipher cipher, MockSnapshots snapshots, ApplicationEventPublisher events) {
+      Clock clock, SecretCipher cipher, MockSnapshots snapshots, ApplicationEventPublisher events, Receivers receiverPolicy) {
+    this.receiverPolicy = receiverPolicy;
     this.jdbc = jdbc;
     this.tx = tx;
     this.validator = validator;
@@ -244,7 +246,7 @@ public class MockService {
     java.util.Set<String> seen = new java.util.HashSet<>();
     for (int i = 0; i < in.size(); i++) {
       String url = in.get(i).asText("").trim();
-      String problem = ReceiverUrls.problem(url);
+      String problem = receiverPolicy.problem(url);
       if (problem != null) {
         errors.add(new FieldError("receivers[" + i + "]", problem));
       } else if (seen.add(url)) {

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { methodClass, methodShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { fetchMock, listMocks, type EndpointItem, type MockSummary, type ResourceItem } from "@/lib/v2";
+import { fetchMock, fetchStatus, listMocks, type EndpointItem, type MockSummary, type ResourceItem } from "@/lib/v2";
 import { useWorkspace } from "./workspace";
 
 /** Mock, then endpoints grouped under their resource, Other endpoints, Scenarios, Webhooks. */
@@ -62,6 +62,9 @@ export function MockTree({ onImport }: { onImport: () => void }) {
 function MockNode({ mock, term, open, onToggle }: { mock: MockSummary; term: string; open: boolean; onToggle: () => void }) {
   const workspace = useWorkspace();
   const view = useQuery({ queryKey: ["v2", "mock", mock.id], queryFn: ({ signal }) => fetchMock(mock.id, signal), enabled: open });
+  const status = useQuery({ queryKey: ["v2", "status"], queryFn: ({ signal }) => fetchStatus(signal), refetchInterval: 15000 });
+  const activeIds = new Set((status.data?.scenarios ?? []).filter((a) => a.mockId === mock.id).map((a) => a.scenarioId));
+  const onCount = activeIds.size;
   const endpoints = view.data?.endpoints ?? [];
   const resources = view.data?.resources ?? [];
   const scenarios = view.data?.scenarios ?? [];
@@ -91,7 +94,9 @@ function MockNode({ mock, term, open, onToggle }: { mock: MockSummary; term: str
         <button type="button" onClick={onToggle} className="w-2.5 flex-none text-[10px] text-faint" aria-label={open ? `Collapse ${mock.name}` : `Expand ${mock.name}`}>
           {open ? "▾" : "▸"}
         </button>
-        <span className="min-w-0 flex-1 truncate text-left">{mock.name}</span>
+        <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => workspace.openMock(mock.id)}>
+          {mock.name}
+        </button>
         <button
           type="button"
           aria-label={`New resource in ${mock.name}`}
@@ -133,13 +138,32 @@ function MockNode({ mock, term, open, onToggle }: { mock: MockSummary; term: str
             </>
           )}
           {endpoints.length === 0 && <p className="py-[5px] pr-2.5 pl-[26px] text-muted">No endpoints yet.</p>}
-          {scenarios.length > 0 && (
-            <div className="flex items-center gap-[7px] py-[5px] pr-2.5 pl-[26px] text-muted">
-              <span className="w-2.5 flex-none" />
-              Scenarios
-              <span className="ml-auto text-[11.5px]">{scenarios.length}</span>
-            </div>
-          )}
+          <div className="flex items-center gap-[7px] py-[5px] pr-2.5 pl-[26px] text-muted">
+            <span className="w-2.5 flex-none text-[10px] text-faint">▾</span>
+            Scenarios
+            <span className="ml-auto text-[11.5px]">{onCount === 0 ? scenarios.length : `${onCount} on`}</span>
+            <button type="button" aria-label={`New scenario in ${mock.name}`} title="New scenario" className="px-1 text-muted hover:text-ink" onClick={() => workspace.newScenario(mock.id, view.data!.currentRevision)}>
+              +
+            </button>
+          </div>
+          {scenarios.map((sc) => (
+            <button
+              key={sc.id}
+              type="button"
+              role="treeitem"
+              aria-selected={workspace.tabs.find((t) => t.id === workspace.active)?.itemId === sc.id}
+              onClick={() => workspace.openScenario({ mockId: mock.id, itemId: sc.id!, item: sc, base: view.data!.currentRevision })}
+              className={cn("flex w-full items-center gap-[7px] py-[5px] pr-2.5 pl-11 text-left whitespace-nowrap hover:bg-hover", workspace.tabs.find((t) => t.id === workspace.active)?.itemId === sc.id && "bg-field shadow-[inset_2px_0_0_var(--mr-accent-line)]")}
+            >
+              <span className="truncate">{sc.name}</span>
+              {activeIds.has(sc.id!) && <span className="ml-auto text-[11.5px] text-accent-line">on</span>}
+            </button>
+          ))}
+          <button type="button" onClick={() => workspace.openMock(mock.id, "webhooks")} className="flex w-full items-center gap-[7px] py-[5px] pr-2.5 pl-[26px] text-left text-muted hover:bg-hover hover:text-ink">
+            <span className="w-2.5 flex-none" />
+            Webhooks
+            <span className="ml-auto text-[11.5px]">{view.data!.mock.receivers.length === 1 ? "1 receiver" : `${view.data!.mock.receivers.length} receivers`}</span>
+          </button>
         </>
       )}
     </div>

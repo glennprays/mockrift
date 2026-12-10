@@ -220,3 +220,77 @@ export const createItems = (mockId: string, items: Array<{ kind: ItemKind; item:
 export function blankResource(): ResourceItem {
   return { name: "", states: [], initialState: null, stateChanges: [], initialRecords: [] };
 }
+
+export type Activation = components["schemas"]["ScenarioActivation"];
+
+export const fetchStatus = (signal?: AbortSignal) => getJson<{ scenarios: Activation[]; now: string }>(url("/api/v1/status"), signal);
+
+export const turnOnScenario = (mockId: string, scenarioId: string, until: string | null) =>
+  wrap(() => sendJson<Activation>("POST", url("/api/v1/mocks/{mockId}/scenarios/{scenarioId}/activation", { mockId, scenarioId }), { until }));
+
+export const turnOffScenario = (mockId: string, scenarioId: string) =>
+  wrap(() => sendJson<Record<string, never>>("DELETE", url("/api/v1/mocks/{mockId}/scenarios/{scenarioId}/activation", { mockId, scenarioId })));
+
+export const EFFECT_KINDS: Array<{ value: string; label: string; target: "endpoint" | "resource" }> = [
+  { value: "use_response", label: "Use a response", target: "endpoint" },
+  { value: "delay", label: "Add delay", target: "endpoint" },
+  { value: "status", label: "Fail with a status", target: "endpoint" },
+  { value: "timeout", label: "Time out", target: "endpoint" },
+  { value: "reset_connection", label: "Reset the connection", target: "endpoint" },
+  { value: "webhook_duplicate", label: "Deliver a webhook twice", target: "resource" },
+  { value: "webhook_early", label: "Deliver a webhook before the response", target: "resource" },
+  { value: "webhook_drop", label: "Never deliver a webhook", target: "resource" },
+  { value: "move_to_state", label: "Move a record to a state", target: "resource" },
+];
+
+export function blankScenario(): ScenarioItem {
+  return { name: "", slug: "", effects: [] };
+}
+
+/** "42 min left", "1 h 5 min left", or "until turned off". */
+export function timeLeft(until: string | null | undefined, now = Date.now()): string {
+  if (!until) return "until turned off";
+  const ms = new Date(until).getTime() - now;
+  if (ms <= 0) return "ending";
+  const mins = Math.ceil(ms / 60000);
+  if (mins < 60) return `${mins} min left`;
+  const h = Math.floor(mins / 60);
+  return mins % 60 === 0 ? `${h} h left` : `${h} h ${mins % 60} min left`;
+}
+
+export type MockOverview = components["schemas"]["MockOverview"];
+export type MockDelivery = components["schemas"]["MockDelivery"];
+
+export const fetchOverview = (mockId: string, signal?: AbortSignal) => getJson<MockOverview>(url("/api/v1/mocks/{mockId}/overview", { mockId }), signal);
+
+export const updateMockSettings = (mockId: string, baseRevision: number, item: { name?: string; slug?: string; receivers?: string[] }) =>
+  wrap(() => sendJson<{ revision: number }>("PUT", url("/api/v1/mocks/{mockId}", { mockId }), { baseRevision, item }));
+
+export const setAccessKey = (mockId: string, require: boolean, rotate = false) =>
+  wrap(() => sendJson<{ requireAccessKey: boolean; accessKey?: string }>("PUT", url("/api/v1/mocks/{mockId}/access-key", { mockId }), { require, rotate }));
+
+export const rotateSigningSecret = (mockId: string) =>
+  wrap(() => sendJson<{ signingSecret: string }>("POST", url("/api/v1/mocks/{mockId}/signing-secret/rotate", { mockId })));
+
+export const listDeliveries = (mockId: string, signal?: AbortSignal) =>
+  getJson<{ items: MockDelivery[] }>(url("/api/v1/mocks/{mockId}/deliveries", { mockId }), signal);
+
+export const getDelivery = (mockId: string, eventId: string, signal?: AbortSignal) =>
+  getJson<{ eventId: string; payload: Json; attempts: Array<{ attemptId: string; startedAt: string; outcome: string; responseCode: number | null; durationMs: number | null; timestamp: string; signature: string | null }> }>(
+    url("/api/v1/mocks/{mockId}/deliveries/{eventId}", { mockId, eventId }),
+    signal,
+  );
+
+export const getRevision = (mockId: string, number: number, signal?: AbortSignal) =>
+  getJson<{ mock: Record<string, Json>; endpoints: Array<Record<string, Json>>; resources: Array<Record<string, Json>>; scenarios: Array<Record<string, Json>> }>(
+    url("/api/v1/mocks/{mockId}/revisions/{number}", { mockId, number }),
+    signal,
+  );
+
+export const restoreRevision = (mockId: string, number: number, items: Array<{ kind: ItemKind; id: string }> | null, confirmReset = false) =>
+  wrap(() =>
+    sendJson<{ revision: number }>("POST", url("/api/v1/mocks/{mockId}/revisions/{number}/restore", { mockId, number }), {
+      ...(items ? { items } : {}),
+      confirmReset,
+    }),
+  );
