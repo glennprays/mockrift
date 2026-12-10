@@ -1,8 +1,8 @@
 package dev.mockrift.shared.api;
 
-import dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder;
+import dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder;
 import jakarta.servlet.http.HttpServletRequest;
-import dev.mockrift.simulation.delivery.CallbackHostPolicy;
+import dev.mockrift.outbound.CallbackHostPolicy;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;

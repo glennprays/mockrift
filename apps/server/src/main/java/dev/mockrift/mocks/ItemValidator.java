@@ -473,7 +473,7 @@ public class ItemValidator {
     out.put("name", name);
     String slug = in.path("slug").isTextual() ? in.get("slug").asText().trim() : "";
     if (slug.isEmpty()) {
-      slug = dev.mockrift.sandboxes.service.Slugs.slugify(name);
+      slug = dev.mockrift.mocks.Slugs.slugify(name);
     }
     if (!SLUG.matcher(slug).matches()) {
       err.add(new FieldError("slug", "The header value uses lower case letters, digits and dashes."));

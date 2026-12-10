@@ -44,7 +44,7 @@ class MockriftImportTemplatesTests {
   }
 
   @Autowired Environment env;
-  @Autowired dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listener;
+  @Autowired dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder listener;
   @Autowired dev.mockrift.mocks.StateMachine machine;
   @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 

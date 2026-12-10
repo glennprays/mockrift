@@ -1,7 +1,7 @@
 package dev.mockrift.mocks;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import dev.mockrift.simulation.delivery.CallbackHostPolicy;
+import dev.mockrift.outbound.CallbackHostPolicy;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;

@@ -7,7 +7,6 @@ import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.http.HttpHeader;
 import com.github.tomakehurst.wiremock.http.Request;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
-import dev.mockrift.simulation.infrastructure.BodySizeRequestFilter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

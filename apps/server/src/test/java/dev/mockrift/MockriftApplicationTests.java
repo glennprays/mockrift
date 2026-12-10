@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.mockrift.simulation.infrastructure.MockListenerConfiguration;
+import dev.mockrift.mocks.MockListenerConfiguration;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -98,7 +98,7 @@ class MockriftApplicationTests {
   }
 
   @Autowired
-  dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listenerPortHolder;
+  dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder listenerPortHolder;
 
   @Test
   void wireMockListenerServesHealthAndDefaultsTo404() throws Exception {

@@ -3,7 +3,7 @@ package dev.mockrift.ai;
 import dev.mockrift.activity.ActivityService;
 import dev.mockrift.shared.api.ApiException;
 import dev.mockrift.shared.security.SecretCipher;
-import dev.mockrift.simulation.delivery.CallbackHostPolicy;
+import dev.mockrift.outbound.CallbackHostPolicy;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;

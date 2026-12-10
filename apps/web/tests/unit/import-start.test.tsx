@@ -143,7 +143,8 @@ describe("Import tab", () => {
     fireEvent.change(await screen.findByLabelText("Document contents"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Read document" }));
     await screen.findByTestId("import-detected");
-    fireEvent.change(screen.getByLabelText("Where to import"), { target: { value: "m1" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Where to import" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Payments" }));
     await waitFor(() => expect(fetchMock.mock.calls.filter(([u]) => String(u).includes("import/analyze"))).toHaveLength(2));
     expect(JSON.parse(String(fetchMock.mock.calls.filter(([u]) => String(u).includes("import/analyze"))[1]![1]?.body)).mockId).toBe("m1");
     expect(await screen.findByText("Already exists")).toBeInTheDocument();

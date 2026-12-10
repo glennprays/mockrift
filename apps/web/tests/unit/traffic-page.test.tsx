@@ -109,9 +109,11 @@ describe("TrafficPage", () => {
     renderWith(<TrafficPage />);
     await screen.findByTestId("traffic-call:c2");
     const asked = (needle: string) => fetchMock.mock.calls.some(([u]) => String(u).includes(needle));
-    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "webhook" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Kind" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Webhooks" }));
     await waitFor(() => expect(asked("kind=webhook")).toBe(true));
-    fireEvent.change(await screen.findByLabelText("Session"), { target: { value: "t1" } });
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Session" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "t1" }));
     await waitFor(() => expect(asked("session=t1")).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Unmatched only" }));
     await waitFor(() => expect(asked("unmatched=true")).toBe(true));

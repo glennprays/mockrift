@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.mockrift.activity.ActivityService;
-import dev.mockrift.sandboxes.service.Slugs;
+import dev.mockrift.mocks.Slugs;
 import dev.mockrift.shared.api.ApiException;
 import dev.mockrift.shared.security.ActorContext;
 import dev.mockrift.shared.security.SecretCipher;
@@ -733,7 +733,7 @@ public class MockService {
   private boolean slugTaken(String slug, UUID except) {
     return Boolean.TRUE.equals(jdbc.queryForObject(
         "SELECT EXISTS (SELECT 1 FROM mocks WHERE slug = ? AND (?::uuid IS NULL OR id <> ?::uuid)) "
-            + "OR EXISTS (SELECT 1 FROM sandboxes WHERE slug = ?)", Boolean.class, slug, except, except, slug));
+            , Boolean.class, slug, except, except));
   }
 
   /** The decrypted signing secret; for the delivery signer. */

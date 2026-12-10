@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, fetchSandboxes, fetchSession, signIn, signOut } from "@/lib/api";
+import { apiFetch, fetchSession, signIn, signOut } from "@/lib/api";
+import { listMocks } from "@/lib/v2";
 import { getCsrfToken, onSessionExpired, setCsrfToken } from "@/lib/session";
 
 function json(body: unknown, status = 200) {
@@ -19,8 +20,8 @@ describe("browser session client", () => {
     }));
     await signIn("pw");
     expect(getCsrfToken()).toBe("csrf-1");
-    await fetchSandboxes();
-    await apiFetch("/api/v1/sandboxes", { method: "POST", body: "{}" });
+    await listMocks();
+    await apiFetch("/api/v1/mocks", { method: "POST", body: "{}" });
     const [, get, post] = calls;
     expect(new Headers(get!.init.headers).has("X-CSRF-Token")).toBe(false);
     expect(new Headers(post!.init.headers).get("X-CSRF-Token")).toBe("csrf-1");
@@ -43,10 +44,10 @@ describe("browser session client", () => {
     const expired = vi.fn();
     const off = onSessionExpired(expired);
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: { code: "UNAUTHORIZED", message: "x", requestId: "r", details: [] } }, 401)));
-    await expect(fetchSandboxes()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(listMocks()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     expect(expired).not.toHaveBeenCalled();
     setCsrfToken("csrf-1");
-    await expect(fetchSandboxes()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(listMocks()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     expect(expired).toHaveBeenCalledTimes(1);
     expect(getCsrfToken()).toBeNull();
     off();

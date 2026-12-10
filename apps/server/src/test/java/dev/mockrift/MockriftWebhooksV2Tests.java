@@ -51,7 +51,7 @@ class MockriftWebhooksV2Tests {
 
   @Autowired Environment env;
   @Autowired JdbcTemplate jdbc;
-  @Autowired dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listener;
+  @Autowired dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder listener;
   @Autowired dev.mockrift.mocks.Deliveries deliveries;
   @Autowired dev.mockrift.mocks.StateMachine machine;
   @Autowired dev.mockrift.mocks.MockService mockService;
@@ -145,7 +145,7 @@ class MockriftWebhooksV2Tests {
     JsonNode payload = mapper.readTree(r[0]);
     assertThat(payload.get("type").asText()).isEqualTo("transfer.completed");
     assertThat(payload.get("data").get("record").get("state").asText()).isEqualTo("SUCCESS");
-    assertThat(r[1]).isEqualTo(dev.mockrift.simulation.delivery.CallbackSigner.compute(m.secret(), r[2], r[0]));
+    assertThat(r[1]).isEqualTo(dev.mockrift.outbound.CallbackSigner.compute(m.secret(), r[2], r[0]));
     assertThat(r[3]).isEqualTo(payload.get("id").asText());
     assertThat(r[4]).startsWith("att_");
     assertThat(jdbc.queryForObject("SELECT status FROM mock_delivery_jobs WHERE mock_id = ?::uuid", String.class, m.id())).isEqualTo("DONE");
@@ -217,6 +217,135 @@ class MockriftWebhooksV2Tests {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_delivery_jobs WHERE mock_id = ?::uuid AND last_error_code = 'SUPPRESSED'", Integer.class, m.id())).isEqualTo(1);
   }
 
+  private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentLinkedQueue<Integer>> script = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** A receiver path that answers with scripted statuses (then 200) and records every hit. */
+  private String scripted(String path, Integer... statuses) {
+    script.put(path, new java.util.concurrent.ConcurrentLinkedQueue<>(java.util.List.of(statuses)));
+    receiver.createContext(path, ex -> {
+      String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+      received.add(new String[] {body, ex.getRequestHeaders().getFirst("Mockrift-Signature"), ex.getRequestHeaders().getFirst("Mockrift-Timestamp"),
+          ex.getRequestHeaders().getFirst("Mockrift-Event-Id"), ex.getRequestHeaders().getFirst("Mockrift-Attempt-Id"), path});
+      Integer next = script.get(path).poll();
+      ex.sendResponseHeaders(next == null ? 200 : next, -1);
+      ex.close();
+    });
+    return "http://127.0.0.1:" + receiver.getAddress().getPort() + path;
+  }
+
+  private long hitsAt(String path) {
+    return received.stream().filter(r -> r.length > 5 && path.equals(r[5])).count();
+  }
+
+  private java.util.Map<String, Object> job(String mockId) {
+    return jdbc.queryForMap("SELECT status, attempts, last_error_code, lease_owner = 'dead-worker' AS lease_owner_is_dead FROM mock_delivery_jobs WHERE mock_id = ?::uuid", mockId);
+  }
+
+  @Test
+  void aTerminalStatusIsNeverRetriedAndARetryableOneStopsAtTheMaxAttempts() throws Exception {
+    Mock terminal = mockWithEvents("Terminal", scripted("/terminal", 400));
+    call("POST", terminal.slug(), "/transfers", "{}");
+    settle();
+    assertThat(job(terminal.id())).containsEntry("status", "DEAD").containsEntry("attempts", 1).containsEntry("last_error_code", "HTTP_400");
+
+    Mock exhaust = mockWithEvents("Exhaust", scripted("/exhaust", 500, 500, 500, 500, 500, 500, 500, 500));
+    jdbc.update("UPDATE mock_delivery_jobs SET max_attempts = 2 WHERE mock_id = ?::uuid", exhaust.id());
+    call("POST", exhaust.slug(), "/transfers", "{}");
+    machine.runDue(100);
+    deliveries.queuePending();
+    jdbc.update("UPDATE mock_delivery_jobs SET max_attempts = 2 WHERE mock_id = ?::uuid", exhaust.id());
+    for (int i = 0; i < 4; i++) {
+      deliveries.runOnce();
+      jdbc.update("UPDATE mock_delivery_jobs SET due_at = now() - interval '1 second' WHERE status = 'PENDING' AND mock_id = ?::uuid", exhaust.id());
+    }
+    assertThat(job(exhaust.id())).containsEntry("status", "DEAD").containsEntry("attempts", 2);
+    assertThat(hitsAt("/exhaust")).isEqualTo(2);
+  }
+
+  @Test
+  void aCrashedWorkersExpiredLeaseIsRecoveredAndDeliveredOnce() throws Exception {
+    Mock m = mockWithEvents("Crash", hookUrl());
+    call("POST", m.slug(), "/transfers", "{}");
+    machine.runDue(100);
+    deliveries.queuePending();
+    // a worker claimed the job, then died before calling the receiver
+    jdbc.update("UPDATE mock_delivery_jobs SET status = 'LEASED', lease_owner = 'dead-worker', attempts = 1, lease_until = now() + interval '30 seconds' WHERE mock_id = ?::uuid", m.id());
+    deliveries.runOnce(); // other tests' jobs may be claimable; this mock's job must not be
+    assertThat(received).as("the lease is still live, so nothing was sent for it").isEmpty();
+    assertThat(job(m.id())).containsEntry("status", "LEASED").containsEntry("lease_owner_is_dead", true);
+    jdbc.update("UPDATE mock_delivery_jobs SET lease_until = now() - interval '1 second' WHERE mock_id = ?::uuid", m.id());
+    deliveries.runOnce();
+    assertThat(received).hasSize(1);
+    assertThat(job(m.id())).containsEntry("status", "DONE").containsEntry("attempts", 2);
+  }
+
+  @Test
+  void aJobThatKeepsExpiringIsDeadAndNotLooped() throws Exception {
+    Mock m = mockWithEvents("Poison", hookUrl());
+    call("POST", m.slug(), "/transfers", "{}");
+    machine.runDue(100);
+    deliveries.queuePending();
+    jdbc.update("UPDATE mock_delivery_jobs SET status = 'LEASED', lease_owner = 'dead-worker', attempts = max_attempts, lease_until = now() - interval '1 second' WHERE mock_id = ?::uuid", m.id());
+    assertThat(deliveries.runOnce()).isZero();
+    assertThat(job(m.id())).containsEntry("status", "DEAD").containsEntry("last_error_code", "LEASE_EXPIRED");
+    assertThat(received).isEmpty();
+  }
+
+  @Test
+  void parallelWorkersNeverDoubleClaimAJob() throws Exception {
+    Mock m = mockWithEvents("Parallel", hookUrl());
+    int jobs = 30;
+    for (int i = 0; i < jobs; i++) {
+      call("POST", m.slug(), "/transfers", "{}");
+    }
+    machine.runDue(1000);
+    deliveries.queuePending();
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_delivery_jobs WHERE mock_id = ?::uuid AND status = 'PENDING'", Integer.class, m.id())).isEqualTo(jobs);
+
+    int threads = 8;
+    java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+    try {
+      List<java.util.concurrent.Future<Integer>> futures = new java.util.ArrayList<>();
+      for (int i = 0; i < threads; i++) {
+        futures.add(pool.submit(() -> {
+          start.await();
+          int claimed = 0;
+          int n;
+          while ((n = deliveries.runOnce()) > 0) {
+            claimed += n;
+          }
+          return claimed;
+        }));
+      }
+      start.countDown();
+      int total = 0;
+      for (java.util.concurrent.Future<Integer> f : futures) {
+        total += f.get();
+      }
+      assertThat(total).isEqualTo(jobs);
+    } finally {
+      pool.shutdownNow();
+    }
+    assertThat(received).hasSize(jobs);
+    assertThat(received.stream().map(a -> a[3]).distinct()).as("one delivery per event").hasSize(jobs);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_delivery_jobs WHERE mock_id = ?::uuid AND status = 'DONE' AND attempts = 1", Integer.class, m.id())).isEqualTo(jobs);
+  }
+
+  @Test
+  void aPendingJobSurvivesAndAnyWorkerDeliversItAfterwards() throws Exception {
+    Mock m = mockWithEvents("Restart", hookUrl());
+    call("POST", m.slug(), "/transfers", "{}");
+    machine.runDue(100);
+    deliveries.queuePending();
+    assertThat(received).as("nothing was sent yet").isEmpty();
+    assertThat(job(m.id())).containsEntry("status", "PENDING");
+    // the job and its event are rows, not memory: a fresh worker (here, the next call) picks it up
+    assertThat(deliveries.runOnce()).isEqualTo(1);
+    assertThat(received).hasSize(1);
+    assertThat(job(m.id())).containsEntry("status", "DONE");
+  }
+
   @Test
   void rotatingTheSecretShowsItOnceStoresItEncryptedAndChangesTheSignature() throws Exception {
     Mock m = mockWithEvents("Rotate", hookUrl());
@@ -227,8 +356,8 @@ class MockriftWebhooksV2Tests {
     call("POST", m.slug(), "/transfers", "{}");
     settle();
     String[] r = received.get(0);
-    assertThat(r[1]).isEqualTo(dev.mockrift.simulation.delivery.CallbackSigner.compute(rotated, r[2], r[0]));
-    assertThat(r[1]).isNotEqualTo(dev.mockrift.simulation.delivery.CallbackSigner.compute(m.secret(), r[2], r[0]));
+    assertThat(r[1]).isEqualTo(dev.mockrift.outbound.CallbackSigner.compute(rotated, r[2], r[0]));
+    assertThat(r[1]).isNotEqualTo(dev.mockrift.outbound.CallbackSigner.compute(m.secret(), r[2], r[0]));
     assertThat(jdbc.queryForList("SELECT details::text FROM activity", String.class)).noneMatch(d -> d.contains(rotated) || d.contains(m.secret()));
     JsonNode detail = mapper.readTree(mgmt("GET", "/api/v1/mocks/" + m.id() + "/deliveries/" + mapper.readTree(r[0]).get("id").asText(), null).body());
     assertThat(detail.get("attempts")).hasSize(1);

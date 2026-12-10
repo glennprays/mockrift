@@ -5,7 +5,7 @@ import { AuthProvider } from "@/shell/auth";
 import { SignInPage } from "@/features/auth/SignInPage";
 import { useAuth } from "@/shell/auth";
 import { setCsrfToken } from "@/lib/session";
-import { fetchSandboxes } from "@/lib/api";
+import { listMocks } from "@/lib/v2";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -71,7 +71,7 @@ describe("sign-in gate", () => {
       url.endsWith("/session") ? json(IN) : json({ error: { code: "UNAUTHORIZED", message: "authentication is required", requestId: "r", details: [] } }, 401)));
     mount();
     expect(await screen.findByText("workbench for Team")).toBeInTheDocument();
-    await fetchSandboxes().catch(() => undefined);
+    await listMocks().catch(() => undefined);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Your session ended"));
     expect(screen.getByRole("heading", { name: "Sign in to Staging" })).toBeInTheDocument();
   });

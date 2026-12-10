@@ -49,7 +49,7 @@ class MockriftResourcesTests {
 
   @Autowired Environment env;
   @Autowired JdbcTemplate jdbc;
-  @Autowired dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listener;
+  @Autowired dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder listener;
   @Autowired dev.mockrift.mocks.StateMachine machine;
   @Autowired dev.mockrift.mocks.SessionSweeper sweeper;
 

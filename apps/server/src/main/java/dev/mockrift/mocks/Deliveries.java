@@ -2,9 +2,9 @@ package dev.mockrift.mocks;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.mockrift.simulation.delivery.CallbackClient;
-import dev.mockrift.simulation.delivery.CallbackSigner;
-import dev.mockrift.simulation.delivery.SendResult;
+import dev.mockrift.outbound.CallbackClient;
+import dev.mockrift.outbound.CallbackSigner;
+import dev.mockrift.outbound.SendResult;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;

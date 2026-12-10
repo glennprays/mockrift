@@ -8,7 +8,7 @@ import dev.mockrift.mocks.MockExport;
 import dev.mockrift.mocks.MockService;
 import dev.mockrift.mocks.MockSessions;
 import dev.mockrift.mocks.MockSnapshots;
-import dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder;
+import dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.time.OffsetDateTime;

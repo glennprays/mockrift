@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { Select } from "@/components/ui/combo";
 import { errorText, methodClass, slugify } from "@/lib/format";
 import { analyzeImport, applyImport, fetchMock, listMocks, type ImportAnalyzed, type ImportRow, type ImportApplied } from "@/lib/v2";
 import { SecretOnce } from "@/shell/SecretOnce";
@@ -24,6 +24,7 @@ export function ImportTabView({ tab }: { tab: ImportTab }) {
   const [on, setOn] = React.useState<Record<string, boolean>>({});
   const [replace, setReplace] = React.useState<Record<string, boolean>>({});
   const [done, setDone] = React.useState<ImportApplied | null>(null);
+  const fileInput = React.useRef<HTMLInputElement>(null);
 
   const mocks = useQuery({ queryKey: ["v2", "mocks"], queryFn: ({ signal }) => listMocks(signal) });
   const existing = useQuery({ queryKey: ["v2", "mock", target], queryFn: ({ signal }) => fetchMock(target, signal), enabled: target !== NEW });
@@ -74,10 +75,11 @@ export function ImportTabView({ tab }: { tab: ImportTab }) {
       <section className="grid max-w-[820px] gap-2" aria-labelledby="imp-source">
         <h2 id="imp-source" className="font-semibold">1. Source</h2>
         <p className="text-muted">An OpenAPI 3 document or a Postman collection v2.1. Drop a file, paste its contents, or give a URL.</p>
-        <label className="grid gap-1">
+        <div className="grid justify-items-start gap-1">
           <span className="text-small text-muted">File</span>
-          <input type="file" accept=".json,.yaml,.yml,application/json" aria-label="Choose a file" onChange={(e) => void onFile(e.target.files?.[0])} className="text-ui text-muted" />
-        </label>
+          <Button onClick={() => fileInput.current?.click()}>Choose a file</Button>
+          <input ref={fileInput} type="file" accept=".json,.yaml,.yml,application/json" aria-label="Document file" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+        </div>
         <label className="grid gap-1">
           <span className="text-small text-muted">Contents</span>
           <textarea
@@ -159,24 +161,18 @@ export function ImportTabView({ tab }: { tab: ImportTab }) {
       {analyzed && (
         <section className="grid max-w-[820px] gap-2" aria-labelledby="imp-where">
           <h2 id="imp-where" className="font-semibold">3. Where</h2>
-          <label className="grid max-w-[360px] gap-1">
+          <div className="grid max-w-[360px] gap-1">
             <span className="text-small text-muted">Mock</span>
             <Select
+              label="Where to import"
               value={target}
-              aria-label="Where to import"
-              onChange={(e) => {
-                setTarget(e.target.value);
-                if (text.trim() !== "" || url.trim() !== "") readSource(e.target.value);
+              options={[{ value: NEW, label: "A new mock" }, ...(mocks.data?.items ?? []).map((m) => ({ value: m.id, label: m.name }))]}
+              onChange={(v) => {
+                setTarget(v);
+                if (text.trim() !== "" || url.trim() !== "") readSource(v);
               }}
-            >
-              <option value={NEW}>A new mock</option>
-              {(mocks.data?.items ?? []).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-          </label>
+            />
+          </div>
           {target === NEW ? (
             <label className="grid max-w-[360px] gap-1">
               <span className="text-small text-muted">Name of the new mock</span>

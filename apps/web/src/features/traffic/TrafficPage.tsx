@@ -2,7 +2,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
+import { Select } from "@/components/ui/combo";
 import { fetchTraffic, listMocks, type TrafficKind, type TrafficPageData, type TrafficRow } from "@/lib/v2";
 import { PageFrame } from "@/shell/PageFrame";
 import { rowId, TrafficFeed } from "./TrafficFeed";
@@ -40,26 +40,38 @@ export function TrafficPage() {
   return (
     <PageFrame title="Traffic" intro={`Calls, state changes and webhooks across all mocks, newest first.${hours ? ` Kept for ${hours >= 48 ? `${Math.round(hours / 24)} days` : `${hours} hours`}.` : ""}`}>
       <div className="mb-3 flex flex-wrap gap-1.5">
-        <label className="sr-only" htmlFor="traffic-mock">Mock</label>
-        <Select id="traffic-mock" value={mockId} onChange={(e) => { setMockId(e.target.value); setSession("all"); reset(); }}>
-          <option value="all">All mocks</option>
-          {(mocks.data?.items ?? []).map((m) => (
-            <option key={m.id} value={m.id}>{m.name}</option>
-          ))}
-        </Select>
-        <label className="sr-only" htmlFor="traffic-kind">Kind</label>
-        <Select id="traffic-kind" value={kind} onChange={(e) => { setKind(e.target.value as TrafficKind); reset(); }} disabled={unmatched}>
-          {KINDS.map((k) => (
-            <option key={k.value} value={k.value}>{k.label}</option>
-          ))}
-        </Select>
-        <label className="sr-only" htmlFor="traffic-session">Session</label>
-        <Select id="traffic-session" value={session} onChange={(e) => { setSession(e.target.value); reset(); }}>
-          <option value="all">All sessions</option>
-          {sessions.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </Select>
+        <Select
+          label="Mock"
+          className="w-44"
+          value={mockId}
+          options={[{ value: "all", label: "All mocks" }, ...(mocks.data?.items ?? []).map((m) => ({ value: m.id, label: m.name }))]}
+          onChange={(v) => {
+            setMockId(v);
+            setSession("all");
+            reset();
+          }}
+        />
+        <Select
+          label="Kind"
+          className="w-40"
+          value={kind}
+          disabled={unmatched}
+          options={KINDS}
+          onChange={(v) => {
+            setKind(v as TrafficKind);
+            reset();
+          }}
+        />
+        <Select
+          label="Session"
+          className="w-44"
+          value={session}
+          options={[{ value: "all", label: "All sessions" }, ...sessions.map((x) => ({ value: x, label: x }))]}
+          onChange={(v) => {
+            setSession(v);
+            reset();
+          }}
+        />
         <Button aria-pressed={unmatched} variant={unmatched ? "default" : "secondary"} onClick={() => { setUnmatched((v) => !v); reset(); }}>
           Unmatched only
         </Button>
