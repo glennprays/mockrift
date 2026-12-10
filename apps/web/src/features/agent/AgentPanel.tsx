@@ -7,22 +7,25 @@ import {
   decideAgentAction,
   fetchAgentConversation,
   fetchAiModels,
-  fetchSandbox,
   sendAgentMessage,
   type AgentConversationDetail,
   type AgentEffort,
   type AgentMessage,
+  type AgentProposal,
   type AgentTurn,
   type AiModel,
   type PendingAction,
 } from "@/lib/api";
+import { listMocks, type EndpointItem, type ResourceItem, type ScenarioItem } from "@/lib/v2";
+import { useWorkspace } from "@/shell/workspace";
 import { errorText } from "@/lib/format";
 import { MODELS_KEY, useAiConfig } from "@/features/settings/ai-config";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/combo";
 import { ActionList } from "./ActionList";
 
-const storageKey = (mockId: string) => `mockrift.agent.${mockId}`;
+/** The conversation of a mock is remembered per mock; the one with no mock is remembered under "new". */
+const storageKey = (mockId: string | null) => `mockrift.agent.${mockId ?? "new"}`;
 const EFFORTS = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
@@ -35,7 +38,7 @@ function mergeMessages(a: AgentMessage[], b: AgentMessage[]): AgentMessage[] {
   return [...bySeq.values()].sort((x, y) => x.seq - y.seq);
 }
 
-function remembered(mockId: string): string | null {
+function remembered(mockId: string | null): string | null {
   try {
     return sessionStorage.getItem(storageKey(mockId));
   } catch {
@@ -43,7 +46,7 @@ function remembered(mockId: string): string | null {
   }
 }
 
-function remember(mockId: string, id: string | null) {
+function remember(mockId: string | null, id: string | null) {
   try {
     if (id) sessionStorage.setItem(storageKey(mockId), id);
     else sessionStorage.removeItem(storageKey(mockId));
@@ -52,35 +55,20 @@ function remember(mockId: string, id: string | null) {
   }
 }
 
-/** Server state a decided or finished action leaves behind; these screens refetch after an action ran. */
-function invalidateAfterAction(queryClient: ReturnType<typeof useQueryClient>, mockId: string) {
-  for (const queryKey of [
-    ["revisions", mockId],
-    ["revision", mockId],
-    ["sandbox", mockId],
-    ["sandboxes"],
-    ["faults"],
-    ["active-run", mockId],
-    ["instances", mockId],
-    ["deliveries", mockId],
-    ["traffic"],
-  ]) {
-    void queryClient.invalidateQueries({ queryKey });
-  }
+/** Server state a finished action leaves behind; these screens refetch after an action ran. */
+function invalidateAfterAction(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ["v2"] });
 }
 
 /**
- * Agent panel scoped to the open mock. Reading is free; every change asks here first unless Settings allows it.
- * Nothing in a card is shown as done until the server says so.
+ * Agent panel scoped to the mock of the active tab. Reading is free and changes to the mock open as unsaved tabs;
+ * runtime actions ask here first unless Settings allows them. Nothing in a card is shown as done until the server says so.
  */
 export function AgentPanel({ mockId }: { mockId?: string }) {
-  const mock = useQuery({
-    queryKey: ["sandbox", mockId],
-    queryFn: ({ signal }) => fetchSandbox(mockId!, signal),
-    enabled: mockId != null,
-  });
+  const mocks = useQuery({ queryKey: ["v2", "mocks"], queryFn: ({ signal }) => listMocks(signal), enabled: mockId != null });
   const ai = useAiConfig();
-  const name = mock.data?.name;
+  const name = mockId ? mocks.data?.items.find((m) => m.id === mockId)?.name : undefined;
+  const scoped = mockId != null && name !== undefined;
 
   return (
     <aside className="w-agent flex flex-col overflow-hidden border-l border-line bg-side" aria-label="Agent">
@@ -88,14 +76,16 @@ export function AgentPanel({ mockId }: { mockId?: string }) {
         <b className="mr-auto font-semibold">Agent</b>
         {name && <span className="text-muted">{name}</span>}
       </div>
-      {name && mockId ? (
+      {scoped ? (
         <p className="m-3 mb-0 rounded-base border border-line px-2.5 py-2 text-muted" data-testid="agent-scope">
-          <b className="font-medium text-ink">Scope: {name}.</b> Reads its definition, draft changes, traffic, webhooks and state, and nothing from other
-          mocks. Asks before it edits the draft, switches or creates a fault, sends a test call, publishes or resets state.
+          <b className="font-medium text-ink">Scope: {name}.</b> Reads its definition, data, traffic and webhooks, and nothing from other mocks. Changes
+          to the mock open as unsaved tabs for you to Send and Save. Asks before it turns a scenario on for everyone, resets data, or sends a test call or
+          webhook.
         </p>
       ) : (
         <p className="m-3 mb-0 rounded-base border border-line px-2.5 py-2 text-muted" data-testid="agent-scope">
-          <b className="font-medium text-ink">No mock open.</b> Open a mock to give the agent its scope.
+          <b className="font-medium text-ink">No mock open.</b> Describe what you need and the agent drafts a mock as unsaved tabs. It cannot read or change
+          any mock yet.
         </p>
       )}
       {ai.isLoading ? null : !ai.anyConnected ? (
@@ -106,16 +96,39 @@ export function AgentPanel({ mockId }: { mockId?: string }) {
           </Link>{" "}
           to use the agent. Everything else works without it.
         </p>
-      ) : name && mockId ? (
-        <Conversation key={mockId} mockId={mockId} />
-      ) : null}
+      ) : mockId != null && !scoped ? null : (
+        <Conversation key={scoped ? mockId : "new"} mockId={scoped ? mockId : null} />
+      )}
     </aside>
   );
 }
 
-function Conversation({ mockId }: { mockId: string }) {
+/** One proposal becomes unsaved tabs; each item says it was added by the agent and starts dirty. */
+function useOpenProposals() {
+  const workspace = useWorkspace();
+  return React.useCallback(
+    (mockId: string | null, proposal: AgentProposal) => {
+      for (const p of proposal.items) {
+        const itemId = p.id ?? null;
+        const note = { kind: "agent" as const, text: "Added by the agent. Not saved yet." };
+        if (p.kind === "endpoint") {
+          workspace.openEndpoint({ mockId, itemId, item: p.item as unknown as EndpointItem, base: proposal.baseRevision, note, unsaved: true, fresh: true });
+        } else if (p.kind === "resource" && mockId !== null) {
+          workspace.openResource({ mockId, itemId, item: p.item as unknown as ResourceItem, base: proposal.baseRevision, note, unsaved: true, fresh: true });
+        } else if (p.kind === "scenario" && mockId !== null) {
+          workspace.openScenario({ mockId, itemId, item: p.item as unknown as ScenarioItem, base: proposal.baseRevision, note, unsaved: true, fresh: true });
+        }
+      }
+    },
+    [workspace],
+  );
+}
+
+function Conversation({ mockId }: { mockId: string | null }) {
   const queryClient = useQueryClient();
   const ai = useAiConfig();
+  const openProposal = useOpenProposals();
+  const opened = React.useRef<Set<string>>(new Set());
   const models = useQuery({ queryKey: MODELS_KEY, queryFn: ({ signal }) => fetchAiModels(signal) });
   const [conversationId, setConversationId] = React.useState<string | null>(() => remembered(mockId));
   const [choice, setChoice] = React.useState<{ model?: string; effort?: AgentEffort | null }>({});
@@ -160,11 +173,20 @@ function Conversation({ mockId }: { mockId: string }) {
       conversation: turn.conversation,
       messages: mergeMessages(prev?.messages ?? [], turn.messages),
       pending: turn.pending,
+      proposals: turn.proposals,
     }));
     setLastStop({ stopped: turn.stopped, notice: turn.notice ?? null });
     if (!turn.pending.some((a) => a.status === "pending")) setOneByOne(false);
     if (turn.pending.some((a) => a.status === "done") || turn.messages.some((m) => m.role === "action")) {
-      invalidateAfterAction(queryClient, mockId);
+      invalidateAfterAction(queryClient);
+    }
+    // Each proposal opens its tabs once, in this browser: a reload shows the card again but does not reopen them.
+    for (const p of turn.proposals) {
+      if (!opened.current.has(p.id) && !openedBefore(p.id)) {
+        opened.current.add(p.id);
+        markOpened(p.id);
+        openProposal(mockId, p);
+      }
     }
   }
 
@@ -183,6 +205,7 @@ function Conversation({ mockId }: { mockId: string }) {
           conversation: created,
           messages: [],
           pending: [],
+          proposals: [],
         });
         remember(mockId, id);
         setConversationId(id);
@@ -240,7 +263,11 @@ function Conversation({ mockId }: { mockId: string }) {
     <>
       <div ref={scroller} className="flex flex-1 flex-col gap-3 overflow-auto p-3" data-testid="agent-conversation" aria-live="polite">
         {messages.length === 0 && actions.length === 0 && (
-          <p className="text-muted">Ask about this mock, or ask for a change. You approve every change before it happens.</p>
+          <p className="text-muted">
+            {mockId === null
+              ? "Describe the API you want to mock. The agent drafts it as unsaved tabs; you Send, edit and Save."
+              : "Ask about this mock, or ask for a change. Changes open as unsaved tabs; runtime actions wait for you."}
+          </p>
         )}
         {messages.map((m) => (
           <div
@@ -256,6 +283,9 @@ function Conversation({ mockId }: { mockId: string }) {
           >
             {m.text}
           </div>
+        ))}
+        {(view?.proposals ?? []).map((p) => (
+          <ProposalCard key={p.id} proposal={p} onOpen={() => openProposal(mockId, p)} canOpen={mockId !== null || p.items.some((i) => i.kind === "endpoint")} />
         ))}
         <ActionList
           actions={actions}
@@ -346,6 +376,51 @@ function Conversation({ mockId }: { mockId: string }) {
         </Button>
       </form>
     </>
+  );
+}
+
+const OPENED_KEY = "mockrift.agent.opened";
+
+function openedBefore(id: string): boolean {
+  try {
+    return (JSON.parse(sessionStorage.getItem(OPENED_KEY) ?? "[]") as string[]).includes(id);
+  } catch {
+    return false;
+  }
+}
+
+function markOpened(id: string) {
+  try {
+    const ids = (JSON.parse(sessionStorage.getItem(OPENED_KEY) ?? "[]") as string[]).slice(-50);
+    sessionStorage.setItem(OPENED_KEY, JSON.stringify([...ids, id]));
+  } catch {
+    /* storage unavailable: a reload may open the tabs a second time */
+  }
+}
+
+/** What the agent proposed, in words, with the problems the validator found. The tabs hold the real editing. */
+function ProposalCard({ proposal, onOpen, canOpen }: { proposal: AgentProposal; onOpen: () => void; canOpen: boolean }) {
+  return (
+    <section className="grid gap-1.5 rounded-base border border-line border-l-2 border-l-accent-line p-2.5" aria-label="Proposed changes" data-testid="proposal-card">
+      <b className="font-medium">The agent proposed {proposal.items.length} item{proposal.items.length === 1 ? "" : "s"}. Nothing is saved.</b>
+      <ul className="grid gap-1">
+        {proposal.items.map((p, i) => {
+          const item = p.item as { name?: string; method?: string; path?: string };
+          const label = p.kind === "endpoint" && item.method ? `${item.method} ${item.path ?? ""}` : (item.name ?? p.kind);
+          return (
+            <li key={i}>
+              <span className="text-muted">{p.id ? "Changes" : "New"} {p.kind}:</span> <span className="font-mono text-mono">{label}</span>
+              {p.problems.length > 0 && <span className="block text-del">{p.problems.map((x) => x.message).join(" ")}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      <div>
+        <Button size="sm" onClick={onOpen} disabled={!canOpen}>
+          Open as tabs
+        </Button>
+      </div>
+    </section>
   );
 }
 

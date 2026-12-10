@@ -419,6 +419,12 @@ public class MockService {
     return copy;
   }
 
+  /** The items of a mock as the validator sees them (copies); empty for no mock. Used to check proposals without writing. */
+  public ItemValidator.Context validationContext(UUID mockId) {
+    return mockId == null ? new ItemValidator.Context(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>())
+        : context(load(mockId, false));
+  }
+
   /** Validates an unsaved endpoint against a mock's other items without writing; mockId null means no mock yet. */
   public ItemValidator.Result validateDraftEndpoint(UUID mockId, JsonNode raw, String existingId) {
     String id = existingId != null && ItemValidator.validUuid(existingId) ? existingId : UUID.randomUUID().toString();

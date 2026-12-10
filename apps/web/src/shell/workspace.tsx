@@ -32,6 +32,7 @@ export type ResourceTab = {
   draft: ResourceItem;
   saved: ResourceItem | null;
   base: number;
+  note?: { kind: "agent"; text: string };
 };
 
 export type ScenarioTab = {
@@ -42,6 +43,7 @@ export type ScenarioTab = {
   draft: ScenarioItem;
   saved: ScenarioItem | null;
   base: number;
+  note?: { kind: "agent"; text: string };
 };
 
 export type MockTab = { id: string; kind: "mock"; mockId: string; itemId: null; section?: "overview" | "webhooks" | "sessions" | "history" };
@@ -55,7 +57,8 @@ type State = { tabs: Tab[]; active: string | null };
 
 
 type Ctx = State & {
-  openEndpoint: (init: { mockId: string | null; itemId: string | null; item: EndpointItem; base: number; note?: EndpointTab["note"]; unsaved?: boolean }) => string;
+  /** {@code unsaved} starts the tab dirty (a proposal); {@code fresh} never reuses a tab that is already open for the item. */
+  openEndpoint: (init: { mockId: string | null; itemId: string | null; item: EndpointItem; base: number; note?: EndpointTab["note"]; unsaved?: boolean; fresh?: boolean }) => string;
   newEndpoint: (seed?: Partial<EndpointItem>, note?: EndpointTab["note"]) => string;
   openMock: (mockId: string, section?: MockTab["section"]) => string;
   /** Counts requests to show the agent panel and focus its composer; the shell reacts to every change. */
@@ -63,11 +66,11 @@ type Ctx = State & {
   focusAgent: () => void;
   /** Opens the Import tab, or brings the open one forward. */
   openImport: (mockId?: string | null) => string;
-  openScenario: (init: { mockId: string; itemId: string | null; item: ScenarioItem; base: number }) => string;
+  openScenario: (init: { mockId: string; itemId: string | null; item: ScenarioItem; base: number; note?: ScenarioTab["note"]; unsaved?: boolean; fresh?: boolean }) => string;
   newScenario: (mockId: string, base: number) => string;
   updateScenario: (id: string, update: (draft: ScenarioItem) => ScenarioItem) => void;
   markScenarioSaved: (id: string, saved: { itemId: string; item: ScenarioItem; base: number }) => void;
-  openResource: (init: { mockId: string; itemId: string | null; item: ResourceItem; base: number }) => string;
+  openResource: (init: { mockId: string; itemId: string | null; item: ResourceItem; base: number; note?: ResourceTab["note"]; unsaved?: boolean; fresh?: boolean }) => string;
   newResource: (mockId: string, base: number) => string;
   updateResource: (id: string, update: (draft: ResourceItem) => ResourceItem) => void;
   markResourceSaved: (id: string, saved: { itemId: string; item: ResourceItem; base: number }) => void;
@@ -120,10 +123,10 @@ function normalizeScenario(item: ScenarioItem | null): string {
 export function isDirtyTab(tab: Tab): boolean {
   if (tab.kind === "mock" || tab.kind === "import") return false;
   if (tab.kind === "scenario") {
-    return tab.itemId === null ? normalizeScenario(tab.draft) !== normalizeScenario(blankScenario()) : normalizeScenario(tab.draft) !== normalizeScenario(tab.saved);
+    return tab.itemId === null ? tab.note?.kind === "agent" || normalizeScenario(tab.draft) !== normalizeScenario(blankScenario()) : normalizeScenario(tab.draft) !== normalizeScenario(tab.saved);
   }
   if (tab.kind === "resource") {
-    return tab.itemId === null ? normalizeResource(tab.draft) !== normalizeResource(blankResource()) : normalizeResource(tab.draft) !== normalizeResource(tab.saved);
+    return tab.itemId === null ? tab.note?.kind === "agent" || normalizeResource(tab.draft) !== normalizeResource(blankResource()) : normalizeResource(tab.draft) !== normalizeResource(tab.saved);
   }
   if (tab.itemId === null) return normalize(tab.draft) !== normalize(blankEndpoint()) || tab.note?.kind === "agent";
   return normalize(tab.draft) !== normalize(tab.saved);
@@ -154,10 +157,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [state]);
 
   const value = React.useMemo<Ctx>(() => {
-    const openEndpoint: Ctx["openEndpoint"] = ({ mockId, itemId, item, base, note, unsaved }) => {
+    const openEndpoint: Ctx["openEndpoint"] = ({ mockId, itemId, item, base, note, unsaved, fresh }) => {
       let id = "";
       setState((s) => {
-        const existing = itemId === null ? undefined : s.tabs.find((t) => t.kind === "endpoint" && t.mockId === mockId && t.itemId === itemId);
+        const existing = itemId === null || fresh ? undefined : s.tabs.find((t) => t.kind === "endpoint" && t.mockId === mockId && t.itemId === itemId);
         if (existing) {
           id = existing.id;
           return { ...s, active: existing.id };
@@ -205,16 +208,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         });
         return id;
       },
-      openScenario: ({ mockId, itemId, item, base }) => {
+      openScenario: ({ mockId, itemId, item, base, note, unsaved, fresh }) => {
         let id = "";
         setState((s) => {
-          const existing = itemId === null ? undefined : s.tabs.find((t) => t.kind === "scenario" && t.mockId === mockId && t.itemId === itemId);
+          const existing = itemId === null || fresh ? undefined : s.tabs.find((t) => t.kind === "scenario" && t.mockId === mockId && t.itemId === itemId);
           if (existing) {
             id = existing.id;
             return { ...s, active: existing.id };
           }
           id = newId();
-          return { tabs: [...s.tabs, { id, kind: "scenario", mockId, itemId, draft: item, saved: item, base }], active: id };
+          return { tabs: [...s.tabs, { id, kind: "scenario", mockId, itemId, draft: item, saved: unsaved ? null : item, base, note }], active: id };
         });
         return id;
       },
@@ -228,18 +231,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       markScenarioSaved: (id, saved) =>
         setState((s) => ({
           ...s,
-          tabs: s.tabs.map((t) => (t.id === id && t.kind === "scenario" ? { ...t, itemId: saved.itemId, draft: saved.item, saved: saved.item, base: saved.base } : t)),
+          tabs: s.tabs.map((t) => (t.id === id && t.kind === "scenario" ? { ...t, itemId: saved.itemId, draft: saved.item, saved: saved.item, base: saved.base, note: undefined } : t)),
         })),
-      openResource: ({ mockId, itemId, item, base }) => {
+      openResource: ({ mockId, itemId, item, base, note, unsaved, fresh }) => {
         let id = "";
         setState((s) => {
-          const existing = itemId === null ? undefined : s.tabs.find((t) => t.kind === "resource" && t.mockId === mockId && t.itemId === itemId);
+          const existing = itemId === null || fresh ? undefined : s.tabs.find((t) => t.kind === "resource" && t.mockId === mockId && t.itemId === itemId);
           if (existing) {
             id = existing.id;
             return { ...s, active: existing.id };
           }
           id = newId();
-          return { tabs: [...s.tabs, { id, kind: "resource", mockId, itemId, draft: item, saved: item, base }], active: id };
+          return { tabs: [...s.tabs, { id, kind: "resource", mockId, itemId, draft: item, saved: unsaved ? null : item, base, note }], active: id };
         });
         return id;
       },
@@ -253,7 +256,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       markResourceSaved: (id, saved) =>
         setState((s) => ({
           ...s,
-          tabs: s.tabs.map((t) => (t.id === id && t.kind === "resource" ? { ...t, itemId: saved.itemId, draft: saved.item, saved: saved.item, base: saved.base } : t)),
+          tabs: s.tabs.map((t) => (t.id === id && t.kind === "resource" ? { ...t, itemId: saved.itemId, draft: saved.item, saved: saved.item, base: saved.base, note: undefined } : t)),
         })),
       activate: (id) => setState((s) => (s.tabs.some((t) => t.id === id) ? { ...s, active: id } : s)),
       closeTab: (id) =>

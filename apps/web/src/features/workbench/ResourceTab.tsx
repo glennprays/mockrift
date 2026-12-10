@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AgentNote } from "./AgentNote";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
@@ -97,6 +98,11 @@ export function ResourceTabView({ tab }: { tab: Tab }) {
             Save
           </Button>
         </div>
+        {tab.note?.kind === "agent" && (
+          <div className="mx-4 mt-2.5">
+            <AgentNote />
+          </div>
+        )}
         <NameField draft={draft} update={update} tabKey={tab.id} />
         <div className="mt-2.5 flex gap-[18px] border-b border-line px-4" role="tablist" aria-label="Resource sections">
           {(["records", "states", "endpoints"] as Sub[]).map((s) => (

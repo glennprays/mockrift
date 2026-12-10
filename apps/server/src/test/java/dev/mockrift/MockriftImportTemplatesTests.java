@@ -140,6 +140,38 @@ class MockriftImportTemplatesTests {
   }
 
   @Test
+  void sendOnAnEndpointThatStoresDataWorksInAFreshPreviewSession() throws Exception {
+    JsonNode started = json(mgmt("POST", "/api/v1/mocks/from-template", "{\"templateId\":\"crud-resource\"}").body());
+    String id = started.path("mock").path("id").asText();
+    JsonNode view = json(mgmt("GET", "/api/v1/mocks/" + id, null).body());
+    JsonNode list = null;
+    for (JsonNode e : view.path("endpoints")) {
+      if (e.path("method").asText().equals("GET") && e.path("path").asText().equals("/items")) {
+        list = e;
+      }
+    }
+    assertThat(list).isNotNull();
+    String body = mapper.writeValueAsString(java.util.Map.of("mockId", id, "endpointId", list.path("id").asText(), "endpoint", mapper.treeToValue(list, Object.class),
+        "request", java.util.Map.of("method", "GET", "path", "/items")));
+    HttpResponse<String> r = mgmt("POST", "/api/v1/preview", body);
+    assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+    assertThat(json(r.body()).path("status").asInt()).isEqualTo(200);
+    assertThat(json(r.body()).path("body").asText()).contains("First item");
+    assertThat(json(r.body()).path("sessionKey").asText()).startsWith("preview-");
+  }
+
+  @Test
+  void serverInfoStatesWhoCanCallWhereWebhooksGoWhatIsBlockedAndRetention() throws Exception {
+    JsonNode info = json(mgmt("GET", "/api/v1/server-info", null).body());
+    assertThat(info.path("callers").asText()).isEqualTo("Only this machine can call mocks.");
+    assertThat(info.path("webhookHosts").toString()).contains("127.0.0.1");
+    assertThat(info.path("blockedRanges").toString()).contains("169.254.169.254");
+    assertThat(info.path("retentionHours").asLong()).isEqualTo(168);
+    assertThat(info.path("listenerBaseUrl").asText()).startsWith("http://");
+    assertThat(info.toString()).doesNotContain("MOCKRIFT_");
+  }
+
+  @Test
   void importAnalyzeProposesResourcesEndpointsAndListsWhatIsUnsupported() throws Exception {
     JsonNode a = json(mgmt("POST", "/api/v1/import/analyze", mapper.writeValueAsString(java.util.Map.of("text", OPENAPI))).body());
     assertThat(a.path("analysis").path("format").asText()).isEqualTo("OpenAPI 3");

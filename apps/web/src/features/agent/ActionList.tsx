@@ -9,33 +9,6 @@ const SETTLED_TEXT: Record<string, string> = {
   done: "Done",
 };
 
-function show(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
-}
-
-/** For edit_draft: the rows the change touches, as they are now and as they would be. */
-function BeforeAfter({ before, after }: { before: Record<string, unknown> | null | undefined; after: Record<string, unknown> | null | undefined }) {
-  const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])];
-  if (keys.length === 0) return null;
-  return (
-    <div className="mt-1.5 grid gap-1.5" data-testid="before-after">
-      {keys.map((k) => (
-        <div key={k}>
-          <div className="font-mono text-mono text-muted">{k}</div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <pre className="max-h-40 overflow-auto rounded-base border border-line p-1.5 font-mono text-mono whitespace-pre-wrap" aria-label={`Before: ${k}`}>
-              {k in (before ?? {}) ? show((before ?? {})[k]) : "Not there yet"}
-            </pre>
-            <pre className="max-h-40 overflow-auto rounded-base border border-line p-1.5 font-mono text-mono whitespace-pre-wrap" aria-label={`After: ${k}`}>
-              {k in (after ?? {}) ? show((after ?? {})[k]) : "Removed"}
-            </pre>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function Outcome({ action }: { action: PendingAction }) {
   const text = SETTLED_TEXT[action.status];
   if (!text) return null;
@@ -75,7 +48,6 @@ export function ActionList({
         {actions.map((a) => (
           <li key={a.id} data-testid={`action-${a.id}`} className="grid gap-1">
             <span>{a.summary}</span>
-            {a.tool === "edit_draft" && <BeforeAfter before={a.before} after={a.after} />}
             {a.status === "pending" ? (
               individually && (
                 <span className="flex gap-1.5">

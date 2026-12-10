@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrafficPage } from "@/features/traffic/TrafficPage";
-import { ReceiverSettings } from "@/features/settings/ReceiverSettings";
+import { ServerSettings } from "@/features/settings/ServerSettings";
 import { WorkspaceProvider, useWorkspace } from "@/shell/workspace";
 
 function json(body: unknown, status = 200) {
@@ -118,18 +118,27 @@ describe("TrafficPage", () => {
   });
 });
 
-describe("ReceiverSettings", () => {
-  it("lists the allowed hosts and says who sets them", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ allowedHosts: ["hooks.staging.test", "localhost"] })));
-    renderWith(<ReceiverSettings />);
-    const list = await screen.findByRole("list", { name: "Allowed receiver hosts" });
-    expect(within(list).getByText("hooks.staging.test")).toBeInTheDocument();
-    expect(screen.getByText(/ask them to add one/)).toBeInTheDocument();
+const INFO = {
+  serverName: "Staging", listenerBaseUrl: "http://mock.test", callers: "Only this machine can call mocks.",
+  webhookHosts: ["hooks.staging.test", "localhost"], blockedRanges: ["Link-local addresses", "Multicast addresses"], retentionHours: 168,
+};
+
+describe("ServerSettings", () => {
+  it("shows the read-only facts and says who sets them", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(INFO)));
+    renderWith(<ServerSettings />);
+    expect(await screen.findByTestId("server-url")).toHaveTextContent("http://mock.test/s/<mock>");
+    expect(screen.getByTestId("server-callers")).toHaveTextContent("Only this machine can call mocks.");
+    expect(screen.getByTestId("server-hosts")).toHaveTextContent("hooks.staging.test, localhost");
+    expect(screen.getByTestId("server-blocked")).toHaveTextContent("Link-local addresses; Multicast addresses");
+    expect(screen.getByTestId("server-retention")).toHaveTextContent("7 days");
+    expect(screen.getByText(/Ask them to change one/)).toBeInTheDocument();
+    expect(screen.queryByText(/MOCKRIFT_/)).toBeNull();
   });
 
-  it("says no webhook can be delivered when the list is empty", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ allowedHosts: [] })));
-    renderWith(<ReceiverSettings />);
+  it("says no webhook can be delivered when no host is allowed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...INFO, webhookHosts: [] })));
+    renderWith(<ServerSettings />);
     expect(await screen.findByText(/no webhook can be delivered/)).toBeInTheDocument();
   });
 });

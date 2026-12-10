@@ -41,7 +41,7 @@ public class ActivityService {
 
   /** Records an action by the current actor (see {@link ActorContext}). */
   public void record(String action, UUID mockId, Map<String, ?> details) {
-    record(ActorContext.current(), null, action, mockId, details);
+    record(ActorContext.current(), ActorContext.approvedBy(), action, mockId, details);
   }
 
   public void record(Actor actor, String approvedBy, String action, UUID mockId, Map<String, ?> details) {
@@ -54,7 +54,8 @@ public class ActivityService {
   /** Newest first; {@code before} is the id of the last entry of the previous page. */
   public List<Entry> list(UUID mockId, Long before, int limit) {
     return jdbc.query("SELECT a.id, a.occurred_at, a.actor_kind, a.actor_name, a.approved_by, a.action, "
-            + "a.sandbox_id, s.slug, a.details::text FROM activity a LEFT JOIN sandboxes s ON s.id = a.sandbox_id "
+            + "a.sandbox_id, COALESCE(m.slug, s.slug), a.details::text FROM activity a LEFT JOIN mocks m ON m.id = a.sandbox_id "
+            + "LEFT JOIN sandboxes s ON s.id = a.sandbox_id "
             + "WHERE (?::uuid IS NULL OR a.sandbox_id = ?::uuid) AND (?::bigint IS NULL OR a.id < ?::bigint) "
             + "ORDER BY a.id DESC LIMIT ?",
         (rs, i) -> new Entry(rs.getLong(1), rs.getObject(2, OffsetDateTime.class).toString(), rs.getString(3),

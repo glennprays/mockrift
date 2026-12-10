@@ -105,7 +105,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server name and public base URL of the mock listener */
+        /** Server facts shown read-only in Settings and next to every mock */
         get: operations["getServerInfo"];
         put?: never;
         post?: never;
@@ -1472,12 +1472,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/agent/conversations": {
+    "/api/v1/mocks/{mockId}/agent/conversations": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
             };
             cookie?: never;
         };
@@ -1494,17 +1494,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}": {
+    "/api/v1/mocks/{mockId}/agent/conversations/{conversationId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
                 conversationId: string;
             };
             cookie?: never;
         };
-        /** A conversation with its messages and the actions still waiting for a decision */
+        /** A conversation with its messages, proposals and the actions still waiting for a decision */
         get: operations["getAgentConversation"];
         put?: never;
         post?: never;
@@ -1514,12 +1514,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages": {
+    "/api/v1/mocks/{mockId}/agent/conversations/{conversationId}/messages": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
                 conversationId: string;
             };
             cookie?: never;
@@ -1528,9 +1528,67 @@ export interface paths {
         put?: never;
         /**
          * Send a message and run the turn until it finishes or needs an approval
-         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Act tools never run before a decision (or an explicit allow setting).
+         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Runtime tools never run before a decision (or an explicit allow setting). Proposals write nothing.
          */
         post: operations["sendAgentMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an agent conversation with no mock, to draft a new mock as unsaved tabs
+         * @description It can only propose items; it cannot read or act on any mock.
+         */
+        post: operations["createUnscopedAgentConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** A conversation that has no mock */
+        get: operations["getUnscopedAgentConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a message in a conversation that has no mock */
+        post: operations["sendUnscopedAgentMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2061,14 +2119,14 @@ export interface components {
             kind: "read" | "act";
             /** @enum {string} */
             mode: "ask" | "allow";
-            /** @description Reset state always asks */
+            /** @description False for reads and proposals, which never ask */
             canAllow: boolean;
         };
         AgentConversation: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            mockId: string;
+            mockId?: string | null;
             /** Format: uuid */
             providerId?: string | null;
             model: string;
@@ -2089,29 +2147,43 @@ export interface components {
             /** Format: uuid */
             id: string;
             tool: string;
-            /** @description What the action does */
+            /** @description What the action does, in plain words */
             summary: string;
             arguments?: {
                 [key: string]: unknown;
             };
-            /** @description For edit_draft */
-            before?: {
-                [key: string]: unknown;
-            } | null;
-            /** @description For edit_draft */
-            after?: {
-                [key: string]: unknown;
-            } | null;
             /** @enum {string} */
             status: "pending" | "allowed" | "denied" | "expired" | "failed" | "done";
             result?: string | null;
             /** Format: date-time */
             expiresAt: string;
         };
+        ProposedItem: {
+            /** @enum {string} */
+            kind: "endpoint" | "resource" | "scenario";
+            /** @description The id of the existing item this replaces; null for a new item */
+            id?: string | null;
+            item: {
+                [key: string]: unknown;
+            };
+            /** @description What the validator found; the person fixes these in the tab */
+            problems: {
+                field: string;
+                message: string;
+            }[];
+        };
+        AgentProposal: {
+            /** Format: uuid */
+            id: string;
+            /** @description The mock revision the proposal was checked against, sent as baseRevision when a changed item is saved */
+            baseRevision: number;
+            items: components["schemas"]["ProposedItem"][];
+        };
         AgentTurn: {
             conversation: components["schemas"]["AgentConversation"];
             messages: components["schemas"]["AgentMessage"][];
             pending: components["schemas"]["PendingAction"][];
+            proposals: components["schemas"]["AgentProposal"][];
             /** @enum {string} */
             stopped: "done" | "approval_required" | "limit";
             notice?: string | null;
@@ -2120,6 +2192,7 @@ export interface components {
             conversation: components["schemas"]["AgentConversation"];
             messages: components["schemas"]["AgentMessage"][];
             pending: components["schemas"]["PendingAction"][];
+            proposals: components["schemas"]["AgentProposal"][];
         };
         AiDraftRequest: {
             prompt: string;
@@ -2641,6 +2714,17 @@ export interface operations {
                         serverName: string;
                         /** @description Mock URLs are this value plus /s/{slug}. */
                         listenerBaseUrl: string;
+                        /** @description One sentence on who can reach mocks on the network */
+                        callers: string;
+                        /** @description Hosts webhooks may be sent to; empty means none */
+                        webhookHosts: string[];
+                        /** @description Addresses never callable, whatever the list says */
+                        blockedRanges: string[];
+                        /**
+                         * Format: int64
+                         * @description How long calls, state changes and webhook attempts are kept
+                         */
+                        retentionHours: number;
                     };
                 };
             };
@@ -4918,7 +5002,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
             };
             cookie?: never;
         };
@@ -4953,7 +5037,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
                 conversationId: string;
             };
             cookie?: never;
@@ -4978,7 +5062,96 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What the turn produced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTurn"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["AiProviderFailed"];
+        };
+    };
+    createUnscopedAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    providerId?: string | null;
+                    model?: string | null;
+                    /** @enum {string|null} */
+                    effort?: "low" | "medium" | "high" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The conversation */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getUnscopedAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendUnscopedAgentMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
                 conversationId: string;
             };
             cookie?: never;

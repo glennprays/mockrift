@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AgentNote } from "./AgentNote";
 
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -125,10 +126,7 @@ export function ResponsesEditor({
 
       <div className="grid content-start gap-3 px-4 py-3">
         {fromAgent && (
-          <div className="flex flex-wrap items-center gap-2.5 rounded-base border border-line border-l-2 border-l-accent-line px-3 py-2" data-testid="agent-note">
-            <span>Added by the agent. Not saved yet.</span>
-            <span className="text-muted">Send to try it, then Save.</span>
-          </div>
+          <AgentNote>Send to try it, then Save.</AgentNote>
         )}
         <div className="max-w-[760px] rounded-base border border-line px-2.5 py-2">
           <span className="text-muted">Used when</span>{" "}

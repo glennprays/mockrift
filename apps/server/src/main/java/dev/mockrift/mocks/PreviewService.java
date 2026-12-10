@@ -23,8 +23,10 @@ public class PreviewService {
   private final MockSnapshots snapshots;
   private final Evaluator evaluator;
   private final CallLog callLog;
+  private final SessionRegistry sessions;
 
-  public PreviewService(MockService mocks, MockSnapshots snapshots, Evaluator evaluator, CallLog callLog) {
+  public PreviewService(MockService mocks, MockSnapshots snapshots, Evaluator evaluator, CallLog callLog, SessionRegistry sessions) {
+    this.sessions = sessions;
     this.mocks = mocks;
     this.snapshots = snapshots;
     this.evaluator = evaluator;
@@ -53,6 +55,9 @@ public class PreviewService {
       throw MockService.validation(new FieldError("path", e.getMessage() + "."));
     }
     String sessionKey = "preview-" + owner;
+    if (mockId != null) {
+      sessions.touch(mockId, sessionKey); // data endpoints store records per session, which needs the session row
+    }
     long t0 = System.nanoTime();
     CallOutcome outcome = evaluator.evaluate(withDraft, request, sessionKey);
     int elapsed = (int) ((System.nanoTime() - t0) / 1_000_000) + outcome.delayMs();
@@ -60,6 +65,19 @@ public class PreviewService {
       callLog.record(mockId, sessionKey, request, outcome, elapsed, true, revision);
     }
     return new Result(outcome, sessionKey, revision, elapsed);
+  }
+
+  /**
+   * Sends a call to the saved mock as a test, the way a caller would, in a named session, and logs it as a preview.
+   * Used by the agent for approved test calls: the same evaluation and log as a real call, never an unsaved endpoint.
+   */
+  public Result sendSaved(UUID mockId, CompiledMock saved, CallRequest request, String sessionKey) {
+    sessions.touch(mockId, sessionKey);
+    long t0 = System.nanoTime();
+    CallOutcome outcome = evaluator.evaluate(saved, request, sessionKey);
+    int elapsed = (int) ((System.nanoTime() - t0) / 1_000_000) + outcome.delayMs();
+    callLog.record(mockId, sessionKey, request, outcome, elapsed, true, saved.revision());
+    return new Result(outcome, sessionKey, saved.revision(), elapsed);
   }
 
   /** A short stable key for a caller; the input is never stored or shown. */

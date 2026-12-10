@@ -201,7 +201,7 @@ paths:
           $ref: '#/components/responses/NotFound'
   /api/v1/server-info:
     get:
-      summary: Server name and public base URL of the mock listener
+      summary: Server facts shown read-only in Settings and next to every mock
       operationId: getServerInfo
       responses:
         '200':
@@ -210,13 +210,28 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [serverName, listenerBaseUrl]
+                required: [serverName, listenerBaseUrl, callers, webhookHosts, blockedRanges, retentionHours]
                 properties:
                   serverName:
                     type: string
                   listenerBaseUrl:
                     type: string
                     description: Mock URLs are this value plus /s/{slug}.
+                  callers:
+                    type: string
+                    description: One sentence on who can reach mocks on the network
+                  webhookHosts:
+                    type: array
+                    description: Hosts webhooks may be sent to; empty means none
+                    items: {type: string}
+                  blockedRanges:
+                    type: array
+                    description: Addresses never callable, whatever the list says
+                    items: {type: string}
+                  retentionHours:
+                    type: integer
+                    format: int64
+                    description: How long calls, state changes and webhook attempts are kept
         '401':
           $ref: '#/components/responses/Unauthorized'
   /api/v1/templates:
@@ -2242,9 +2257,9 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/agent/conversations:
+  /api/v1/mocks/{mockId}/agent/conversations:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/MockId'
     post:
       summary: Start an agent conversation scoped to this mock
       description: Provider, model and effort default to the stored defaults; the conversation remembers them.
@@ -2272,15 +2287,15 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}:
+  /api/v1/mocks/{mockId}/agent/conversations/{conversationId}:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/MockId'
       - name: conversationId
         in: path
         required: true
         schema: {type: string, format: uuid}
     get:
-      summary: A conversation with its messages and the actions still waiting for a decision
+      summary: A conversation with its messages, proposals and the actions still waiting for a decision
       operationId: getAgentConversation
       responses:
         '401':
@@ -2293,9 +2308,9 @@ paths:
                 $ref: '#/components/schemas/AgentConversationDetail'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages:
+  /api/v1/mocks/{mockId}/agent/conversations/{conversationId}/messages:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/MockId'
       - name: conversationId
         in: path
         required: true
@@ -2304,8 +2319,89 @@ paths:
       summary: Send a message and run the turn until it finishes or needs an approval
       description: >-
         Synchronous: the response is returned when the turn ends or pauses for approval, not streamed.
-        Act tools never run before a decision (or an explicit allow setting).
+        Runtime tools never run before a decision (or an explicit allow setting). Proposals write nothing.
       operationId: sendAgentMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, maxLength: 8000}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: What the turn produced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurn'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/agent/conversations:
+    post:
+      summary: Start an agent conversation with no mock, to draft a new mock as unsaved tabs
+      description: It can only propose items; it cannot read or act on any mock.
+      operationId: createUnscopedAgentConversation
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                providerId: {type: string, format: uuid, nullable: true}
+                model: {type: string, nullable: true}
+                effort: {type: string, enum: [low, medium, high], nullable: true}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversation'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/agent/conversations/{conversationId}:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: A conversation that has no mock
+      operationId: getUnscopedAgentConversation
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/agent/conversations/{conversationId}/messages:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Send a message in a conversation that has no mock
+      operationId: sendUnscopedAgentMessage
       requestBody:
         required: true
         content:
@@ -3294,13 +3390,15 @@ components:
         label: {type: string}
         kind: {type: string, enum: [read, act]}
         mode: {type: string, enum: [ask, allow]}
-        canAllow: {type: boolean, description: Reset state always asks}
+        canAllow:
+          type: boolean
+          description: False for reads and proposals, which never ask
     AgentConversation:
       type: object
-      required: [id, mockId, model, createdAt]
+      required: [id, model, createdAt]
       properties:
         id: {type: string, format: uuid}
-        mockId: {type: string, format: uuid}
+        mockId: {type: string, format: uuid, nullable: true}
         providerId: {type: string, format: uuid, nullable: true}
         model: {type: string}
         effort: {type: string, enum: [low, medium, high], nullable: true}
@@ -3319,16 +3417,49 @@ components:
       properties:
         id: {type: string, format: uuid}
         tool: {type: string}
-        summary: {type: string, description: What the action does, in plain words}
+        summary:
+          type: string
+          description: What the action does, in plain words
         arguments: {type: object, additionalProperties: true}
-        before: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows before}
-        after: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows after}
         status: {type: string, enum: [pending, allowed, denied, expired, failed, done]}
         result: {type: string, nullable: true}
         expiresAt: {type: string, format: date-time}
+    ProposedItem:
+      type: object
+      required: [kind, item, problems]
+      properties:
+        kind: {type: string, enum: [endpoint, resource, scenario]}
+        id:
+          type: string
+          nullable: true
+          description: The id of the existing item this replaces; null for a new item
+        item:
+          type: object
+          additionalProperties: true
+        problems:
+          type: array
+          description: What the validator found; the person fixes these in the tab
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string}
+              message: {type: string}
+    AgentProposal:
+      type: object
+      required: [id, baseRevision, items]
+      properties:
+        id: {type: string, format: uuid}
+        baseRevision:
+          type: integer
+          description: The mock revision the proposal was checked against, sent as baseRevision when a changed item is saved
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposedItem'
     AgentTurn:
       type: object
-      required: [conversation, messages, pending, stopped]
+      required: [conversation, messages, pending, proposals, stopped]
       properties:
         conversation:
           $ref: '#/components/schemas/AgentConversation'
@@ -3340,11 +3471,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PendingAction'
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProposal'
         stopped: {type: string, enum: [done, approval_required, limit]}
         notice: {type: string, nullable: true}
     AgentConversationDetail:
       type: object
-      required: [conversation, messages, pending]
+      required: [conversation, messages, pending, proposals]
       properties:
         conversation:
           $ref: '#/components/schemas/AgentConversation'
@@ -3356,6 +3491,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PendingAction'
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProposal'
     AiDraftRequest:
       type: object
       required: [prompt]

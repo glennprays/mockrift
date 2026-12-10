@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AgentNote } from "./AgentNote";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
@@ -99,6 +100,7 @@ export function ScenarioTabView({ tab }: { tab: Tab }) {
         </div>
         <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
           <div className="grid max-w-[900px] gap-3">
+            {tab.note?.kind === "agent" && <AgentNote />}
             <Header draft={draft} update={update} slugEdited={slugEdited} setSlugEdited={setSlugEdited} tabKey={tab.id} />
             {tab.itemId !== null && <Everyone tab={tab} />}
             <Effects draft={draft} update={update} view={view.data} />

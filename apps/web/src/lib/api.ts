@@ -65,6 +65,7 @@ export type AgentConversationDetail = Schemas["AgentConversationDetail"];
 export type AgentMessage = Schemas["AgentMessage"];
 export type PendingAction = Schemas["PendingAction"];
 export type AgentTurn = Schemas["AgentTurn"];
+export type AgentProposal = Schemas["AgentProposal"];
 export type AgentEffort = NonNullable<AiDefaults["effort"]>;
 
 // --- scenario definition types (contracts/scenario-schema.json) ---
@@ -489,30 +490,30 @@ export function setAgentToolSetting(tool: string, mode: "ask" | "allow"): Promis
   return sendJson<AgentToolSetting>("PUT", url("/api/v1/ai/tool-settings/{tool}", { tool }), { mode });
 }
 
+/** A conversation belongs to one mock; with no mock it can only draft new items. */
 export function createAgentConversation(
-  mockId: string,
+  mockId: string | null,
   body: { providerId?: string | null; model?: string | null; effort?: AgentEffort | null } = {},
 ): Promise<AgentConversation> {
-  return sendJson<AgentConversation>("POST", url("/api/v1/sandboxes/{id}/agent/conversations", { id: mockId }), body);
+  return mockId === null
+    ? sendJson<AgentConversation>("POST", url("/api/v1/agent/conversations"), body)
+    : sendJson<AgentConversation>("POST", url("/api/v1/mocks/{mockId}/agent/conversations", { mockId }), body);
 }
 
 export function fetchAgentConversation(
-  mockId: string,
+  mockId: string | null,
   conversationId: string,
   signal?: AbortSignal,
 ): Promise<AgentConversationDetail> {
-  return getJson<AgentConversationDetail>(
-    url("/api/v1/sandboxes/{id}/agent/conversations/{conversationId}", { id: mockId, conversationId }),
-    signal,
-  );
+  return mockId === null
+    ? getJson<AgentConversationDetail>(url("/api/v1/agent/conversations/{conversationId}", { conversationId }), signal)
+    : getJson<AgentConversationDetail>(url("/api/v1/mocks/{mockId}/agent/conversations/{conversationId}", { mockId, conversationId }), signal);
 }
 
-export function sendAgentMessage(mockId: string, conversationId: string, text: string): Promise<AgentTurn> {
-  return sendJson<AgentTurn>(
-    "POST",
-    url("/api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages", { id: mockId, conversationId }),
-    { text },
-  );
+export function sendAgentMessage(mockId: string | null, conversationId: string, text: string): Promise<AgentTurn> {
+  return mockId === null
+    ? sendJson<AgentTurn>("POST", url("/api/v1/agent/conversations/{conversationId}/messages", { conversationId }), { text })
+    : sendJson<AgentTurn>("POST", url("/api/v1/mocks/{mockId}/agent/conversations/{conversationId}/messages", { mockId, conversationId }), { text });
 }
 
 export function decideAgentAction(actionId: string, allow: boolean): Promise<AgentTurn> {
@@ -552,7 +553,14 @@ export type Session = Schemas["Session"];
 export type ApiToken = Schemas["ApiToken"];
 export type ActivityEntry = Schemas["ActivityEntry"];
 export type CreatedSandbox = Schemas["CreatedSandbox"];
-export type ServerInfo = { serverName: string; listenerBaseUrl: string };
+export type ServerInfo = {
+  serverName: string;
+  listenerBaseUrl: string;
+  callers: string;
+  webhookHosts: string[];
+  blockedRanges: string[];
+  retentionHours: number;
+};
 
 /** Restores the session after a reload; also refreshes the in-memory CSRF token. */
 export async function fetchSession(signal?: AbortSignal): Promise<Session> {
@@ -645,6 +653,3 @@ export function createMockFromImport(name: string, content: string) {
   return sendJson<StartedMock>("POST", url("/api/v1/sandboxes/from-import"), { name, content, format: "auto" });
 }
 
-export function fetchReceivers(signal?: AbortSignal): Promise<{ allowedHosts: string[] }> {
-  return getJson(url("/api/v1/receivers"), signal);
-}
