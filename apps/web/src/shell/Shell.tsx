@@ -137,6 +137,7 @@ function MockStatus({ mockId }: { mockId: string }) {
 }
 
 function tabLabel(tab: Tab): { method: string; text: string } {
+  if (tab.kind === "resource") return { method: "", text: tab.draft.name || "New resource" };
   const text = tab.draft.path || tab.draft.name || "Untitled endpoint";
   return { method: tab.draft.method, text: tab.draft.path ? text : "Untitled endpoint" };
 }
@@ -152,7 +153,11 @@ function TabStrip() {
         return (
           <div key={t.id} className={cn("flex flex-none items-center gap-[7px] border-r border-line pr-2 pl-3 whitespace-nowrap", on ? "bg-bg text-ink shadow-[inset_0_-2px_0_var(--mr-accent-line)]" : "text-muted")}>
             <button type="button" role="tab" aria-selected={on} onClick={() => workspace.activate(t.id)} className="flex items-center gap-[7px] self-stretch">
-              <span className={cn("font-mono text-small font-medium", methodClass(method))}>{methodShort(method)}</span>
+              {method ? (
+                <span className={cn("font-mono text-small font-medium", methodClass(method))}>{methodShort(method)}</span>
+              ) : (
+                <span className="font-mono text-small font-medium text-muted">res</span>
+              )}
               {text}
               {dirty && <i className="size-1.5 rounded-[1px] bg-muted" title="Unsaved changes" aria-label="Unsaved changes" />}
             </button>

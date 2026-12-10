@@ -407,6 +407,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mocks/{mockId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create several items as one revision
+         * @description Later items may refer to earlier ones by creating the resource first. Used by CRUD endpoint creation and templates.
+         */
+        post: operations["createMockItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/resources/{resourceId}/crud-endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        /** The CRUD endpoints a resource can offer, with the ones that already exist marked */
+        get: operations["listCrudEndpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Shared data and every session with record count and last use */
+        get: operations["listMockSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/sessions/{key}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** Live records of a resource in a session */
+        get: operations["listSessionRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/sessions/{key}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear a session's records, pending changes and idempotency keys
+         * @description Resetting shared needs confirm true; without it CONFIRM_REQUIRED says how many records go.
+         */
+        post: operations["resetMockSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1820,6 +1924,12 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        MockSession: {
+            key: string;
+            records: number;
+            pending: number;
+            lastUsedAt?: string | null;
+        };
     };
     responses: {
         /** @description Authentication missing or invalid (only when a team password or admin token is configured) */
@@ -2727,6 +2837,163 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    createMockItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** @enum {string} */
+                        kind: "endpoint" | "resource" | "scenario";
+                        item: components["schemas"]["MockItem"];
+                    }[];
+                    confirmReset?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created as one revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCrudEndpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposed endpoints (unsaved definitions) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @enum {string} */
+                            key: "create" | "list" | "read" | "update" | "delete";
+                            exists: boolean;
+                            item: components["schemas"]["MockItem"];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    listMockSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockSession"][];
+                    };
+                };
+            };
+        };
+    };
+    listSessionRecords: {
+        parameters: {
+            query: {
+                resourceId: string;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records; initial data is seeded on first read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    resetMockSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description CONFIRM_REQUIRED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
         };
     };
     getHealth: {

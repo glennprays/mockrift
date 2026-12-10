@@ -72,6 +72,19 @@ public class MockController {
     return Map.of("revision", mocks.delete(mockId, kind, id, confirmReset));
   }
 
+  public record BulkRequest(List<MockService.NewItem> items, Boolean confirmReset) {}
+
+  @PostMapping("/{mockId}/items")
+  public ResponseEntity<MockService.SaveResult> createItems(@PathVariable UUID mockId, @RequestBody BulkRequest req) {
+    return ResponseEntity.status(HttpStatus.CREATED).body(mocks.createMany(mockId, req.items() == null ? List.of() : req.items(), "save",
+        Boolean.TRUE.equals(req.confirmReset())));
+  }
+
+  @GetMapping("/{mockId}/resources/{resourceId}/crud-endpoints")
+  public Map<String, Object> crudEndpoints(@PathVariable UUID mockId, @PathVariable String resourceId) {
+    return Map.of("items", mocks.crudEndpoints(mockId, resourceId));
+  }
+
   @GetMapping("/{mockId}/revisions")
   public Map<String, Object> revisions(@PathVariable UUID mockId, @RequestParam(defaultValue = "50") int limit) {
     return Map.of("items", mocks.revisions(mockId, Math.max(1, Math.min(limit, 200))));

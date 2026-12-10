@@ -760,6 +760,163 @@ paths:
                 $ref: '#/components/schemas/MockCall'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/mocks/{mockId}/items:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    post:
+      summary: Create several items as one revision
+      description: Later items may refer to earlier ones by creating the resource first. Used by CRUD endpoint creation and templates.
+      operationId: createMockItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [kind, item]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [endpoint, resource, scenario]
+                      item:
+                        $ref: '#/components/schemas/MockItem'
+                confirmReset:
+                  type: boolean
+      responses:
+        '201':
+          description: Created as one revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/resources/{resourceId}/crud-endpoints:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: resourceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The CRUD endpoints a resource can offer, with the ones that already exist marked
+      operationId: listCrudEndpoints
+      responses:
+        '200':
+          description: Proposed endpoints (unsaved definitions)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, exists, item]
+                      properties:
+                        key:
+                          type: string
+                          enum: [create, list, read, update, delete]
+                        exists:
+                          type: boolean
+                        item:
+                          $ref: '#/components/schemas/MockItem'
+  /api/v1/mocks/{mockId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Shared data and every session with record count and last use
+      operationId: listMockSessions
+      responses:
+        '200':
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockSession'
+  /api/v1/mocks/{mockId}/sessions/{key}/records:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Live records of a resource in a session
+      operationId: listSessionRecords
+      parameters:
+        - name: resourceId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Records; initial data is seeded on first read
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/v1/mocks/{mockId}/sessions/{key}/reset:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      summary: Clear a session's records, pending changes and idempotency keys
+      description: Resetting shared needs confirm true; without it CONFIRM_REQUIRED says how many records go.
+      operationId: resetMockSession
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        '200':
+          description: Cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '409':
+          description: CONFIRM_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
   /api/v1/health:
     get:
       summary: Liveness probe
@@ -2990,3 +3147,16 @@ components:
         response:
           type: object
           additionalProperties: true
+    MockSession:
+      type: object
+      required: [key, records, pending]
+      properties:
+        key:
+          type: string
+        records:
+          type: integer
+        pending:
+          type: integer
+        lastUsedAt:
+          type: string
+          nullable: true

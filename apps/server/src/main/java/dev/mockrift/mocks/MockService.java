@@ -327,6 +327,37 @@ public class MockService {
     return out;
   }
 
+  public record NewItem(String kind, Object item) {}
+
+  /** Creates several items as one revision (templates, CRUD endpoints, imports); later items may refer to earlier ones. */
+  public SaveResult createMany(UUID mockId, List<NewItem> inputs, String revisionKind, boolean confirmReset) {
+    if (inputs.isEmpty()) {
+      throw ApiException.badRequest("BAD_REQUEST", "Nothing to create.");
+    }
+    return tx.execute(status -> {
+      State s = load(mockId, true);
+      List<Change> changes = new ArrayList<>();
+      for (NewItem in : inputs) {
+        requireKind(in.kind());
+        String id = UUID.randomUUID().toString();
+        JsonNode item = validatedAgainst(s, in.kind(), id, tree(in.item()), changes);
+        changes.add(new Change(in.kind(), id, item));
+      }
+      commit(s, changes, revisionKind, confirmReset, false);
+      return SaveResult.of(null, s.currentRevision, true);
+    });
+  }
+
+  /** The CRUD endpoints a resource can offer, for the checkboxes shown when a resource is created. */
+  public List<Map<String, Object>> crudEndpoints(UUID mockId, String resourceId) {
+    State s = load(mockId, false);
+    Stored res = s.find("resource", resourceId);
+    if (res == null) {
+      throw ApiException.notFound("No such resource.");
+    }
+    return CrudEndpoints.build(resourceId, res.body().path("name").asText(), s.of("endpoint").values().stream().map(Stored::body).toList());
+  }
+
   /** Validates an unsaved endpoint against a mock's other items without writing; mockId null means no mock yet. */
   public ItemValidator.Result validateDraftEndpoint(UUID mockId, JsonNode raw, String existingId) {
     String id = existingId != null && ItemValidator.validUuid(existingId) ? existingId : UUID.randomUUID().toString();
@@ -392,7 +423,7 @@ public class MockService {
     });
   }
 
-  private JsonNode validatedAgainst(State s, String kind, String id, JsonNode body, List<Change> pending) {
+  JsonNode validatedAgainst(State s, String kind, String id, JsonNode body, List<Change> pending) {
     State view = new State();
     view.id = s.id;
     view.mock = s.mock;

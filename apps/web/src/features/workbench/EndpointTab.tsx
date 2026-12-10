@@ -27,6 +27,7 @@ import { isDirtyTab, useWorkspace, type EndpointTab as Tab } from "@/shell/works
 import { useAuth } from "@/shell/auth";
 import { ChangesDialog, ConflictDialog, ResetDialog, SaveToDialog, type ResetDetail } from "./SaveFlow";
 import { ResponsesEditor, statusColor } from "./ResponsesEditor";
+import { DataEditor, IdempotencyEditor } from "./DataEditor";
 import { FieldErrorsProvider, useFieldError } from "./fields";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((m) => ({ value: m, label: m }));
@@ -54,6 +55,7 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
   const [saveError, setSaveError] = React.useState<string | undefined>();
   const [result, setResult] = React.useState<PreviewResult | null>(null);
   const [sendError, setSendError] = React.useState<string | null>(null);
+  const [sub, setSub] = React.useState<"responses" | "data" | "idem">("responses");
   const offline = auth.offline;
   const dirty = isDirtyTab(tab);
 
@@ -246,13 +248,28 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
           {tab.note?.kind === "call" ? tab.note.text : sentence(draft, resources)}
         </p>
 
-        <div className="mt-2.5 flex gap-[18px] border-b border-line px-4" role="tablist" aria-label="Endpoint sections">
-          <SubTab label="Responses" count={draft.responses.length} selected />
+        <div className="mt-2.5 flex gap-[18px] overflow-x-auto border-b border-line px-4" role="tablist" aria-label="Endpoint sections">
+          <SubTab label="Responses" count={draft.responses.length} selected={sub === "responses"} onClick={() => setSub("responses")} />
+          <SubTab label="Data" selected={sub === "data"} onClick={() => setSub("data")} />
+          <SubTab label="Idempotency" selected={sub === "idem"} onClick={() => setSub("idem")} />
         </div>
 
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(170px,38%)]">
           <div className="overflow-auto">
-            <ResponsesEditor endpoint={draft} onChange={update} fromAgent={fromAgent} tabKey={tab.id} />
+            {sub === "responses" && <ResponsesEditor endpoint={draft} onChange={update} fromAgent={fromAgent} tabKey={tab.id} />}
+            {sub === "data" && (
+              <DataEditor
+                endpoint={draft}
+                resources={resources}
+                onChange={update}
+                tabKey={tab.id}
+                onOpenResource={(id) => {
+                  const r = resources.find((x) => x.id === id);
+                  if (r && mockView.data) workspace.openResource({ mockId: tab.mockId!, itemId: id, item: r, base: mockView.data.currentRevision });
+                }}
+              />
+            )}
+            {sub === "idem" && <IdempotencyEditor endpoint={draft} onChange={update} tabKey={tab.id} />}
           </div>
           <div className="grid min-h-0 grid-cols-2 border-t border-line max-[900px]:grid-cols-1">
             <ResultPane result={result} error={sendError} pending={send.isPending} />
@@ -315,9 +332,9 @@ function PathError() {
   ) : null;
 }
 
-function SubTab({ label, count, selected }: { label: string; count?: number; selected?: boolean }) {
+function SubTab({ label, count, selected, onClick }: { label: string; count?: number; selected?: boolean; onClick?: () => void }) {
   return (
-    <button type="button" role="tab" aria-selected={selected} className={cn("-mb-px border-b-2 pb-2", selected ? "border-accent-line text-ink" : "border-transparent text-muted")}>
+    <button type="button" role="tab" aria-selected={selected} onClick={onClick} className={cn("-mb-px border-b-2 pb-2", selected ? "border-accent-line text-ink" : "border-transparent text-muted")}>
       {label}
       {count !== undefined && <small className="ml-1 text-[11px] text-muted">{count}</small>}
     </button>

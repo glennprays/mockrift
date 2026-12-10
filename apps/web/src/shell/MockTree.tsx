@@ -76,7 +76,7 @@ function MockNode({ mock, term, open, onToggle }: { mock: MockSummary; term: str
   }
   const row = (e: EndpointItem, level: string) => {
     const active = workspace.tabs.find((t) => t.id === workspace.active);
-    const on = active?.mockId === mock.id && active.itemId === e.id;
+    const on = active?.kind === "endpoint" && active.mockId === mock.id && active.itemId === e.id;
     return (
       <button key={e.id} type="button" role="treeitem" aria-selected={on} onClick={() => openEndpoint(e)} className={cn("flex w-full items-center gap-[7px] py-[5px] pr-2.5 whitespace-nowrap hover:bg-hover", level, on && "bg-field shadow-[inset_2px_0_0_var(--mr-accent-line)]")}>
         <span className={cn("w-11 flex-none font-mono text-small font-medium", methodClass(e.method))}>{methodShort(e.method)}</span>
@@ -92,17 +92,32 @@ function MockNode({ mock, term, open, onToggle }: { mock: MockSummary; term: str
           {open ? "▾" : "▸"}
         </button>
         <span className="min-w-0 flex-1 truncate text-left">{mock.name}</span>
+        <button
+          type="button"
+          aria-label={`New resource in ${mock.name}`}
+          title="New resource"
+          className="flex-none px-1 text-muted hover:text-ink"
+          onClick={() => workspace.newResource(mock.id, view.data?.currentRevision ?? mock.currentRevision)}
+        >
+          +
+        </button>
         <span className="flex-none text-[11.5px] text-muted">Live, rev {mock.currentRevision}</span>
       </div>
       {open && view.isSuccess && (
         <>
           {resources.map((r) => (
             <React.Fragment key={r.id}>
-              <div className="flex items-center gap-[7px] py-[5px] pr-2.5 pl-[26px]">
+              <button
+                type="button"
+                role="treeitem"
+                aria-selected={workspace.tabs.find((t) => t.id === workspace.active)?.itemId === r.id}
+                onClick={() => workspace.openResource({ mockId: mock.id, itemId: r.id!, item: r, base: view.data!.currentRevision })}
+                className={cn("flex w-full items-center gap-[7px] py-[5px] pr-2.5 pl-[26px] text-left hover:bg-hover", workspace.tabs.find((t) => t.id === workspace.active)?.itemId === r.id && "bg-field shadow-[inset_2px_0_0_var(--mr-accent-line)]")}
+              >
                 <span className="w-2.5 flex-none text-[10px] text-faint">▾</span>
                 <span className="truncate">{r.name}</span>
                 <span className="ml-auto text-[11.5px] text-muted">resource</span>
-              </div>
+              </button>
               {grouped(r).map((e) => row(e, "pl-11"))}
             </React.Fragment>
           ))}

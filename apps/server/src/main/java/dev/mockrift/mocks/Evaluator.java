@@ -23,17 +23,60 @@ public class Evaluator {
   private static final ObjectMapper MAPPER = new ObjectMapper();
   private static final JsonNodeFactory F = JsonNodeFactory.instance;
 
+  private final DataEngine data;
+  private final Idempotency idempotency;
+  private final org.springframework.transaction.support.TransactionTemplate tx;
+
+  public Evaluator(DataEngine data, Idempotency idempotency, org.springframework.transaction.support.TransactionTemplate tx) {
+    this.data = data;
+    this.idempotency = idempotency;
+    this.tx = tx;
+  }
+
+  /** Steps 3 to 7 of BACKEND-FLOW 3: match, idempotency, data effect, response and render; one transaction. */
   public CallOutcome evaluate(CompiledMock mock, CallRequest req, String sessionKey) {
     Optional<CompiledMock.Match> match = mock.match(req.method(), req.path());
     if (match.isEmpty()) {
       return noMatch(mock, req, sessionKey);
     }
     CompiledMock.Endpoint endpoint = match.get().endpoint();
-    Map<String, String> params = match.get().params();
+    boolean touchesData = !"none".equals(endpoint.json().path("data").path("action").asText("none"))
+        || !"off".equals(endpoint.json().path("idempotency").path("mode").asText("off"));
+    if (!touchesData || mock.id() == null || mock.revision() == 0) {
+      return render(mock, endpoint, match.get().params(), req, sessionKey, null);
+    }
+    return tx.execute(status -> render(mock, endpoint, match.get().params(), req, sessionKey, idempotency));
+  }
+
+  private CallOutcome render(CompiledMock mock, CompiledMock.Endpoint endpoint, Map<String, String> params, CallRequest req,
+      String sessionKey, Idempotency idem) {
     JsonNode body = parseBody(req);
-    Templates.Scope scope = new Templates.Scope(req.method(), req.path(), req.headers(), req.query(), body, params, null, null);
+    Idempotency.Decision decision = null;
+    if (idem != null) {
+      decision = idem.check(mock.id(), sessionKey, endpoint.json(), req);
+      if (decision.kind() != Idempotency.Kind.NONE) {
+        return with(decision.outcome(), endpoint.id(), sessionKey);
+      }
+    }
+    Templates.Scope base = new Templates.Scope(req.method(), req.path(), req.headers(), req.query(), body, params, null, null);
     JsonNode response = pick(endpoint.json().path("responses"), req, body, params);
-    return render(endpoint, response, scope, sessionKey, List.of());
+    DataEngine.Applied applied = idem == null ? new DataEngine.Applied(null, null, null)
+        : data.apply(mock, endpoint, params, req, body, sessionKey, base);
+    if (applied.early() != null) {
+      return with(applied.early(), endpoint.id(), sessionKey);
+    }
+    Templates.Scope scope = new Templates.Scope(req.method(), req.path(), req.headers(), req.query(), body, params,
+        applied.record(), applied.records());
+    CallOutcome outcome = render(endpoint, response, scope, sessionKey, List.of());
+    if (idem != null) {
+      idem.store(mock.id(), sessionKey, endpoint.json(), decision, outcome);
+    }
+    return outcome;
+  }
+
+  private static CallOutcome with(CallOutcome o, String endpointId, String sessionKey) {
+    return new CallOutcome(o.status(), o.headers(), o.body(), o.delayMs(), o.fault(), true, endpointId, o.responseId(),
+        o.scenarios(), o.explanation(), sessionKey, o.callId());
   }
 
   /** First response whose rule matches, in list order; otherwise the default (no rule). */

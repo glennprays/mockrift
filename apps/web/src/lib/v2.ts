@@ -195,3 +195,28 @@ export function sentence(ep: EndpointItem, resources: ResourceItem[]): string {
   if (ep.idempotency.mode !== "off") parts.push(`${ep.idempotency.mode === "required" ? "needs" : "accepts"} an ${ep.idempotency.header}`);
   return parts.join(", ").replace(/, and /, ", and ") + ".";
 }
+
+export type SessionInfo = components["schemas"]["MockSession"];
+export type CrudProposal = { key: "create" | "list" | "read" | "update" | "delete"; exists: boolean; item: EndpointItem };
+
+export const listSessions = (mockId: string, signal?: AbortSignal) =>
+  getJson<{ items: SessionInfo[] }>(url("/api/v1/mocks/{mockId}/sessions", { mockId }), signal);
+
+export const listRecords = (mockId: string, session: string, resourceId: string, signal?: AbortSignal) =>
+  getJson<{ items: Array<Record<string, Json>> }>(
+    url("/api/v1/mocks/{mockId}/sessions/{key}/records", { mockId, key: session }) + `?resourceId=${encodeURIComponent(resourceId)}`,
+    signal,
+  );
+
+export const resetSession = (mockId: string, session: string, confirm = false) =>
+  wrap(() => sendJson<Record<string, Json>>("POST", url("/api/v1/mocks/{mockId}/sessions/{key}/reset", { mockId, key: session }), { confirm }));
+
+export const listCrudEndpoints = (mockId: string, resourceId: string, signal?: AbortSignal) =>
+  getJson<{ items: CrudProposal[] }>(url("/api/v1/mocks/{mockId}/resources/{resourceId}/crud-endpoints", { mockId, resourceId }), signal);
+
+export const createItems = (mockId: string, items: Array<{ kind: ItemKind; item: unknown }>, confirmReset = false) =>
+  wrap(() => sendJson<{ revision: number }>("POST", url("/api/v1/mocks/{mockId}/items", { mockId }), { items, confirmReset }));
+
+export function blankResource(): ResourceItem {
+  return { name: "", states: [], initialState: null, stateChanges: [], initialRecords: [] };
+}
