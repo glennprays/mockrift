@@ -61,29 +61,6 @@ public class TrafficController {
     this.hosts = hosts;
   }
 
-  @GetMapping("/traffic")
-  public TrafficPage feed(@RequestParam(required = false) UUID mockId, @RequestParam(required = false) String kind,
-      @RequestParam(defaultValue = "false") boolean unmatched, @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "50") int size) {
-    if (page < 0 || size < 1 || size > 100) {
-      throw ApiException.badRequest("BAD_REQUEST", "page must be >= 0 and size between 1 and 100");
-    }
-    TrafficRepository.Kind k = null;
-    if (kind != null && !kind.isBlank() && !"all".equals(kind)) {
-      try {
-        k = TrafficRepository.Kind.of(kind);
-      } catch (IllegalArgumentException e) {
-        throw ApiException.badRequest("BAD_REQUEST", "kind must be call, state, webhook or all");
-      }
-    }
-    if (mockId != null) {
-      sandboxes.get(mockId);
-    }
-    List<TrafficRepository.Row> rows = traffic.feed(mockId, k, unmatched, page, size);
-    boolean more = rows.size() > size;
-    return new TrafficPage(more ? rows.subList(0, size) : rows, more, traffic.retention().toHours());
-  }
-
   /** Why one recorded call did or did not match, judged against the mock's live revision. */
   @GetMapping("/sandboxes/{id}/requests/{requestId}/explanation")
   public Explanation explain(@PathVariable UUID id, @PathVariable long requestId) {

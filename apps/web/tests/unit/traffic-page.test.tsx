@@ -1,29 +1,42 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrafficPage } from "@/features/traffic/TrafficPage";
 import { ReceiverSettings } from "@/features/settings/ReceiverSettings";
+import { WorkspaceProvider, useWorkspace } from "@/shell/workspace";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
 const MOCK_ID = "11111111-1111-1111-1111-111111111111";
-const base = { mockId: MOCK_ID, mockName: "Payments", mockSlug: "payments", at: "2026-01-01T00:00:10Z" };
-const CALL = { ...base, kind: "call", key: "7", label: "POST", detail: "/s/payments/transfers", state: null, code: 202, ms: 12, matched: true, errorCode: null };
-const MISS = { ...base, kind: "call", key: "8", label: "GET", detail: "/s/payments/transfers", state: null, code: 404, ms: 3, matched: false, errorCode: null };
-const STATE = { ...base, kind: "state", key: "t1", label: "transfer", detail: "k-1", state: "PROCESSING to SUCCESS", code: null, ms: null, matched: null, errorCode: null };
+const base = { mockId: MOCK_ID, mockName: "Payments", mockSlug: "payments", at: "2026-01-01T00:00:10Z", session: "shared", preview: false, scenarios: [] as string[] };
+const CALL = { ...base, kind: "call", key: "c1", label: "POST", detail: "/transfers", state: null, code: 202, ms: 12, matched: true, errorCode: null };
+const MISS = { ...base, kind: "call", key: "c2", label: "GET", detail: "/transfers/tr_1/lines", state: null, code: 404, ms: 3, matched: false, errorCode: null };
+const STATE = { ...base, kind: "state", key: "t1", label: "transfers tr_1", detail: "PROCESSING to SUCCESS", state: null, code: null, ms: null, matched: null, errorCode: null, scenarios: ["provider-timeout"] };
 const HOOK = { ...base, kind: "webhook", key: "evt_1", label: "transfer.completed", detail: "http://localhost:9000/hook", state: "DEAD", code: 503, ms: 40, matched: null, errorCode: "HTTP_503" };
 
-function stub(items: unknown[]) {
+const callDetail = (over: Record<string, unknown> = {}) => ({
+  id: "c2", mockId: MOCK_ID, session: "shared", at: "2026-01-01T00:00:10Z", method: "GET", path: "/transfers/tr_1/lines", status: 404, durationMs: 3,
+  matched: false, preview: false, endpointId: null, responseId: null, revision: 4, scenarios: [],
+  explanation: { summary: "no endpoint matched", closest: "GET /transfers/{id}", reason: "path has an extra segment" },
+  request: { headers: { "content-type": "application/json" }, body: "", truncated: false },
+  response: { headers: { "Content-Type": "application/json" }, body: "{\"error\":\"no_endpoint\"}", truncated: false },
+  ...over,
+});
+
+function stub(items: unknown[], sessions: string[] = ["shared", "t1"]) {
   const fetchMock = vi.fn(async (input: string) => {
-    if (input.includes("/api/v1/sandboxes?")) return json({ items: [{ id: MOCK_ID, name: "Payments", slug: "payments", status: "ACTIVE" }], total: 1 });
-    if (input.includes("/api/v1/traffic")) return json({ items, hasMore: false, retentionHours: 168 });
-    if (input.includes("/explanation")) return json({ matched: false, closestEndpoint: "POST /transfers", reasons: ["The path matches, but this endpoint answers POST and the call was GET."] });
-    if (input.includes("/attempts")) {
+    if (input.includes("/api/v1/mocks?") || input.endsWith("/api/v1/mocks")) return json({ items: [{ id: MOCK_ID, name: "Payments", slug: "payments", currentRevision: 4 }] });
+    if (input.includes("/as-endpoint")) {
+      return json({ mockId: MOCK_ID, callId: "c2", source: "GET /transfers/tr_1/lines", endpoint: { name: "", method: "GET", path: "/transfers/{id}/lines", responses: [] } });
+    }
+    if (input.includes("/api/v1/traffic")) return json({ items, hasMore: false, retentionHours: 168, sessions });
+    if (input.includes("/api/v1/calls/")) return json(callDetail());
+    if (input.includes("/deliveries/evt_1")) {
       return json({
-        eventId: "evt_1", payload: "{}",
-        items: [{ attemptId: "att_1", startedAt: "2026-01-01T00:00:11Z", outcome: "RETRYABLE", responseCode: 503, durationMs: 40, headers: { "Mockrift-Signature": "v1=abc", "Mockrift-Event-Id": "evt_1" } }],
+        eventId: "evt_1", payload: { type: "transfer.completed" },
+        attempts: [{ attemptId: "att_1", startedAt: "2026-01-01T00:00:11Z", outcome: "RETRYABLE", responseCode: 503, durationMs: 40, timestamp: "1767225611", signature: "v1=abc" }],
       });
     }
     return json({});
@@ -32,27 +45,54 @@ function stub(items: unknown[]) {
   return fetchMock;
 }
 
-function renderWith(ui: React.ReactElement) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+function Probe() {
+  const w = useWorkspace();
+  return <output data-testid="tabs">{w.tabs.map((t) => (t.kind === "endpoint" ? `${t.draft.method} ${t.draft.path} ${t.note?.text ?? ""}` : t.kind)).join("|")}</output>;
 }
 
+function renderWith(ui: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <WorkspaceProvider>
+        {ui}
+        <Probe />
+      </WorkspaceProvider>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => localStorage.clear());
+
 describe("TrafficPage", () => {
-  it("shows calls, state changes and webhooks with a text kind and result", async () => {
+  it("shows calls, state changes and webhooks with a text kind, the session and the scenario that caused a change", async () => {
     stub([HOOK, STATE, CALL]);
     renderWith(<TrafficPage />);
     expect(await screen.findByTestId("traffic-webhook:evt_1")).toHaveTextContent("Failed");
-    expect(screen.getByTestId("traffic-state:t1")).toHaveTextContent("PROCESSING to SUCCESS");
-    expect(screen.getByTestId("traffic-call:7")).toHaveTextContent("202");
+    expect(screen.getByTestId("traffic-state:t1")).toHaveTextContent("transfers tr_1 PROCESSING to SUCCESS");
+    expect(screen.getByTestId("traffic-state:t1")).toHaveTextContent("provider-timeout");
+    expect(screen.getByTestId("traffic-call:c1")).toHaveTextContent("202");
+    expect(screen.getByTestId("traffic-call:c1")).toHaveTextContent("shared");
     expect(screen.getByText(/Kept for 7 days/)).toBeInTheDocument();
   });
 
-  it("explains an unmatched call from the server when its row is opened", async () => {
+  it("opens a call with its request and response and says why an unmatched call missed", async () => {
     stub([MISS]);
     renderWith(<TrafficPage />);
-    fireEvent.click(await screen.findByTestId("traffic-call:8"));
-    expect(await screen.findByText("POST /transfers")).toBeInTheDocument();
-    expect(screen.getByText(/answers POST and the call was GET/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("traffic-call:c2"));
+    const why = await screen.findByTestId("traffic-why");
+    expect(within(why).getByText("GET /transfers/{id}")).toBeInTheDocument();
+    expect(why).toHaveTextContent("path has an extra segment");
+    expect(screen.getByText(/against revision 4/)).toBeInTheDocument();
+    expect(screen.getByText(/no_endpoint/)).toBeInTheDocument();
+  });
+
+  it("opens a new endpoint tab filled from an unmatched call, with the source noted", async () => {
+    stub([MISS]);
+    renderWith(<TrafficPage />);
+    fireEvent.click(await screen.findByTestId("traffic-call:c2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Create endpoint from this call" }));
+    await waitFor(() => expect(screen.getByTestId("tabs")).toHaveTextContent("GET /transfers/{id}/lines Filled from an unmatched call: GET /transfers/tr_1/lines"));
   });
 
   it("lists every webhook attempt with the signature header the receiver saw", async () => {
@@ -64,14 +104,17 @@ describe("TrafficPage", () => {
     expect(within(detail).getByText(/Attempt 1: retryable, receiver answered 503/)).toBeInTheDocument();
   });
 
-  it("asks the server for unmatched calls only and for one kind", async () => {
+  it("asks the server for one kind, one session and unmatched calls only", async () => {
     const fetchMock = stub([MISS]);
     renderWith(<TrafficPage />);
-    await screen.findByTestId("traffic-call:8");
+    await screen.findByTestId("traffic-call:c2");
+    const asked = (needle: string) => fetchMock.mock.calls.some(([u]) => String(u).includes(needle));
     fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "webhook" } });
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes("kind=webhook"))).toBe(true));
+    await waitFor(() => expect(asked("kind=webhook")).toBe(true));
+    fireEvent.change(await screen.findByLabelText("Session"), { target: { value: "t1" } });
+    await waitFor(() => expect(asked("session=t1")).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Unmatched only" }));
-    await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes("unmatched=true"))).toBe(true));
+    await waitFor(() => expect(asked("unmatched=true")).toBe(true));
   });
 });
 

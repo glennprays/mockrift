@@ -461,38 +461,24 @@ class MockriftFaultTests {
     assertThat(r.body()).contains("FAULT_NOT_APPLICABLE");
   }
 
-  // --- traffic read model ---
-
-  @Test
-  void trafficFeedMergesCallsStateChangesAndWebhooksNewestFirst() throws Exception {
-    UUID id = publish("f-feed", hookDef(0, "/feed"));
-    call("POST", "/s/f-feed/transfers");
-    call("GET", "/s/f-feed/not-a-route");
-    clock.advance(Duration.ofSeconds(1));
-    transitionWorker.runOnce();
-    deliveryWorker.runOnce();
-
-    JsonNode all = json(mgmt("GET", "/api/v1/traffic?mockId=" + id, null).body());
-    List<String> kinds = new ArrayList<>();
-    all.get("items").forEach(r -> kinds.add(r.get("kind").asText()));
-    assertThat(kinds).contains("call", "state", "webhook");
-    assertThat(all.get("items").get(0).get("mockSlug").asText()).isEqualTo("f-feed");
-
-    JsonNode hooks = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&kind=webhook", null).body());
-    assertThat(hooks.get("items")).hasSize(1);
-    assertThat(hooks.get("items").get(0).get("state").asText()).isEqualTo("DONE");
-
-    JsonNode unmatched = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&unmatched=true", null).body());
-    assertThat(unmatched.get("items")).hasSize(1);
-    assertThat(unmatched.get("items").get(0).get("matched").asBoolean()).isFalse();
-  }
+  // --- request explanation and delivery attempts of legacy sandboxes ---
 
   @Test
   void unmatchedCallExplainsItselfAndWebhookAttemptsCarrySignatureHeaders() throws Exception {
     UUID id = publish("f-detail", hookDef(0, "/detail"));
     call("GET", "/s/f-detail/transfers"); // wrong method for the only endpoint
-    JsonNode miss = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&unmatched=true", null).body()).get("items").get(0);
-    JsonNode why = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/requests/" + miss.get("key").asText() + "/explanation", null).body());
+    // the legacy request log is written after the response, so wait for the row
+    String missKey = null;
+    for (int i = 0; i < 50 && missKey == null; i++) {
+      var rows = jdbc.queryForList("SELECT id::text FROM mock_request_log WHERE sandbox_id = ? AND matched = false", String.class, id);
+      if (rows.isEmpty()) {
+        Thread.sleep(100);
+      } else {
+        missKey = rows.get(0);
+      }
+    }
+    assertThat(missKey).as("the unmatched call was logged").isNotNull();
+    JsonNode why = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/requests/" + missKey + "/explanation", null).body());
     assertThat(why.get("matched").asBoolean()).isFalse();
     assertThat(why.get("closestEndpoint").asText()).isEqualTo("POST /transfers");
     assertThat(why.get("reasons").get(0).asText()).contains("answers POST").contains("was GET");
@@ -501,8 +487,9 @@ class MockriftFaultTests {
     clock.advance(Duration.ofSeconds(1));
     transitionWorker.runOnce();
     deliveryWorker.runOnce();
-    JsonNode hook = json(mgmt("GET", "/api/v1/traffic?mockId=" + id + "&kind=webhook", null).body()).get("items").get(0);
-    JsonNode attempts = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries/" + hook.get("key").asText() + "/attempts", null).body());
+    String eventKey = jdbc.queryForObject("SELECT e.event_id FROM webhook_events e JOIN simulation_runs r ON r.id = e.run_id WHERE r.sandbox_id = ? "
+        + "ORDER BY e.occurred_at DESC LIMIT 1", String.class, id);
+    JsonNode attempts = json(mgmt("GET", "/api/v1/sandboxes/" + id + "/deliveries/" + eventKey + "/attempts", null).body());
     JsonNode headers = attempts.get("items").get(0).get("headers");
     assertThat(headers.get("Mockrift-Signature").asText()).startsWith("v1=");
     String sent;

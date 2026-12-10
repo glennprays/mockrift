@@ -74,6 +74,9 @@ public class StateMachine {
   public void moveTo(UUID mockId, String session, JsonNode resource, String recordId, String from, String to, String emits,
       List<String> scenarioNames) {
     records.updateState(mockId, session, resource.path("id").asText(), recordId, to);
+    jdbc.update("INSERT INTO mock_state_changes (id, mock_id, session_key, resource_name, record_id, from_state, to_state, emits, scenarios, occurred_at) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)", UUID.randomUUID(), mockId, session, resource.path("name").asText(), recordId, from, to,
+        emits, MAPPER.valueToTree(scenarioNames).toString(), OffsetDateTime.now(clock));
     if (emits != null) {
       emit(mockId, session, resource, recordId, emits, scenarioNames);
     }

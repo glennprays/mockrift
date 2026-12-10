@@ -38,6 +38,18 @@ export function Shell() {
   const full = view !== "mocks";
   const active = workspace.tabs.find((t) => t.id === workspace.active);
 
+  // "Describe it to the agent" shows the panel (state follows the request while rendering) and then puts the cursor in its composer.
+  const [seenFocus, setSeenFocus] = React.useState(workspace.agentFocus);
+  if (seenFocus !== workspace.agentFocus) {
+    setSeenFocus(workspace.agentFocus);
+    setAgentOn(true);
+  }
+  React.useEffect(() => {
+    if (workspace.agentFocus === 0) return;
+    const t = setTimeout(() => document.getElementById("agent-message")?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [workspace.agentFocus]);
+
   // Ctrl+T opens a new endpoint tab, Ctrl+W closes the current one (asks first when it has unsaved changes).
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -83,7 +95,7 @@ export function Shell() {
         ))}
       </nav>
 
-      {!full && <MockTree onImport={() => undefined} />}
+      {!full && <MockTree onImport={() => workspace.openImport()} />}
 
       <main className="w-main grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
         {full ? <div /> : <TabStrip />}
@@ -162,6 +174,7 @@ function tabLabel(tab: Tab): { method: string; text: string } {
   if (tab.kind === "resource") return { method: "", text: tab.draft.name || "New resource" };
   if (tab.kind === "scenario") return { method: "", text: tab.draft.name || "New scenario" };
   if (tab.kind === "mock") return { method: "", text: "Overview" };
+  if (tab.kind === "import") return { method: "", text: "Import" };
   const text = tab.draft.path || tab.draft.name || "Untitled endpoint";
   return { method: tab.draft.method, text: tab.draft.path ? text : "Untitled endpoint" };
 }
@@ -180,7 +193,7 @@ function TabStrip() {
               {method ? (
                 <span className={cn("font-mono text-small font-medium", methodClass(method))}>{methodShort(method)}</span>
               ) : (
-                <span className="font-mono text-small font-medium text-muted">{t.kind === "scenario" ? "scn" : t.kind === "mock" ? "mock" : "res"}</span>
+                <span className="font-mono text-small font-medium text-muted">{t.kind === "scenario" ? "scn" : t.kind === "mock" ? "mock" : t.kind === "import" ? "imp" : "res"}</span>
               )}
               {text}
               {dirty && <i className="size-1.5 rounded-[1px] bg-muted" title="Unsaved changes" aria-label="Unsaved changes" />}

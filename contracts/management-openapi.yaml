@@ -1538,7 +1538,7 @@ paths:
   /api/v1/traffic:
     get:
       summary: Calls, state changes and webhooks across mocks, newest first
-      description: Limited to the request-log retention window.
+      description: Limited to the request-log retention window. Send previews appear as calls in a preview-<name> session.
       operationId: listTraffic
       parameters:
         - name: mockId
@@ -1547,6 +1547,10 @@ paths:
         - name: kind
           in: query
           schema: {type: string, enum: [all, call, state, webhook]}
+        - name: session
+          in: query
+          description: Only this session's calls, state changes and webhooks
+          schema: {type: string}
         - name: unmatched
           in: query
           description: Calls that matched no endpoint; excludes state changes and webhooks
@@ -1568,8 +1572,151 @@ paths:
                 $ref: '#/components/schemas/TrafficPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+  /api/v1/traffic/{callId}/as-endpoint:
+    parameters:
+      - name: callId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: An unsaved endpoint definition built from a logged call
+      description: The path has id-looking segments turned into {id}; the call's headers and body become the example request.
+      operationId: endpointFromCall
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The proposed endpoint, the mock it was called on and a label for its source
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EndpointFromCall'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/import/analyze:
+    post:
+      summary: Read an OpenAPI 3 document or a Postman collection v2.1 and propose what to create
+      description: Pasted text, or a URL fetched through the same outbound guard as webhooks. Nothing is saved.
+      operationId: analyzeImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: {type: string}
+                url: {type: string}
+                mockId:
+                  type: string
+                  format: uuid
+                  description: When importing into an existing mock, rows that already exist are flagged
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The proposal, kept for 30 minutes under analysisId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportAnalyzed'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: IMPORT_UNSUPPORTED, HOST_NOT_ALLOWED or VALIDATION
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/import/apply:
+    post:
+      summary: Save the switched-on rows as one revision of kind import
+      operationId: applyImport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [analysisId, include]
+              properties:
+                analysisId: {type: string}
+                newMockName: {type: string, description: Creates a new mock; send this or mockId}
+                mockId: {type: string, format: uuid}
+                include:
+                  type: array
+                  items: {type: string}
+                replace:
+                  type: array
+                  description: Included rows that already exist and should overwrite them; the others are left as they are
+                  items: {type: string}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportApplied'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '410':
+          description: ANALYSIS_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mock-templates:
+    get:
+      summary: The four starting templates
+      operationId: listMockTemplates
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockTemplate'
+  /api/v1/mocks/from-template:
+    post:
+      summary: Create a saved mock from a template and return its main endpoint
+      operationId: startMockFromTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [templateId]
+              properties:
+                templateId: {type: string}
+                name: {type: string}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The mock, its signing secret (shown once) and the id of the endpoint to open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockFromTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /api/v1/receivers:
     get:
       summary: Hosts webhooks may be sent to; set by the server operator, read only
@@ -2562,7 +2709,7 @@ components:
           description: Copy this revision's definition; omitted starts from an empty definition.
     TrafficPage:
       type: object
-      required: [items, hasMore, retentionHours]
+      required: [items, hasMore, retentionHours, sessions]
       properties:
         items:
           type: array
@@ -2570,23 +2717,118 @@ components:
             $ref: '#/components/schemas/TrafficRow'
         hasMore: {type: boolean}
         retentionHours: {type: integer, format: int64}
+        sessions:
+          type: array
+          description: Sessions seen in the window, newest first, for the session filter
+          items: {type: string}
     TrafficRow:
       type: object
-      required: [kind, key, mockId, mockName, mockSlug, at, label, detail]
+      required: [kind, key, mockId, mockName, mockSlug, at, session, label, detail, preview, scenarios]
       properties:
         kind: {type: string, enum: [call, state, webhook]}
-        key: {type: string, description: Request id for a call, transition id for a state change, event id for a webhook}
+        key:
+          type: string
+          description: Call id for a call, change id for a state change, event id for a webhook
         mockId: {type: string, format: uuid}
         mockName: {type: string}
         mockSlug: {type: string}
         at: {type: string, format: date-time}
-        label: {type: string, description: HTTP method, entity type or event type}
-        detail: {type: string, description: URL, entity key or receiver URL}
-        state: {type: string, nullable: true, description: From and to for a state change, delivery status for a webhook}
+        session: {type: string}
+        label:
+          type: string
+          description: 'HTTP method for a call, "resource record" for a state change, event type for a webhook'
+        detail:
+          type: string
+          description: 'Path for a call, "FROM to TO" for a state change, receiver URL for a webhook'
+        state:
+          type: string
+          nullable: true
+          description: Delivery status of a webhook
         code: {type: integer, nullable: true}
         ms: {type: integer, nullable: true}
         matched: {type: boolean, nullable: true}
+        preview: {type: boolean}
+        scenarios:
+          type: array
+          items: {type: string}
         errorCode: {type: string, nullable: true}
+    EndpointFromCall:
+      type: object
+      required: [mockId, callId, source, endpoint]
+      properties:
+        mockId: {type: string, format: uuid}
+        callId: {type: string, format: uuid}
+        source: {type: string}
+        endpoint:
+          type: object
+          additionalProperties: true
+    ImportRow:
+      type: object
+      required: [key, kind, label, detail, item, exists]
+      properties:
+        key:
+          type: string
+          description: Stable id of the row; send it in include or replace
+        kind: {type: string, enum: [resource, endpoint]}
+        label: {type: string}
+        detail: {type: string}
+        item:
+          type: object
+          additionalProperties: true
+        resourceKey: {type: string, nullable: true}
+        exists: {type: boolean}
+    ImportAnalyzed:
+      type: object
+      required: [analysisId, suggestedName, analysis]
+      properties:
+        analysisId: {type: string}
+        suggestedName: {type: string}
+        analysis:
+          type: object
+          required: [format, title, operations, rows, unsupported]
+          properties:
+            format: {type: string}
+            title: {type: string}
+            operations: {type: integer}
+            rows:
+              type: array
+              items:
+                $ref: '#/components/schemas/ImportRow'
+            unsupported:
+              type: array
+              items:
+                type: object
+                required: [what, reason]
+                properties:
+                  what: {type: string}
+                  reason: {type: string}
+    ImportApplied:
+      type: object
+      required: [mock, created, replaced, revision]
+      properties:
+        mock:
+          $ref: '#/components/schemas/MockSummary'
+        signingSecret: {type: string, nullable: true}
+        created: {type: integer}
+        replaced: {type: integer}
+        revision: {type: integer}
+    MockTemplate:
+      type: object
+      required: [id, title, summary, mockName, items]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        summary: {type: string}
+        mockName: {type: string}
+        items: {type: integer}
+    MockFromTemplate:
+      type: object
+      required: [mock, signingSecret]
+      properties:
+        mock:
+          $ref: '#/components/schemas/MockSummary'
+        signingSecret: {type: string}
+        mainEndpointId: {type: string, nullable: true}
     PublishPreview:
       type: object
       required: [classification, changes, liveItems, needsConfirmation, checksum]

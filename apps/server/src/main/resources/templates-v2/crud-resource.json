@@ -1,0 +1,213 @@
+{
+  "id": "crud-resource",
+  "title": "CRUD resource",
+  "summary": "A plain resource with list, create, read, update and delete, seeded with two records.",
+  "mock": {
+    "name": "Items"
+  },
+  "items": [
+    {
+      "kind": "resource",
+      "ref": "items",
+      "item": {
+        "name": "items",
+        "states": [],
+        "initialState": null,
+        "stateChanges": [],
+        "initialRecords": [
+          {
+            "id": "item_1",
+            "name": "First item",
+            "quantity": 3
+          },
+          {
+            "id": "item_2",
+            "name": "Second item",
+            "quantity": 7
+          }
+        ]
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "list",
+      "item": {
+        "name": "List items",
+        "method": "GET",
+        "path": "/items",
+        "data": {
+          "action": "read",
+          "resourceRef": "items",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "data": "{{records}}"
+            },
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "create",
+      "item": {
+        "name": "Create item",
+        "method": "POST",
+        "path": "/items",
+        "data": {
+          "action": "create",
+          "resourceRef": "items",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 201,
+            "delayMs": 0,
+            "headers": {},
+            "body": "{{record}}",
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "read",
+      "item": {
+        "name": "Get item",
+        "method": "GET",
+        "path": "/items/{id}",
+        "data": {
+          "action": "read",
+          "resourceRef": "items",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {},
+            "body": "{{record}}",
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "update",
+      "item": {
+        "name": "Update item",
+        "method": "PATCH",
+        "path": "/items/{id}",
+        "data": {
+          "action": "update",
+          "resourceRef": "items",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {},
+            "body": "{{record}}",
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "delete",
+      "item": {
+        "name": "Delete item",
+        "method": "DELETE",
+        "path": "/items/{id}",
+        "data": {
+          "action": "delete",
+          "resourceRef": "items",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {},
+            "body": "{{record}}",
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "scenario",
+      "item": {
+        "name": "Server error",
+        "slug": "server-error",
+        "effects": [
+          {
+            "kind": "status",
+            "targetRef": {
+              "endpointRef": "create"
+            },
+            "params": {
+              "status": 500
+            },
+            "pattern": {
+              "type": "next_n",
+              "n": 1
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

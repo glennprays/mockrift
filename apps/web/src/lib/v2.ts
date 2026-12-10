@@ -294,3 +294,43 @@ export const restoreRevision = (mockId: string, number: number, items: Array<{ k
       confirmReset,
     }),
   );
+
+// --- templates, import, traffic (slice 6) ---
+
+export type MockTemplate = components["schemas"]["MockTemplate"];
+export type ImportRow = components["schemas"]["ImportRow"];
+export type ImportAnalyzed = components["schemas"]["ImportAnalyzed"];
+export type ImportApplied = components["schemas"]["ImportApplied"];
+
+export const listTemplates = (signal?: AbortSignal) => getJson<{ items: MockTemplate[] }>(url("/api/v1/mock-templates"), signal);
+
+export const createFromTemplate = (templateId: string, name?: string) =>
+  wrap(() => sendJson<components["schemas"]["MockFromTemplate"]>("POST", url("/api/v1/mocks/from-template"), { templateId, name }));
+
+export const analyzeImport = (input: { text?: string; url?: string; mockId?: string }) =>
+  wrap(() => sendJson<ImportAnalyzed>("POST", url("/api/v1/import/analyze"), input));
+
+export const applyImport = (input: { analysisId: string; newMockName?: string; mockId?: string; include: string[]; replace: string[] }) =>
+  wrap(() => sendJson<ImportApplied>("POST", url("/api/v1/import/apply"), input));
+
+export type TrafficKind = "all" | "call" | "state" | "webhook";
+export type TrafficRow = components["schemas"]["TrafficRow"];
+export type TrafficPageData = components["schemas"]["TrafficPage"];
+
+export function fetchTraffic(
+  q: { mockId?: string; kind?: TrafficKind; session?: string; unmatched?: boolean; page?: number; size?: number },
+  signal?: AbortSignal,
+): Promise<TrafficPageData> {
+  const params = new URLSearchParams();
+  if (q.mockId) params.set("mockId", q.mockId);
+  if (q.kind && q.kind !== "all") params.set("kind", q.kind);
+  if (q.session && q.session !== "all") params.set("session", q.session);
+  if (q.unmatched) params.set("unmatched", "true");
+  params.set("page", String(q.page ?? 0));
+  params.set("size", String(q.size ?? 50));
+  return getJson<TrafficPageData>(`${url("/api/v1/traffic")}?${params}`, signal);
+}
+
+export const fetchCall = (callId: string, signal?: AbortSignal) => getJson<MockCall>(url("/api/v1/calls/{callId}", { callId }), signal);
+
+export const endpointFromCall = (callId: string) => getJson<components["schemas"]["EndpointFromCall"]>(url("/api/v1/traffic/{callId}/as-endpoint", { callId }));

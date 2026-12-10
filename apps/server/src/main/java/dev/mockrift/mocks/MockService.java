@@ -360,6 +360,65 @@ public class MockService {
     return CrudEndpoints.build(resourceId, res.body().path("name").asText(), s.of("endpoint").values().stream().map(Stored::body).toList());
   }
 
+  /** An item to write with an id the caller chose: a new one, or the id of an existing item to replace. */
+  public record Planned(String kind, String id, Object item) {}
+
+  /**
+   * Writes items as one revision of the given kind (template, import). A scenario's use_response {@code responseIndex}
+   * is turned into the id of that endpoint's response once the endpoint has been validated, so scenarios may follow the
+   * endpoints they point at.
+   */
+  public SaveResult savePlanned(UUID mockId, List<Planned> planned, String revisionKind, boolean confirmReset) {
+    if (planned.isEmpty()) {
+      throw ApiException.badRequest("BAD_REQUEST", "Nothing to save.");
+    }
+    return tx.execute(status -> {
+      State s = load(mockId, true);
+      // Endpoints and resources may name each other (a resource's change is triggered by a call to an endpoint, an
+      // endpoint works on a resource), so each is first declared in its raw form and then replaced by its validated form.
+      List<Change> view = new ArrayList<>();
+      for (Planned p : planned) {
+        requireKind(p.kind());
+        if (!"scenario".equals(p.kind())) {
+          view.add(new Change(p.kind(), p.id(), tree(p.item())));
+        }
+      }
+      List<Change> changes = new ArrayList<>();
+      for (Planned p : planned) {
+        JsonNode raw = tree(p.item());
+        if ("scenario".equals(p.kind())) {
+          raw = resolveResponseIndexes(raw, view);
+        }
+        Change done = new Change(p.kind(), p.id(), validatedAgainst(s, p.kind(), p.id(), raw, view));
+        changes.add(done);
+        if ("scenario".equals(p.kind())) {
+          view.add(done);
+        } else {
+          view.replaceAll(c -> c.id().equals(p.id()) ? done : c);
+        }
+      }
+      commit(s, changes, revisionKind, confirmReset, false);
+      return SaveResult.of(null, s.currentRevision, true);
+    });
+  }
+
+  private static JsonNode resolveResponseIndexes(JsonNode scenario, List<Change> pending) {
+    ObjectNode copy = scenario.deepCopy();
+    for (JsonNode e : copy.path("effects")) {
+      JsonNode params = e.path("params");
+      if (params.has("responseIndex") && params instanceof ObjectNode p) {
+        int index = p.remove("responseIndex").asInt();
+        String endpointId = e.path("target").path("endpointId").asText();
+        for (Change c : pending) {
+          if ("endpoint".equals(c.kind()) && c.id().equals(endpointId) && index < c.body().path("responses").size()) {
+            p.put("responseId", c.body().path("responses").get(index).path("id").asText());
+          }
+        }
+      }
+    }
+    return copy;
+  }
+
   /** Validates an unsaved endpoint against a mock's other items without writing; mockId null means no mock yet. */
   public ItemValidator.Result validateDraftEndpoint(UUID mockId, JsonNode raw, String existingId) {
     String id = existingId != null && ItemValidator.validUuid(existingId) ? existingId : UUID.randomUUID().toString();

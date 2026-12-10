@@ -189,7 +189,7 @@ public final class OpenApiImporter {
     return resolve(doc, target, where, warnings, path);
   }
 
-  static JsonNode generate(JsonNode doc, JsonNode schema, int depth, Set<String> refPath, String where,
+  public static JsonNode generate(JsonNode doc, JsonNode schema, int depth, Set<String> refPath, String where,
       List<String> warnings) {
     if (schema == null || !schema.isObject()) {
       return F.nullNode();

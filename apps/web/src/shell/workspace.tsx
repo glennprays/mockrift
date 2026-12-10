@@ -46,14 +46,23 @@ export type ScenarioTab = {
 
 export type MockTab = { id: string; kind: "mock"; mockId: string; itemId: null; section?: "overview" | "webhooks" | "sessions" | "history" };
 
-export type Tab = EndpointTab | ResourceTab | ScenarioTab | MockTab;
+/** The Import tab: a document is read, rows are switched on or off, and one revision is saved. It holds no definition. */
+export type ImportTab = { id: string; kind: "import"; mockId: string | null; itemId: null };
+
+export type Tab = EndpointTab | ResourceTab | ScenarioTab | MockTab | ImportTab;
 
 type State = { tabs: Tab[]; active: string | null };
+
 
 type Ctx = State & {
   openEndpoint: (init: { mockId: string | null; itemId: string | null; item: EndpointItem; base: number; note?: EndpointTab["note"]; unsaved?: boolean }) => string;
   newEndpoint: (seed?: Partial<EndpointItem>, note?: EndpointTab["note"]) => string;
   openMock: (mockId: string, section?: MockTab["section"]) => string;
+  /** Counts requests to show the agent panel and focus its composer; the shell reacts to every change. */
+  agentFocus: number;
+  focusAgent: () => void;
+  /** Opens the Import tab, or brings the open one forward. */
+  openImport: (mockId?: string | null) => string;
   openScenario: (init: { mockId: string; itemId: string | null; item: ScenarioItem; base: number }) => string;
   newScenario: (mockId: string, base: number) => string;
   updateScenario: (id: string, update: (draft: ScenarioItem) => ScenarioItem) => void;
@@ -109,7 +118,7 @@ function normalizeScenario(item: ScenarioItem | null): string {
 }
 
 export function isDirtyTab(tab: Tab): boolean {
-  if (tab.kind === "mock") return false;
+  if (tab.kind === "mock" || tab.kind === "import") return false;
   if (tab.kind === "scenario") {
     return tab.itemId === null ? normalizeScenario(tab.draft) !== normalizeScenario(blankScenario()) : normalizeScenario(tab.draft) !== normalizeScenario(tab.saved);
   }
@@ -124,7 +133,7 @@ function load(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<State>) : {};
-    const tabs = Array.isArray(parsed.tabs) ? parsed.tabs.filter((t): t is Tab => typeof t?.id === "string" && (t.kind === "endpoint" || t.kind === "resource" || t.kind === "scenario" || t.kind === "mock")) : [];
+    const tabs = Array.isArray(parsed.tabs) ? parsed.tabs.filter((t): t is Tab => typeof t?.id === "string" && (t.kind === "endpoint" || t.kind === "resource" || t.kind === "scenario" || t.kind === "mock" || t.kind === "import")) : [];
     const active = typeof parsed.active === "string" && tabs.some((t) => t.id === parsed.active) ? parsed.active : (tabs[0]?.id ?? null);
     return { tabs, active };
   } catch {
@@ -134,6 +143,7 @@ function load(): State {
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = React.useState<State>(load);
+  const [agentFocus, setAgentFocus] = React.useState(0);
 
   React.useEffect(() => {
     try {
@@ -179,6 +189,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
           id = newId();
           return { tabs: [...s.tabs, { id, kind: "mock", mockId, itemId: null, section }], active: id };
+        });
+        return id;
+      },
+      openImport: (mockId) => {
+        let id = "";
+        setState((s) => {
+          const existing = s.tabs.find((t) => t.kind === "import");
+          if (existing) {
+            id = existing.id;
+            return { tabs: s.tabs.map((t) => (t.id === existing.id && t.kind === "import" ? { ...t, mockId: mockId ?? t.mockId } : t)), active: existing.id };
+          }
+          id = newId();
+          return { tabs: [...s.tabs, { id, kind: "import", mockId: mockId ?? null, itemId: null }], active: id };
         });
         return id;
       },
@@ -257,8 +280,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         })),
       isDirty: isDirtyTab,
       unsavedCount: state.tabs.filter(isDirtyTab).length,
+      agentFocus,
+      focusAgent: () => setAgentFocus((n) => n + 1),
     };
-  }, [state]);
+  }, [state, agentFocus]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

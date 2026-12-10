@@ -79,6 +79,51 @@ public class CallbackClient {
     }
   }
 
+  /** A fetched document, or why it could not be read. */
+  public record Fetched(String body, String error) {}
+
+  /**
+   * GET for imports, under the same guard as webhooks: allowlisted host, no forbidden address, no redirects, bounded
+   * time and at most {@code maxBytes} of body (a longer one is refused, not cut).
+   */
+  public Fetched fetch(String url, int maxBytes, int timeoutMs) {
+    URI uri;
+    try {
+      uri = URI.create(url);
+    } catch (IllegalArgumentException e) {
+      return new Fetched(null, "HOST_NOT_ALLOWED");
+    }
+    String scheme = uri.getScheme();
+    if (uri.getHost() == null || uri.getRawUserInfo() != null
+        || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+        || !policy.isHostAllowed(uri.getHost())) {
+      return new Fetched(null, "HOST_NOT_ALLOWED");
+    }
+    HttpClient client = HttpClient.newConnection()
+        .followRedirect(false)
+        .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, timeoutMs)
+        .doOnChannelInit((observer, channel, remote) -> channel.pipeline().addFirst("callback-guard", new Guard(policy)))
+        .headers(h -> h.set("Accept", "application/json, application/yaml, text/yaml, */*"));
+    try {
+      var result = client.get()
+          .uri(uri)
+          .responseSingle((response, content) -> {
+            int code = response.status().code();
+            if (code < 200 || code > 299) {
+              return Mono.just(new Fetched(null, "STATUS_" + code));
+            }
+            return content.asByteArray().defaultIfEmpty(new byte[0]).map(bytes -> bytes.length > maxBytes
+                ? new Fetched(null, "TOO_LARGE") : new Fetched(new String(bytes, java.nio.charset.StandardCharsets.UTF_8), null));
+          })
+          .timeout(Duration.ofMillis(timeoutMs))
+          .block();
+      return result == null ? new Fetched(null, "EMPTY") : result;
+    } catch (RuntimeException e) {
+      SendResult failure = failure(e);
+      return new Fetched(null, failure.errorCode());
+    }
+  }
+
   private static SendResult failure(Throwable error) {
     for (Throwable t = error; t != null; t = t.getCause()) {
       if (t instanceof BlockedDestinationException) {

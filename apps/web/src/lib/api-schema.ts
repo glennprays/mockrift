@@ -989,11 +989,104 @@ export interface paths {
         };
         /**
          * Calls, state changes and webhooks across mocks, newest first
-         * @description Limited to the request-log retention window.
+         * @description Limited to the request-log retention window. Send previews appear as calls in a preview-<name> session.
          */
         get: operations["listTraffic"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traffic/{callId}/as-endpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * An unsaved endpoint definition built from a logged call
+         * @description The path has id-looking segments turned into {id}; the call's headers and body become the example request.
+         */
+        get: operations["endpointFromCall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read an OpenAPI 3 document or a Postman collection v2.1 and propose what to create
+         * @description Pasted text, or a URL fetched through the same outbound guard as webhooks. Nothing is saved.
+         */
+        post: operations["analyzeImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save the switched-on rows as one revision of kind import */
+        post: operations["applyImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mock-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The four starting templates */
+        get: operations["listMockTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a saved mock from a template and return its main endpoint */
+        post: operations["startMockFromTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1592,11 +1685,13 @@ export interface components {
             hasMore: boolean;
             /** Format: int64 */
             retentionHours: number;
+            /** @description Sessions seen in the window, newest first, for the session filter */
+            sessions: string[];
         };
         TrafficRow: {
             /** @enum {string} */
             kind: "call" | "state" | "webhook";
-            /** @description Request id for a call */
+            /** @description Call id for a call, change id for a state change, event id for a webhook */
             key: string;
             /** Format: uuid */
             mockId: string;
@@ -1604,16 +1699,75 @@ export interface components {
             mockSlug: string;
             /** Format: date-time */
             at: string;
-            /** @description HTTP method */
+            session: string;
+            /** @description HTTP method for a call, "resource record" for a state change, event type for a webhook */
             label: string;
-            /** @description URL */
+            /** @description Path for a call, "FROM to TO" for a state change, receiver URL for a webhook */
             detail: string;
-            /** @description From and to for a state change */
+            /** @description Delivery status of a webhook */
             state?: string | null;
             code?: number | null;
             ms?: number | null;
             matched?: boolean | null;
+            preview: boolean;
+            scenarios: string[];
             errorCode?: string | null;
+        };
+        EndpointFromCall: {
+            /** Format: uuid */
+            mockId: string;
+            /** Format: uuid */
+            callId: string;
+            source: string;
+            endpoint: {
+                [key: string]: unknown;
+            };
+        };
+        ImportRow: {
+            /** @description Stable id of the row; send it in include or replace */
+            key: string;
+            /** @enum {string} */
+            kind: "resource" | "endpoint";
+            label: string;
+            detail: string;
+            item: {
+                [key: string]: unknown;
+            };
+            resourceKey?: string | null;
+            exists: boolean;
+        };
+        ImportAnalyzed: {
+            analysisId: string;
+            suggestedName: string;
+            analysis: {
+                format: string;
+                title: string;
+                operations: number;
+                rows: components["schemas"]["ImportRow"][];
+                unsupported: {
+                    what: string;
+                    reason: string;
+                }[];
+            };
+        };
+        ImportApplied: {
+            mock: components["schemas"]["MockSummary"];
+            signingSecret?: string | null;
+            created: number;
+            replaced: number;
+            revision: number;
+        };
+        MockTemplate: {
+            id: string;
+            title: string;
+            summary: string;
+            mockName: string;
+            items: number;
+        };
+        MockFromTemplate: {
+            mock: components["schemas"]["MockSummary"];
+            signingSecret: string;
+            mainEndpointId?: string | null;
         };
         PublishPreview: {
             /** @enum {string} */
@@ -3971,6 +4125,8 @@ export interface operations {
             query?: {
                 mockId?: string;
                 kind?: "all" | "call" | "state" | "webhook";
+                /** @description Only this session's calls, state changes and webhooks */
+                session?: string;
                 /** @description Calls that matched no endpoint; excludes state changes and webhooks */
                 unmatched?: boolean;
                 page?: number;
@@ -3993,7 +4149,178 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    endpointFromCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposed endpoint, the mock it was called on and a label for its source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointFromCall"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    analyzeImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text?: string;
+                    url?: string;
+                    /**
+                     * Format: uuid
+                     * @description When importing into an existing mock, rows that already exist are flagged
+                     */
+                    mockId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The proposal, kept for 30 minutes under analysisId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportAnalyzed"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description PAYLOAD_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description IMPORT_UNSUPPORTED, HOST_NOT_ALLOWED or VALIDATION */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    applyImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    analysisId: string;
+                    /** @description Creates a new mock; send this or mockId */
+                    newMockName?: string;
+                    /** Format: uuid */
+                    mockId?: string;
+                    include: string[];
+                    /** @description Included rows that already exist and should overwrite them; the others are left as they are */
+                    replace?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportApplied"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description ANALYSIS_EXPIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listMockTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockTemplate"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    startMockFromTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    templateId: string;
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The mock, its signing secret (shown once) and the id of the endpoint to open */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockFromTemplate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     listReceivers: {

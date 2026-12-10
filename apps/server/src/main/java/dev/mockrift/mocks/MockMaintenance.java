@@ -22,11 +22,13 @@ public class MockMaintenance {
   private final Idempotency idempotency;
   private final SessionSweeper sweeper;
   private final Activations activations;
+  private final Traffic traffic;
   private final int batchSize;
 
-  public MockMaintenance(StateMachine machine, Idempotency idempotency, SessionSweeper sweeper, Activations activations,
+  public MockMaintenance(StateMachine machine, Idempotency idempotency, SessionSweeper sweeper, Activations activations, Traffic traffic,
       @Value("${mockrift.simulation.worker.batch-size:100}") int batchSize) {
     this.activations = activations;
+    this.traffic = traffic;
     this.machine = machine;
     this.idempotency = idempotency;
     this.sweeper = sweeper;
@@ -60,6 +62,7 @@ public class MockMaintenance {
     try {
       idempotency.purgeExpired(500);
       sweeper.sweep();
+      traffic.purge(500);
     } catch (RuntimeException e) {
       log.error("housekeeping failed", e);
     }
