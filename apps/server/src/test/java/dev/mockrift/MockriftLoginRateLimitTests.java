@@ -48,7 +48,7 @@ class MockriftLoginRateLimitTests {
     return http.send(HttpRequest.newBuilder(URI.create(
             "http://127.0.0.1:" + env.getProperty("local.server.port") + "/api/v1/session"))
         .header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"X\",\"password\":\"" + password + "\"}")).build(),
+        .POST(HttpRequest.BodyPublishers.ofString("{\"password\":\"" + password + "\"}")).build(),
         HttpResponse.BodyHandlers.ofString());
   }
 

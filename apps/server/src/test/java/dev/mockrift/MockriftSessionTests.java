@@ -69,12 +69,17 @@ class MockriftSessionTests {
     }
   }
 
-  private Login signIn(String name) throws Exception {
-    HttpResponse<String> r = call("POST", "/api/v1/session",
-        "{\"name\":\"" + name + "\",\"password\":\"" + PASSWORD + "\"}");
+  private Login signIn() throws Exception {
+    HttpResponse<String> r = call("POST", "/api/v1/session", "{\"password\":\"" + PASSWORD + "\"}");
     assertThat(r.statusCode()).isEqualTo(200);
     String setCookie = r.headers().firstValue("Set-Cookie").orElseThrow();
     return new Login(setCookie.split(";")[0], mapper.readTree(r.body()).get("csrfToken").asText(), setCookie);
+  }
+
+  /** Server-side key of a login: SHA-256 hex of the opaque cookie id. */
+  private String sessionKey(Login login) {
+    String id = login.cookie().substring(login.cookie().indexOf('=') + 1);
+    return jdbc.queryForObject("SELECT encode(sha256(convert_to(?, 'UTF8')), 'hex')", String.class, id);
   }
 
   private static String bearer(String token) {
@@ -86,8 +91,24 @@ class MockriftSessionTests {
   }
 
   @Test
+  void everyBrowserSignInIsAttributedToTeamButGetsItsOwnRandomSession() throws Exception {
+    Login first = signIn();
+    Login second = signIn();
+    assertThat(first.cookie()).isNotEqualTo(second.cookie());
+    assertThat(first.csrf()).isNotEqualTo(second.csrf());
+    assertThat(jdbc.queryForObject("SELECT count(DISTINCT id_hash) FROM auth_sessions WHERE id_hash IN (?, ?)",
+        Integer.class, sessionKey(first), sessionKey(second))).isEqualTo(2);
+    assertThat(jdbc.queryForObject("SELECT display_name FROM auth_sessions WHERE id_hash = ?", String.class,
+        sessionKey(first))).isEqualTo("Team");
+    // a body still carrying a name does not change attribution
+    HttpResponse<String> named = call("POST", "/api/v1/session",
+        "{\"name\":\"Mallory\",\"password\":\"" + PASSWORD + "\"}");
+    assertThat(mapper.readTree(named.body()).get("displayName").asText()).isEqualTo("Team");
+  }
+
+  @Test
   void signInSetsAnHttpOnlyLaxCookieAndRestoresTheSession() throws Exception {
-    Login login = signIn("Ada");
+    Login login = signIn();
     assertThat(login.setCookie()).contains("HttpOnly").contains("SameSite=Lax").contains("Path=/");
     // loopback HTTP: not Secure (browsers accept Secure cookies on localhost only for some engines)
     assertThat(login.setCookie()).doesNotContain("Secure");
@@ -95,7 +116,7 @@ class MockriftSessionTests {
 
     JsonNode restored = mapper.readTree(call("GET", "/api/v1/session", null, "Cookie", login.cookie()).body());
     assertThat(restored.get("signedIn").asBoolean()).isTrue();
-    assertThat(restored.get("displayName").asText()).isEqualTo("Ada");
+    assertThat(restored.get("displayName").asText()).isEqualTo("Team");
 
     JsonNode anonymous = mapper.readTree(call("GET", "/api/v1/session", null).body());
     assertThat(anonymous.get("signedIn").asBoolean()).isFalse();
@@ -110,7 +131,7 @@ class MockriftSessionTests {
 
   @Test
   void cookieWritesNeedTheCsrfTokenAndAMatchingOrigin() throws Exception {
-    Login login = signIn("Bo");
+    Login login = signIn();
     String body = "{\"name\":\"CSRF\",\"slug\":\"csrf-mock\"}";
     HttpResponse<String> noToken = call("POST", "/api/v1/sandboxes", body, "Cookie", login.cookie());
     assertThat(noToken.statusCode()).isEqualTo(403);
@@ -132,24 +153,24 @@ class MockriftSessionTests {
 
   @Test
   void signOutAndExpiredSessionsStopWorking() throws Exception {
-    Login out = signIn("Cy");
+    Login out = signIn();
     HttpResponse<String> bye = call("DELETE", "/api/v1/session", null, out.writeHeaders());
     assertThat(bye.statusCode()).isEqualTo(204);
     assertThat(bye.headers().firstValue("Set-Cookie").orElseThrow()).contains("Max-Age=0");
     assertThat(call("GET", "/api/v1/sandboxes", null, "Cookie", out.cookie()).statusCode()).isEqualTo(401);
 
-    Login idle = signIn("Di");
-    jdbc.update("UPDATE auth_sessions SET last_seen_at = now() - interval '13 hours' WHERE display_name = 'Di'");
+    Login idle = signIn();
+    jdbc.update("UPDATE auth_sessions SET last_seen_at = now() - interval '13 hours' WHERE id_hash = ?", sessionKey(idle));
     assertThat(call("GET", "/api/v1/sandboxes", null, "Cookie", idle.cookie()).statusCode()).isEqualTo(401);
 
-    Login absolute = signIn("Ed");
-    jdbc.update("UPDATE auth_sessions SET expires_at = now() - interval '1 second' WHERE display_name = 'Ed'");
+    Login absolute = signIn();
+    jdbc.update("UPDATE auth_sessions SET expires_at = now() - interval '1 second' WHERE id_hash = ?", sessionKey(absolute));
     assertThat(call("GET", "/api/v1/sandboxes", null, "Cookie", absolute.cookie()).statusCode()).isEqualTo(401);
   }
 
   @Test
   void apiTokensAreShownOnceHashedAttributedAndRevocable() throws Exception {
-    Login login = signIn("Flo");
+    Login login = signIn();
     HttpResponse<String> created = call("POST", "/api/v1/access/tokens", "{\"name\":\"ci-main\"}",
         login.writeHeaders());
     assertThat(created.statusCode()).isEqualTo(201);
@@ -221,8 +242,8 @@ class MockriftSessionTests {
 
   @Test
   void activityIsAppendOnlyAndPassworChangeRevokesEverySession() throws Exception {
-    Login a = signIn("Gus");
-    Login b = signIn("Hal");
+    Login a = signIn();
+    Login b = signIn();
     assertThat(call("GET", "/api/v1/activity", null, "Cookie", a.cookie()).statusCode()).isEqualTo(200);
     org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DataAccessException.class,
         () -> jdbc.update("DELETE FROM activity"));
@@ -245,10 +266,10 @@ class MockriftSessionTests {
     assertThat(call("GET", "/api/v1/sandboxes", null, "Cookie", b.cookie()).statusCode()).isEqualTo(401);
     // the old password no longer signs in; restore for other tests via a direct change back
     HttpResponse<String> old = call("POST", "/api/v1/session",
-        "{\"name\":\"Gus\",\"password\":\"" + PASSWORD + "\"}");
+        "{\"password\":\"" + PASSWORD + "\"}");
     assertThat(old.statusCode()).isEqualTo(401);
     HttpResponse<String> fresh = call("POST", "/api/v1/session",
-        "{\"name\":\"Gus\",\"password\":\"" + replacement + "\"}");
+        "{\"password\":\"" + replacement + "\"}");
     assertThat(fresh.statusCode()).isEqualTo(200);
     String cookie = fresh.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
     String csrf = mapper.readTree(fresh.body()).get("csrfToken").asText();

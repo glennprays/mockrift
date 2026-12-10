@@ -18,7 +18,7 @@ export interface paths {
         get: operations["getSession"];
         put?: never;
         /**
-         * Sign in with the team password and a display name
+         * Sign in with the team password
          * @description Sets an HttpOnly, SameSite=Lax session cookie (Secure except on plain HTTP to loopback) and returns the CSRF token to send as X-CSRF-Token on writes.
          */
         post: operations["signIn"];
@@ -200,6 +200,151 @@ export interface paths {
         get: operations["listActivity"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List mocks */
+        get: operations["listMocks"];
+        put?: never;
+        /**
+         * Create an empty mock
+         * @description The signing secret is returned once.
+         */
+        post: operations["createMock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** A mock with all its items */
+        get: operations["getMock"];
+        /** Rename a mock, move its address or change its receivers */
+        put: operations["updateMock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/items/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an endpoint, resource or scenario; it is live when this returns */
+        post: operations["createMockItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/items/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save an item; it is live when this returns
+         * @description Conflicts only when this item changed after baseRevision (SAVE_CONFLICT, with their version). A change to a resource's states, initial state or initial records answers RESET_REQUIRED with record counts per session until confirmReset is true. force overwrites a conflict and is written to Activity.
+         */
+        put: operations["saveMockItem"];
+        post?: never;
+        /** Delete an item as a new revision */
+        delete: operations["deleteMockItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Revisions, newest first */
+        get: operations["listMockRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/revisions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        /** The full snapshot of a revision */
+        get: operations["getMockRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/revisions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore the whole mock, or the listed items, as a new revision */
+        post: operations["restoreMockRevision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1522,6 +1667,58 @@ export interface components {
             model: string;
             attempts: number;
         };
+        MockSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            currentRevision: number;
+            /** Format: date-time */
+            updatedAt: string;
+            lastBy?: string | null;
+            requireAccessKey: boolean;
+        };
+        CreatedMock: {
+            mock: components["schemas"]["MockSummary"];
+            /** @description Shown once. */
+            signingSecret: string;
+        };
+        /** @description An endpoint, resource or scenario. The server generates every id; fields are described in docs/product/workbench-v2-items.md. Unknown fields are dropped. */
+        MockItem: {
+            [key: string]: unknown;
+        };
+        MockView: {
+            mock: {
+                [key: string]: unknown;
+            };
+            currentRevision: number;
+            endpoints: components["schemas"]["MockItem"][];
+            resources: components["schemas"]["MockItem"][];
+            scenarios: components["schemas"]["MockItem"][];
+        };
+        SaveRequest: {
+            /** @description The revision the editor loaded the item at. Required when updating. */
+            baseRevision?: number;
+            item: components["schemas"]["MockItem"];
+            force?: boolean;
+            confirmReset?: boolean;
+        };
+        SaveResult: {
+            item?: components["schemas"]["MockItem"];
+            revision: number;
+            created: boolean;
+        };
+        MockRevisionInfo: {
+            number: number;
+            /** @enum {string} */
+            kind: "save" | "import" | "restore" | "template" | "create";
+            by: string;
+            /** Format: date-time */
+            at: string;
+            itemsChanged: {
+                [key: string]: unknown;
+            }[];
+        };
     };
     responses: {
         /** @description Authentication missing or invalid (only when a team password or admin token is configured) */
@@ -1611,6 +1808,8 @@ export interface components {
         RevisionNumber: number;
         Page: number;
         Size: number;
+        MockId: string;
+        ItemKind: "endpoint" | "resource" | "scenario";
     };
     requestBodies: never;
     headers: {
@@ -1651,7 +1850,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    name: string;
                     password: string;
                 };
             };
@@ -2023,6 +2221,317 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mocks, newest name order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockSummary"][];
+                    };
+                };
+            };
+        };
+    };
+    createMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @description Optional address; derived from the name when absent. */
+                    slug?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedMock"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mock settings and items, each with the revision that last touched it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockView"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved as a new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createMockItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Created as a new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            /** @description RESET_REQUIRED or IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    saveMockItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved as a new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description SAVE_CONFLICT, RESET_REQUIRED or IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteMockItem: {
+        parameters: {
+            query?: {
+                confirmReset?: boolean;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revision: number;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description RESET_REQUIRED or IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listMockRevisions: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revisions with who, when and what changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockRevisionInfo"][];
+                    };
+                };
+            };
+        };
+    };
+    getMockRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    restoreMockRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    items?: {
+                        /** @enum {string} */
+                        kind: "endpoint" | "resource" | "scenario";
+                        id: string;
+                    }[];
+                    confirmReset?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Restored as a new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            /** @description RESET_REQUIRED, IN_USE or NOTHING_TO_RESTORE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
         };
     };
     getHealth: {

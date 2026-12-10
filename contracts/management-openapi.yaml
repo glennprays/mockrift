@@ -23,7 +23,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Session'
     post:
-      summary: Sign in with the team password and a display name
+      summary: Sign in with the team password
       description: >-
         Sets an HttpOnly, SameSite=Lax session cookie (Secure except on plain HTTP to loopback) and returns the
         CSRF token to send as X-CSRF-Token on writes.
@@ -34,12 +34,8 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, password]
+              required: [password]
               properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 64
                 password:
                   type: string
                   writeOnly: true
@@ -385,6 +381,271 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/mocks:
+    get:
+      summary: List mocks
+      operationId: listMocks
+      responses:
+        '200':
+          description: Mocks, newest name order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockSummary'
+    post:
+      summary: Create an empty mock
+      description: The signing secret is returned once.
+      operationId: createMock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+                  description: Optional address; derived from the name when absent.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedMock'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: A mock with all its items
+      operationId: getMock
+      responses:
+        '200':
+          description: Mock settings and items, each with the revision that last touched it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockView'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Rename a mock, move its address or change its receivers
+      operationId: updateMock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '200':
+          description: Saved as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/items/{kind}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - $ref: '#/components/parameters/ItemKind'
+    post:
+      summary: Create an endpoint, resource or scenario; it is live when this returns
+      operationId: createMockItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '201':
+          description: Created as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '409':
+          description: RESET_REQUIRED or IN_USE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/items/{kind}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - $ref: '#/components/parameters/ItemKind'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Save an item; it is live when this returns
+      description: >-
+        Conflicts only when this item changed after baseRevision (SAVE_CONFLICT, with their version). A change to a
+        resource's states, initial state or initial records answers RESET_REQUIRED with record counts per session
+        until confirmReset is true. force overwrites a conflict and is written to Activity.
+      operationId: saveMockItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '200':
+          description: Saved as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: SAVE_CONFLICT, RESET_REQUIRED or IN_USE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      summary: Delete an item as a new revision
+      operationId: deleteMockItem
+      parameters:
+        - name: confirmReset
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision:
+                    type: integer
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: RESET_REQUIRED or IN_USE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mocks/{mockId}/revisions:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Revisions, newest first
+      operationId: listMockRevisions
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Revisions with who, when and what changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockRevisionInfo'
+  /api/v1/mocks/{mockId}/revisions/{number}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      summary: The full snapshot of a revision
+      operationId: getMockRevision
+      responses:
+        '200':
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/mocks/{mockId}/revisions/{number}/restore:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      summary: Restore the whole mock, or the listed items, as a new revision
+      operationId: restoreMockRevision
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [kind, id]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [endpoint, resource, scenario]
+                      id:
+                        type: string
+                confirmReset:
+                  type: boolean
+      responses:
+        '200':
+          description: Restored as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '409':
+          description: RESET_REQUIRED, IN_USE or NOTHING_TO_RESTORE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
   /api/v1/health:
     get:
       summary: Liveness probe
@@ -1583,6 +1844,20 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    MockId:
+      name: mockId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ItemKind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [endpoint, resource, scenario]
   headers:
     ETag:
       description: Quoted updatedAt epoch millis; send it back as If-Match.
@@ -2421,3 +2696,102 @@ components:
           type: string
         attempts:
           type: integer
+    MockSummary:
+      type: object
+      required: [id, slug, name, currentRevision, updatedAt, requireAccessKey]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        currentRevision:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+        lastBy:
+          type: string
+          nullable: true
+        requireAccessKey:
+          type: boolean
+    CreatedMock:
+      type: object
+      required: [mock, signingSecret]
+      properties:
+        mock:
+          $ref: '#/components/schemas/MockSummary'
+        signingSecret:
+          type: string
+          description: Shown once.
+    MockItem:
+      type: object
+      description: >-
+        An endpoint, resource or scenario. The server generates every id; fields are described in
+        docs/product/workbench-v2-items.md. Unknown fields are dropped.
+      additionalProperties: true
+    MockView:
+      type: object
+      required: [mock, currentRevision, endpoints, resources, scenarios]
+      properties:
+        mock:
+          type: object
+          additionalProperties: true
+        currentRevision:
+          type: integer
+        endpoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/MockItem'
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/MockItem'
+        scenarios:
+          type: array
+          items:
+            $ref: '#/components/schemas/MockItem'
+    SaveRequest:
+      type: object
+      required: [item]
+      properties:
+        baseRevision:
+          type: integer
+          description: The revision the editor loaded the item at. Required when updating.
+        item:
+          $ref: '#/components/schemas/MockItem'
+        force:
+          type: boolean
+        confirmReset:
+          type: boolean
+    SaveResult:
+      type: object
+      required: [revision, created]
+      properties:
+        item:
+          $ref: '#/components/schemas/MockItem'
+        revision:
+          type: integer
+        created:
+          type: boolean
+    MockRevisionInfo:
+      type: object
+      required: [number, kind, by, at, itemsChanged]
+      properties:
+        number:
+          type: integer
+        kind:
+          type: string
+          enum: [save, import, restore, template, create]
+        by:
+          type: string
+        at:
+          type: string
+          format: date-time
+        itemsChanged:
+          type: array
+          items:
+            type: object
+            additionalProperties: true

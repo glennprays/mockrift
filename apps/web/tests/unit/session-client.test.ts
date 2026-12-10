@@ -17,7 +17,7 @@ describe("browser session client", () => {
       calls.push({ url, init });
       return init.method === "POST" && url.endsWith("/session") ? json(SESSION) : json({ items: [], total: 0 });
     }));
-    await signIn("Ada", "pw");
+    await signIn("pw");
     expect(getCsrfToken()).toBe("csrf-1");
     await fetchSandboxes();
     await apiFetch("/api/v1/sandboxes", { method: "POST", body: "{}" });
@@ -32,7 +32,7 @@ describe("browser session client", () => {
 
   it("keeps no credential in browser storage", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(SESSION)));
-    await signIn("Ada", "super-secret-password");
+    await signIn("super-secret-password");
     await fetchSession();
     const dump = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
     expect(dump).not.toContain("super-secret-password");

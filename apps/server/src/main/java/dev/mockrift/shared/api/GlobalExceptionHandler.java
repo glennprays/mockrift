@@ -15,7 +15,8 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(ApiException.class)
   public ResponseEntity<Map<String, ApiError>> handleApi(ApiException e) {
-    return ResponseEntity.status(e.status()).body(Map.of("error", ApiError.of(e.code(), e.getMessage())));
+    return ResponseEntity.status(e.status()).body(Map.of("error",
+        new ApiError(e.code(), e.getMessage(), java.util.UUID.randomUUID().toString(), e.details())));
   }
 
   @ExceptionHandler(dev.mockrift.sandboxes.service.SandboxService.ValidationException.class)

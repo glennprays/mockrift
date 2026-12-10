@@ -563,12 +563,12 @@ export async function fetchSession(signal?: AbortSignal): Promise<Session> {
   return session;
 }
 
-export async function signIn(name: string, password: string): Promise<Session> {
+export async function signIn(password: string): Promise<Session> {
   const res = await fetch(url("/api/v1/session"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
-    body: JSON.stringify({ name, password }),
+    body: JSON.stringify({ password }),
   });
   if (!res.ok) throw await apiError(res);
   const session = (await res.json()) as Session;

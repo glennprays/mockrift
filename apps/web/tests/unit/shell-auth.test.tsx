@@ -11,7 +11,7 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 const OUT = { authRequired: true, signedIn: false, serverName: "Staging" };
-const IN = { authRequired: true, signedIn: true, displayName: "Ada", csrfToken: "c", serverName: "Staging" };
+const IN = { authRequired: true, signedIn: true, displayName: "Team", csrfToken: "c", serverName: "Staging" };
 
 function Gate() {
   const auth = useAuth();
@@ -40,39 +40,37 @@ describe("sign-in gate", () => {
   it("shows the sign-in page, says only 'Wrong password.' on a bad password, and clears the field", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) =>
       init?.method === "POST"
-        ? json({ error: { code: "INVALID_CREDENTIALS", message: "the name or password is not correct", requestId: "r", details: [] } }, 401)
+        ? json({ error: { code: "INVALID_CREDENTIALS", message: "the password is not correct", requestId: "r", details: [] } }, 401)
         : json(OUT)));
     mount();
     expect(await screen.findByRole("heading", { name: "Sign in to Staging" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ada" } });
     fireEvent.change(screen.getByLabelText("Team password"), { target: { value: "nope-nope-nope" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password.");
     expect(screen.getByLabelText("Team password")).toHaveValue("");
   });
 
-  it("signs in, remembers the display name, and shows the workbench", async () => {
+  it("signs in with only the password and shows the workbench", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => (init?.method === "POST" ? json(IN) : json(OUT))));
     mount();
-    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Ada" } });
-    fireEvent.change(screen.getByLabelText("Team password"), { target: { value: "right-password-1" } });
+    fireEvent.change(await screen.findByLabelText("Team password"), { target: { value: "right-password-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByText("workbench for Ada")).toBeInTheDocument();
-    expect(localStorage.getItem("mockrift.displayName")).toBe("Ada");
+    expect(await screen.findByText("workbench for Team")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Your name")).toBeNull();
     expect(JSON.stringify({ ...localStorage })).not.toContain("right-password-1");
   });
 
   it("restores a live session without asking again", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(IN)));
     mount();
-    expect(await screen.findByText("workbench for Ada")).toBeInTheDocument();
+    expect(await screen.findByText("workbench for Team")).toBeInTheDocument();
   });
 
   it("returns to sign-in with an explanation when a call answers 401 mid-session", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) =>
       url.endsWith("/session") ? json(IN) : json({ error: { code: "UNAUTHORIZED", message: "authentication is required", requestId: "r", details: [] } }, 401)));
     mount();
-    expect(await screen.findByText("workbench for Ada")).toBeInTheDocument();
+    expect(await screen.findByText("workbench for Team")).toBeInTheDocument();
     await fetchSandboxes().catch(() => undefined);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Your session ended"));
     expect(screen.getByRole("heading", { name: "Sign in to Staging" })).toBeInTheDocument();

@@ -28,12 +28,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/session")
 public class SessionController {
 
-  public record SignInRequest(String name, String password) {}
+  public record SignInRequest(String password) {}
 
   public record SessionDto(boolean authRequired, boolean signedIn, String displayName, String csrfToken,
       String serverName) {}
 
-  private static final int MAX_NAME = 64;
+  /** Fixed attribution for every browser sign-in: the team shares one password, so there are no per-person names. */
+  public static final String TEAM = "Team";
 
   private final SessionService sessions;
   private final TeamPasswordService team;
@@ -65,18 +66,14 @@ public class SessionController {
       throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS",
           "too many failed sign-ins; try again in " + wait + " seconds");
     }
-    String name = body.name() == null ? "" : body.name().trim();
-    if (name.isEmpty() || name.length() > MAX_NAME || name.chars().anyMatch(Character::isISOControl)) {
-      throw ApiException.badRequest("BAD_REQUEST", "name must be 1 to " + MAX_NAME + " printable characters");
-    }
     if (!team.matches(body.password())) {
       limiter.recordFailure(address);
-      throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "the name or password is not correct");
+      throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "the password is not correct");
     }
-    SessionService.Issued issued = sessions.create(name);
+    SessionService.Issued issued = sessions.create(TEAM);
     response.addHeader(HttpHeaders.SET_COOKIE, cookie(issued.sessionId(), issued.maxAge(), request).toString());
-    activity.record(dev.mockrift.shared.security.Actor.user(name), null, "session.sign_in", null, Map.of());
-    return new SessionDto(true, true, name, issued.session().csrfToken(), serverName);
+    activity.record(dev.mockrift.shared.security.Actor.user(TEAM), null, "session.sign_in", null, Map.of());
+    return new SessionDto(true, true, TEAM, issued.session().csrfToken(), serverName);
   }
 
   @GetMapping
