@@ -1022,6 +1022,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clean data before a test
+         * @description Removes the session's records, pending state changes and idempotency keys; the next call seeds again. Resetting shared data needs confirm=true.
+         */
+        post: operations["ciResetSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        /** Assert stored data */
+        get: operations["ciListRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        /** Assert what the app called */
+        get: operations["ciListCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/deliveries/wait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Long-poll until a matching webhook delivery succeeds
+         * @description Answers 408 with the deliveries seen when the time runs out. The timeout is at most 120 seconds.
+         */
+        get: operations["ciWaitForDelivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Export the mock as a Postman collection or an OpenAPI 3 document
+         * @description Paths, methods, response examples and request examples only; no ids, secrets or stored data.
+         */
+        get: operations["ciExportMock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/import/analyze": {
         parameters: {
             query?: never;
@@ -2453,6 +2570,10 @@ export interface components {
         RevisionNumber: number;
         Page: number;
         Size: number;
+        /** @description The mock's address, as in /s/{slug} */
+        MockSlug: string;
+        /** @description The Mockrift-Session value of the test run */
+        SessionKey: string;
         MockId: string;
         ItemKind: "endpoint" | "resource" | "scenario";
     };
@@ -4255,6 +4376,187 @@ export interface operations {
                     "application/json": components["schemas"]["EndpointFromCall"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ciResetSession: {
+        parameters: {
+            query?: {
+                confirm?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    ciListRecords: {
+        parameters: {
+            query: {
+                /** @description The resource's name */
+                resource: string;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The records of the resource in this session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ciListCalls: {
+        parameters: {
+            query?: {
+                /** @description Only calls after this timestamp */
+                since?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls in this session, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockCall"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ciWaitForDelivery: {
+        parameters: {
+            query: {
+                event: string;
+                /** @description For example 30s, 2m or 500ms */
+                timeout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deliveries of this event that succeeded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockDelivery"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description TIMEOUT, with the deliveries seen in this session */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                        };
+                        seen: components["schemas"]["MockDelivery"][];
+                    };
+                };
+            };
+        };
+    };
+    ciExportMock: {
+        parameters: {
+            query: {
+                format: "postman" | "openapi";
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document, as a download */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };

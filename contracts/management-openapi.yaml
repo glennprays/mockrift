@@ -1608,6 +1608,181 @@ paths:
                 $ref: '#/components/schemas/EndpointFromCall'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/reset:
+    parameters:
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
+    post:
+      summary: Clean data before a test
+      description: Removes the session's records, pending state changes and idempotency keys; the next call seeds again. Resetting shared data needs confirm=true.
+      operationId: ciResetSession
+      parameters:
+        - name: confirm
+          in: query
+          schema: {type: boolean, default: false}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: What was removed
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/records:
+    parameters:
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
+    get:
+      summary: Assert stored data
+      operationId: ciListRecords
+      parameters:
+        - name: resource
+          in: query
+          required: true
+          description: The resource's name
+          schema: {type: string}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The records of the resource in this session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/calls:
+    parameters:
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
+    get:
+      summary: Assert what the app called
+      operationId: ciListCalls
+      parameters:
+        - name: since
+          in: query
+          description: Only calls after this timestamp
+          schema: {type: string, format: date-time}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Calls in this session, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockCall'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/deliveries/wait:
+    parameters:
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
+    get:
+      summary: Long-poll until a matching webhook delivery succeeds
+      description: Answers 408 with the deliveries seen when the time runs out. The timeout is at most 120 seconds.
+      operationId: ciWaitForDelivery
+      parameters:
+        - name: event
+          in: query
+          required: true
+          schema: {type: string}
+        - name: timeout
+          in: query
+          description: 'For example 30s, 2m or 500ms'
+          schema: {type: string, default: 30s}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The deliveries of this event that succeeded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockDelivery'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          description: TIMEOUT, with the deliveries seen in this session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, seen]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: {type: string}
+                      message: {type: string}
+                  seen:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockDelivery'
+  /api/v1/mocks/by-slug/{slug}/export:
+    parameters:
+      - $ref: '#/components/parameters/MockSlug'
+    get:
+      summary: Export the mock as a Postman collection or an OpenAPI 3 document
+      description: Paths, methods, response examples and request examples only; no ids, secrets or stored data.
+      operationId: ciExportMock
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: {type: string, enum: [postman, openapi]}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The document, as a download
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/import/analyze:
     post:
       summary: Read an OpenAPI 3 document or a Postman collection v2.1 and propose what to create
@@ -2547,6 +2722,18 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    MockSlug:
+      name: slug
+      in: path
+      required: true
+      description: The mock's address, as in /s/{slug}
+      schema: {type: string}
+    SessionKey:
+      name: key
+      in: path
+      required: true
+      description: The Mockrift-Session value of the test run
+      schema: {type: string}
     MockId:
       name: mockId
       in: path

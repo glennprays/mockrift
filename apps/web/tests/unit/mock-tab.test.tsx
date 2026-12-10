@@ -74,6 +74,13 @@ describe("mock overview", () => {
     expect(document.body.textContent).not.toMatch(/MOCKRIFT_|\$\.|schema/);
   });
 
+  it("offers the Postman and OpenAPI exports of this mock by its address", async () => {
+    open();
+    const pane = await screen.findByTestId("overview-pane");
+    expect(within(pane).getByTestId("export-postman")).toHaveAttribute("href", expect.stringMatching(/\/api\/v1\/mocks\/by-slug\/pay\/export\?format=postman$/));
+    expect(within(pane).getByTestId("export-openapi")).toHaveAttribute("href", expect.stringMatching(/\/api\/v1\/mocks\/by-slug\/pay\/export\?format=openapi$/));
+  });
+
   it("issues an access key once and does not keep it after Done", async () => {
     handlers.push((c) => (c.method === "PUT" && c.url.endsWith("/access-key") ? json({ requireAccessKey: true, accessKey: "mrkey_abc123" }) : null));
     open();

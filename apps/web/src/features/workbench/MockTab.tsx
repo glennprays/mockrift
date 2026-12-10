@@ -24,6 +24,7 @@ import {
   type Json,
   type MockDelivery,
 } from "@/lib/v2";
+import { url } from "@/lib/api";
 import { mockUrl, useServerInfo } from "@/shell/ServerInfo";
 import { Switch } from "@/shell/Switch";
 import { SecretOnce } from "@/shell/SecretOnce";
@@ -101,6 +102,8 @@ const HEADERS: Array<[string, string]> = [
   ["Mockrift-Key", "The access key, when this mock requires one."],
 ];
 
+const exportUrl = (slug: string, format: "postman" | "openapi") => `${url("/api/v1/mocks/by-slug/{slug}/export", { slug })}?format=${format}`;
+
 function OverviewPane({ tab }: { tab: Tab }) {
   const queryClient = useQueryClient();
   const info = useServerInfo();
@@ -166,7 +169,15 @@ function OverviewPane({ tab }: { tab: Tab }) {
       </div>
       <div className="grid gap-1">
         <span className="font-semibold">Export</span>
-        <p className="text-muted">Postman collection and OpenAPI 3 exports are available to CI at the export endpoint of this mock.</p>
+        <p className="text-muted">Paths, methods and response examples only: no ids, secrets or stored data.</p>
+        <div className="flex gap-1.5">
+          <a className="rounded-base border border-line px-2.5 py-1.5 text-ink hover:bg-hover" href={exportUrl(o.slug, "postman")} download data-testid="export-postman">
+            Postman collection
+          </a>
+          <a className="rounded-base border border-line px-2.5 py-1.5 text-ink hover:bg-hover" href={exportUrl(o.slug, "openapi")} download data-testid="export-openapi">
+            OpenAPI 3
+          </a>
+        </div>
       </div>
       <div className="grid gap-1.5">
         <span className="font-semibold">Name</span>
