@@ -7,7 +7,7 @@ Date: 2026-12-10. Built workbench v2 (brief v2) on branch `feat/workbench-v2` fr
 
 ## Where things stand
 - Server: full `./mvnw -q verify` EXIT 0 after the cutover. The 22 test classes in the source tree ran 144 tests with 0 failures (one opt-in test class from before was removed with the AI evaluation path); old surefire report files for deleted classes were ignored when counting.
-- Web: typecheck, lint (0 errors, 13 warnings), `check:api`, `check:contrast` (52 pairs), 98 tests in 17 files, production build: all pass (last run after the second visual pass).
+- Web: typecheck, lint (0 errors, 13 warnings), `check:api`, `check:contrast` (52 pairs), 98 tests in 17 files, production build: all pass (last run after the third visual pass).
 - `./scripts/golden.sh` (rewritten for v2) printed GOLDEN FLOW PASSED on a fresh Docker stack: template mock, 201 next to 402 by scenario, idempotent replay, signed webhook, restart while a change was due, CI API calls and session reset, no secret in logs.
 - CI now also runs `check:contrast`.
 
