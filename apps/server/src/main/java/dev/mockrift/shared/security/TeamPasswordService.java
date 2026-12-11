@@ -72,9 +72,9 @@ public class TeamPasswordService implements SmartInitializingSingleton {
   public void change(String current, String replacement) {
     if (!matches(current)) {
       throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "PASSWORD_INCORRECT",
-          "the current password is not correct");
+          "The current password is not correct.");
     }
-    requirePolicy(replacement, "the new password");
+    requirePolicy(replacement, "The new password");
     tx.executeWithoutResult(status -> {
       jdbc.update("UPDATE team_credentials SET password_hash = ?, updated_at = ? WHERE id = 1",
           encoder.encode(replacement), OffsetDateTime.now(clock));
@@ -85,7 +85,7 @@ public class TeamPasswordService implements SmartInitializingSingleton {
 
   static void requirePolicy(String password, String what) {
     if (password == null || password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
-      throw new IllegalArgumentException(what + " must be " + MIN_LENGTH + " to " + MAX_LENGTH + " characters");
+      throw new IllegalArgumentException(what + " must be " + MIN_LENGTH + " to " + MAX_LENGTH + " characters.");
     }
   }
 }

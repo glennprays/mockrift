@@ -102,10 +102,10 @@ public class AgentTools {
   public Setting set(String tool, String mode) {
     Def d = find(tool).orElseThrow(() -> ApiException.notFound("tool " + tool + " not found"));
     if (!d.act()) {
-      throw ApiException.badRequest("BAD_REQUEST", "reading is always allowed");
+      throw ApiException.badRequest("BAD_REQUEST", "Reading is always allowed, so it has no setting.");
     }
     if (!"ask".equals(mode) && !"allow".equals(mode)) {
-      throw ApiException.badRequest("BAD_REQUEST", "mode must be ask or allow");
+      throw ApiException.badRequest("BAD_REQUEST", "The setting must be ask or allow.");
     }
     if (!d.canAllow() && "allow".equals(mode)) {
       throw ApiException.badRequest("BAD_REQUEST", d.label() + " always asks");

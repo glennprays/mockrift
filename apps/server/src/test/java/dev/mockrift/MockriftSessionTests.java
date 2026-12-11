@@ -250,9 +250,11 @@ class MockriftSessionTests {
     HttpResponse<String> weak = call("PUT", "/api/v1/access/password",
         "{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"short\"}", a.writeHeaders());
     assertThat(weak.statusCode()).isEqualTo(400);
+    assertThat(weak.body()).contains("\"PASSWORD_POLICY\"").contains("The new password must be 12 to 128 characters.");
     HttpResponse<String> wrong = call("PUT", "/api/v1/access/password",
         "{\"currentPassword\":\"not the password\",\"newPassword\":\"a brand new password\"}", a.writeHeaders());
     assertThat(wrong.statusCode()).isEqualTo(403);
+    assertThat(wrong.body()).contains("\"PASSWORD_INCORRECT\"").contains("The current password is not correct.");
     assertThat(call("GET", "/api/v1/mocks", null, "Cookie", a.cookie()).statusCode()).isEqualTo(200);
 
     String replacement = "a brand new password";

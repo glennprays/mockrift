@@ -42,7 +42,7 @@ public class ApiTokenService {
   public Created create(String name) {
     String clean = name == null ? "" : name.trim();
     if (clean.isEmpty() || clean.length() > 64 || clean.chars().anyMatch(Character::isISOControl)) {
-      throw ApiException.badRequest("BAD_REQUEST", "name must be 1 to 64 printable characters");
+      throw ApiException.badRequest("BAD_REQUEST", "The token name must be 1 to 64 printable characters.");
     }
     byte[] raw = new byte[32];
     random.nextBytes(raw);
@@ -57,7 +57,7 @@ public class ApiTokenService {
         activity.record("token.create", null, Map.of("name", clean, "tokenId", id.toString()));
       });
     } catch (org.springframework.dao.DuplicateKeyException e) {
-      throw ApiException.conflict("TOKEN_NAME_IN_USE", "an active token named '" + clean + "' already exists");
+      throw ApiException.conflict("TOKEN_NAME_IN_USE", "A token named '" + clean + "' already exists. Pick another name or delete that one.");
     }
     return new Created(find(id), secret);
   }

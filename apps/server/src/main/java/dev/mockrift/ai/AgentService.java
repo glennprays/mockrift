@@ -151,9 +151,9 @@ public class AgentService {
     if (pid == null || m == null) {
       throw ApiException.conflict("NO_MODEL", "Connect a model provider and choose a model in Settings.");
     }
-    providers.find(pid).orElseThrow(() -> ApiException.notFound("provider not found"));
+    providers.find(pid).orElseThrow(() -> ApiException.notFound("That provider no longer exists."));
     if (e != null && !List.of("low", "medium", "high").contains(e)) {
-      throw ApiException.badRequest("BAD_REQUEST", "effort must be low, medium or high");
+      throw ApiException.badRequest("BAD_REQUEST", "Effort must be low, medium or high.");
     }
     UUID id = UUID.randomUUID();
     jdbc.update("INSERT INTO agent_conversations (id, mock_id, provider_id, model, effort, created_at) VALUES (?, ?, ?, ?, ?, ?)",

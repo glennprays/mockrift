@@ -105,13 +105,13 @@ public class AiProviders {
 
   /** The connection for a provider, decrypted just before use. */
   public Connection connection(UUID providerId) {
-    Provider p = find(providerId).orElseThrow(() -> ApiException.notFound("provider not found"));
+    Provider p = find(providerId).orElseThrow(() -> ApiException.notFound("That provider no longer exists."));
     String stored = jdbc.queryForObject("SELECT key_enc FROM ai_providers WHERE id = ?", String.class, providerId);
     String key;
     try {
       key = cipher.decrypt(SecretCipher.Purpose.AI_PROVIDER_KEY, providerId.toString(), stored);
     } catch (SecretCipher.UnreadableSecretException e) {
-      throw ApiException.conflict("AI_KEY_UNREADABLE", "the stored key cannot be read; enter it again in Settings");
+      throw ApiException.conflict("AI_KEY_UNREADABLE", "The stored key cannot be read. Enter it again in Settings.");
     }
     if (p.baseUrl() != null) {
       requireAllowedHost(URI.create(p.baseUrl()).getHost());
@@ -125,7 +125,7 @@ public class AiProviders {
   public Selected requireDefault() {
     Defaults d = defaults();
     if (d.providerId() == null || d.model() == null) {
-      throw ApiException.conflict("NO_MODEL", "connect a model provider and choose a default model in Settings");
+      throw ApiException.conflict("NO_MODEL", "Connect a model provider and choose a default model in Settings.");
     }
     return new Selected(connection(d.providerId()), d.model(), d.effort());
   }
@@ -145,20 +145,20 @@ public class AiProviders {
           + "VALUES (?, ?, ?, ?, ?, ?, 'connected', NULL, ?)", id, t, n, url,
           cipher.encrypt(SecretCipher.Purpose.AI_PROVIDER_KEY, id.toString(), key), last4(key), now);
     } catch (org.springframework.dao.DuplicateKeyException e) {
-      throw ApiException.conflict("PROVIDER_NAME_TAKEN", "a provider with that name already exists");
+      throw ApiException.conflict("PROVIDER_NAME_TAKEN", "A provider with that name already exists.");
     }
     activity.record("ai.provider.add", null, Map.of("name", n, "type", t));
     return find(id).orElseThrow();
   }
 
   public Provider update(UUID id, String name, String baseUrl, String apiKey) {
-    Provider current = find(id).orElseThrow(() -> ApiException.notFound("provider not found"));
+    Provider current = find(id).orElseThrow(() -> ApiException.notFound("That provider no longer exists."));
     String n = name == null ? current.name() : requireName(name);
     String url = baseUrl == null ? current.baseUrl() : urlFor(current.type(), baseUrl);
     boolean urlChanged = baseUrl != null && !java.util.Objects.equals(url, current.baseUrl());
     if (urlChanged && apiKey == null) {
       // a key must never be sent to a host it was not entered for
-      throw ApiException.badRequest("BAD_REQUEST", "enter the key again when the address changes");
+      throw ApiException.badRequest("BAD_REQUEST", "Enter the key again when the address changes.");
     }
     String key = apiKey == null ? connection(id).apiKey() : requireKey(apiKey);
     validate(new Connection(id, current.type(), url, key), current.type());
@@ -167,14 +167,14 @@ public class AiProviders {
           + "status_message = NULL WHERE id = ?", n, url,
           cipher.encrypt(SecretCipher.Purpose.AI_PROVIDER_KEY, id.toString(), key), last4(key), id);
     } catch (org.springframework.dao.DuplicateKeyException e) {
-      throw ApiException.conflict("PROVIDER_NAME_TAKEN", "a provider with that name already exists");
+      throw ApiException.conflict("PROVIDER_NAME_TAKEN", "A provider with that name already exists.");
     }
     activity.record("ai.provider.update", null, Map.of("name", n, "keyReplaced", apiKey != null));
     return find(id).orElseThrow();
   }
 
   public void delete(UUID id) {
-    Provider p = find(id).orElseThrow(() -> ApiException.notFound("provider not found"));
+    Provider p = find(id).orElseThrow(() -> ApiException.notFound("That provider no longer exists."));
     jdbc.update("DELETE FROM ai_providers WHERE id = ?", id);
     activity.record("ai.provider.remove", null, Map.of("name", p.name()));
   }
@@ -182,10 +182,10 @@ public class AiProviders {
   public Defaults setDefaults(UUID providerId, String model, String effort) {
     String e = effort == null || effort.isBlank() ? null : effort;
     if (e != null && !List.of("low", "medium", "high").contains(e)) {
-      throw ApiException.badRequest("BAD_REQUEST", "effort must be low, medium or high");
+      throw ApiException.badRequest("BAD_REQUEST", "Effort must be low, medium or high.");
     }
     if (providerId != null) {
-      find(providerId).orElseThrow(() -> ApiException.notFound("provider not found"));
+      find(providerId).orElseThrow(() -> ApiException.notFound("That provider no longer exists."));
     }
     String m = model == null || model.isBlank() ? null : model.trim();
     if (m != null && m.length() > 128) {

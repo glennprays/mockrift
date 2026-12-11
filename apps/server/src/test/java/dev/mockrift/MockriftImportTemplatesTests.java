@@ -251,6 +251,30 @@ class MockriftImportTemplatesTests {
   }
 
   @Test
+  void anImportThatCannotBeReadSaysWhyInPlainWordsAndNeverQuotesTheParser() throws Exception {
+    java.util.function.Function<String, JsonNode> refused = text -> {
+      try {
+        HttpResponse<String> r = mgmt("POST", "/api/v1/import/analyze", mapper.writeValueAsString(java.util.Map.of("text", text)));
+        assertThat(r.statusCode()).isEqualTo(422);
+        return json(r.body()).path("error");
+      } catch (Exception e) {
+        throw new IllegalStateException(e);
+      }
+    };
+    HttpResponse<String> blank = mgmt("POST", "/api/v1/import/analyze", "{\"text\":\"   \"}");
+    assertThat(blank.statusCode()).isEqualTo(400);
+    assertThat(json(blank.body()).path("error").path("message").asText()).isEqualTo("Paste the document, drop a file, or give a URL.");
+    JsonNode prose = refused.apply("this is not an api description at all");
+    assertThat(prose.path("code").asText()).isEqualTo("DOCUMENT_NOT_OBJECT");
+    assertThat(prose.path("message").asText()).isEqualTo("This is not an OpenAPI 3 document or a Postman collection v2.1. A description starts with a JSON or YAML object.");
+    JsonNode broken = refused.apply("{\"openapi\": \"3.0.0\", \"secret-token-in-the-body\": [");
+    assertThat(broken.path("code").asText()).isEqualTo("DOCUMENT_UNPARSEABLE");
+    assertThat(broken.path("message").asText()).startsWith("This is not valid JSON or YAML").doesNotContain("secret-token-in-the-body").doesNotContain("Unexpected");
+    JsonNode alias = refused.apply("a: &x 1\nb: *x\n");
+    assertThat(alias.path("message").asText()).isEqualTo("YAML anchors and aliases are not supported. Expand them first.");
+  }
+
+  @Test
   void urlImportGoesThroughTheOutboundGuard() throws Exception {
     HttpServer doc = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     doc.createContext("/api.json", ex -> {

@@ -57,7 +57,7 @@ public class SessionController {
   @PostMapping
   public SessionDto signIn(@RequestBody SignInRequest body, HttpServletRequest request, HttpServletResponse response) {
     if (!team.configured()) {
-      throw new ApiException(HttpStatus.CONFLICT, "NO_TEAM_PASSWORD", "no team password has been set up on this server");
+      throw new ApiException(HttpStatus.CONFLICT, "NO_TEAM_PASSWORD", "No team password has been set up on this server.");
     }
     String address = request.getRemoteAddr();
     long wait = limiter.retryAfterSeconds(address);
@@ -91,7 +91,7 @@ public class SessionController {
       var session = sessions.find(cookie);
       if (session.isPresent()) {
         if (!csrfOk(request, session.get())) {
-          throw new ApiException(HttpStatus.FORBIDDEN, "CSRF_REJECTED", "the request did not come from this application");
+          throw new ApiException(HttpStatus.FORBIDDEN, "CSRF_REJECTED", "The request did not come from this application. Reload the page and try again.");
         }
         sessions.invalidate(cookie);
       }
