@@ -11,6 +11,8 @@ Status: accepted (owner approved the redesign plan; brief v2 is normative).
 - **Templates.** `{{...}}` values are resolved in a single pass by Mockrift (not by WireMock Handlebars); resolved request data is never re-evaluated. WireMock global templating is switched off.
 - **Preview.** `POST /api/v1/preview` runs the evaluator in-process with the unsaved endpoint, in a session `preview-<hash of the auth session>`. No internal header can select a session or bypass access.
 - **Attribution.** Browser sign-in takes only the team password; the actor is `Team`. Each sign-in still gets its own random server session id. CI tokens and the agent keep their own labels. There is no per-person presence.
+
+- **Deviations from brief v2 that follow from it (owner decision, 2026-12-11: skip presence).** There is no "X is editing" indicator on tabs, no `editing` heartbeat, and no per-person names in Activity or conflicts; the brief's UX-FLOW section 6 (Presence), DESIGN.md (Tab) and BACKEND-FLOW (Presence) describe it, and the implementation does not follow them there. Conflicts are still caught by the revision check, and the dialog names the actor recorded for the other save (`Team`, a CI token, or `Agent`).
 - **Data.** Browser-visible old data is not migrated (owner decision: no backward compatibility). The legacy sandbox tables are dropped by a destructive migration in the cutover slice. Provider settings, encrypted keys, team password, tokens and Activity stay.
 - Webhook delivery stays at-least-once with a stable event id, per-attempt id, HMAC signature, host policy checked on save, on record creation and at dial time.
 
