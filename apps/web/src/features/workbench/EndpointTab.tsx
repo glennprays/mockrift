@@ -11,9 +11,14 @@ import {
   createMock,
   fetchMock,
   listCalls,
+  fetchStatus,
+  resetSession,
   listMocks,
   saveItem,
   sendPreview,
+  timeLeft,
+  type Activation,
+  type ScenarioItem,
   sentence,
   SaveError,
   type EndpointItem,
@@ -55,7 +60,7 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
   const [saveError, setSaveError] = React.useState<string | undefined>();
   const [result, setResult] = React.useState<PreviewResult | null>(null);
   const [sendError, setSendError] = React.useState<string | null>(null);
-  const [sub, setSub] = React.useState<"responses" | "data" | "idem">("responses");
+  const [sub, setSub] = React.useState<"responses" | "data" | "scenarios" | "idem">("responses");
   const offline = auth.offline;
   const dirty = isDirtyTab(tab);
 
@@ -194,6 +199,19 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
 
   const theirsText = held && (held.kind === "conflict" || held.kind === "changes") ? JSON.stringify(strip(held.theirs), null, 2) : "";
   const fromAgent = tab.note?.kind === "agent";
+  const status = useQuery({ queryKey: ["v2", "status"], queryFn: ({ signal }) => fetchStatus(signal), enabled: tab.mockId !== null, refetchInterval: 15000 });
+  const touching = (mockView.data?.scenarios ?? []).filter((s) => tab.itemId !== null && s.effects.some((e) => e.target.endpointId === tab.itemId));
+  const resetPreview = useMutation({
+    mutationFn: async () => {
+      if (!tab.mockId || !result) return;
+      await resetSession(tab.mockId, result.sessionKey);
+    },
+    onSuccess: () => {
+      setResult(null);
+      setSendError(null);
+      if (tab.mockId) void queryClient.invalidateQueries({ queryKey: ["v2", "calls", tab.mockId] });
+    },
+  });
   const crumb = tab.mockId === null ? "Not saved to a mock yet" : `${mock?.name ?? ""} /`;
 
   return (
@@ -205,6 +223,9 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
           </span>
           {tab.mockId !== null && <b className="font-semibold">{draft.name || `${draft.method} ${draft.path}`}</b>}
           <span className="ml-auto" />
+          {tab.mockId !== null && (
+            <Button onClick={() => workspace.openMock(tab.mockId!, "history")}>History</Button>
+          )}
           <Button variant="default" onClick={save} disabled={offline || (!dirty && tab.itemId !== null)} aria-keyshortcuts="Control+S">
             Save
           </Button>
@@ -251,6 +272,7 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
         <div className="mt-2.5 flex gap-[18px] overflow-x-auto border-b border-line px-4" role="tablist" aria-label="Endpoint sections">
           <SubTab label="Responses" count={draft.responses.length} selected={sub === "responses"} onClick={() => setSub("responses")} />
           <SubTab label="Data" selected={sub === "data"} onClick={() => setSub("data")} />
+          <SubTab label="Scenarios" count={touching.length || undefined} selected={sub === "scenarios"} onClick={() => setSub("scenarios")} />
           <SubTab label="Idempotency" selected={sub === "idem"} onClick={() => setSub("idem")} />
         </div>
 
@@ -269,10 +291,18 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
                 }}
               />
             )}
+            {sub === "scenarios" && (
+              <ScenariosPane
+                saved={tab.itemId !== null}
+                scenarios={touching}
+                activations={(status.data?.scenarios ?? []).filter((a) => a.mockId === tab.mockId)}
+                onOpen={(s) => mockView.data && workspace.openScenario({ mockId: tab.mockId!, itemId: s.id!, item: s, base: mockView.data.currentRevision })}
+              />
+            )}
             {sub === "idem" && <IdempotencyEditor endpoint={draft} onChange={update} tabKey={tab.id} />}
           </div>
           <div className="grid min-h-0 grid-cols-2 border-t border-line max-[900px]:grid-cols-1">
-            <ResultPane result={result} error={sendError} pending={send.isPending} />
+            <ResultPane result={result} error={sendError} pending={send.isPending} onReset={tab.mockId && result ? () => resetPreview.mutate() : undefined} resetting={resetPreview.isPending} />
             <TrafficList calls={calls.data?.items ?? []} saved={tab.mockId !== null && tab.itemId !== null} url={`${host}${draft.path}`} />
           </div>
         </div>
@@ -341,13 +371,49 @@ function SubTab({ label, count, selected, onClick }: { label: string; count?: nu
   );
 }
 
-function ResultPane({ result, error, pending }: { result: PreviewResult | null; error: string | null; pending: boolean }) {
+function ScenariosPane({ saved, scenarios, activations, onOpen }: { saved: boolean; scenarios: ScenarioItem[]; activations: Activation[]; onOpen: (s: ScenarioItem) => void }) {
+  return (
+    <div className="grid max-w-[900px] gap-2 px-4 py-3" data-testid="endpoint-scenarios">
+      <p className="text-muted">Scenarios that change this endpoint. They are edited in the Scenarios tab of the mock.</p>
+      {!saved && <p className="text-muted">Save this endpoint first; scenarios refer to saved endpoints.</p>}
+      {saved && scenarios.length === 0 && <p className="text-muted">No scenario changes this endpoint.</p>}
+      {scenarios.length > 0 && (
+        <div className="rounded-base border border-line" role="list">
+          {scenarios.map((s) => {
+            const on = activations.find((a) => a.scenarioId === s.id);
+            return (
+              <div key={s.id} role="listitem" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line px-3 py-2 first:border-t-0">
+                <span>
+                  <b className="font-medium">{s.name}</b>
+                  <span className="block text-muted">
+                    Mockrift-Scenario: <span className="font-mono text-mono">{s.slug}</span>
+                    {on ? `, on for everyone, by ${on.by}, ${timeLeft(on.until)}` : ""}
+                  </span>
+                </span>
+                <Button size="sm" onClick={() => onOpen(s)}>
+                  Open scenario
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResultPane({ result, error, pending, onReset, resetting }: { result: PreviewResult | null; error: string | null; pending: boolean; onReset?: () => void; resetting: boolean }) {
   return (
     <section className="flex min-h-0 flex-col" aria-label="Result">
       <div className="flex items-center gap-2.5 border-b border-line px-3.5 py-[7px]">
         <b className="font-semibold">Result</b>
         <span className="text-muted">Your preview data</span>
         <span className="ml-auto" />
+        {onReset && (
+          <Button size="sm" onClick={onReset} disabled={resetting}>
+            Reset my preview data
+          </Button>
+        )}
         {result && (
           <>
             <span className={cn("font-mono text-mono", statusColor(result.status))} data-testid="result-status">

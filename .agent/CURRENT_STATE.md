@@ -19,13 +19,12 @@ Last verified: 2026-12-10 on branch `feat/workbench-v2` (not merged, not pushed)
 ## Verified (this session, 2026-12-10)
 - Server: full suite `./mvnw -q verify` was green after slices 3, 4, 5, 6 and 7. After the cutover it reached 134 tests with 2 failures that were then fixed (contract still listed removed operations; one ported durability test asserted on the wrong thing); `MockriftWebhooksV2Tests` 12/12 and `MockriftApplicationTests` 7/7 were rerun green, and the whole suite was then rerun once more (see the handoff for its last result).
 - Web: typecheck clean, lint 0 errors (13 warnings), `check:api` clean, production build, 89 tests in 15 files.
-- Golden flow (`./scripts/golden.sh`) was rewritten for v2; see the handoff for whether it has been run.
+- Golden flow (`./scripts/golden.sh`, rewritten for v2) printed GOLDEN FLOW PASSED on a fresh Docker stack. `check:contrast` (52 pairs) now runs in CI and `make test-web`.
 
 ## Not verified
 - Anthropic and Google adapters against the real services (written from public REST docs). No live model run of the agent.
-- The UI has not been compared side by side with `preview/index.html` at 1440x880 and 390x800 (the brief's definition of done). No browser screenshots were taken this session.
+- Visual check against `preview/index.html` was partial (WebKit, Docker stack on an empty database): first screen, endpoint tab (Responses, Scenarios), Send result and Traffic, Traffic, Scenarios, Activity and Settings pages at 1440x880, and the endpoint tab and tree at 390x800. Differences found and fixed: no Scenarios sub-tab, no History button, no "Reset my preview data", tab label showed the path instead of the endpoint name, stacked layout put the tree before the editor, stale "Publish" and "AI drafts" wording in Settings, wrapped Activity time. Not checked: pixel boxes (getBoundingClientRect) against the preview, the light theme, the 1100px overlay, Mock overview, Resource, Scenario and Import tabs, dialogs, and the agent panel with a model. "X is editing" presence is not built; ADR-0015 records that decision, but UX-FLOW section 6 and DESIGN.md still ask for it.
 - The Docker image and `make up` stack with V18 on a database that holds old sandbox data (tests start from empty databases).
-- No contrast check was added to CI (`apps/web/scripts/check-contrast.mjs` exists and was not re-run).
 
 ## Known risks
 - V18 is destructive and irreversible. Back up before applying it to a database with data that matters.

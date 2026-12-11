@@ -175,8 +175,7 @@ function tabLabel(tab: Tab): { method: string; text: string } {
   if (tab.kind === "scenario") return { method: "", text: tab.draft.name || "New scenario" };
   if (tab.kind === "mock") return { method: "", text: "Overview" };
   if (tab.kind === "import") return { method: "", text: "Import" };
-  const text = tab.draft.path || tab.draft.name || "Untitled endpoint";
-  return { method: tab.draft.method, text: tab.draft.path ? text : "Untitled endpoint" };
+  return { method: tab.draft.method, text: tab.draft.name || tab.draft.path || "Untitled endpoint" };
 }
 
 function TabStrip() {

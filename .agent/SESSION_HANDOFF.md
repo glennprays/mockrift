@@ -12,7 +12,7 @@ Date: 2026-12-10. Built workbench v2 (brief v2) on branch `feat/workbench-v2` fr
 - CI now also runs `check:contrast`.
 
 ## Next action
-1. Visual verification (task V2-10): run the app, take screenshots of every screen at 1440x880 and 390x800, compare with `/tmp/brief2/mockrift-design/preview/index.html` (the brief's zip is `/tmp/Mockrift-Brief-v2.zip`), fix and justify each difference. This has not been done; do not claim the UI matches the preview.
+1. Finish visual verification (task V2-10). First pass is done and its fixes are committed; the list of screens and checks still not compared is in `CURRENT_STATE.md` (Not verified). Preview: `/tmp/brief2/mockrift-design/preview/index.html` (zip `/tmp/Mockrift-Brief-v2.zip`). Decide whether to build "X is editing" presence (UX-FLOW section 6) or amend the brief, since ADR-0015 left it out. Do not claim the UI matches the preview until the rest is compared.
 2. Owner decision before merge (V2-11): V18 drops all old sandbox data. Back up the database first. Then open a PR into `dev` with this evidence and the risks below.
 3. Optional checks the tests cannot give: the agent with a live model; the Anthropic and Google adapters against the real services.
 

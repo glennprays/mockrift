@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PageFrame, PageTable, TableRow } from "@/shell/PageFrame";
 import { groupEntries } from "./sentences";
 
-const COLS = "grid-cols-[110px_120px_1fr_130px] max-stack:grid-cols-1";
+const COLS = "grid-cols-[150px_120px_1fr_130px] max-stack:grid-cols-1";
 
 function who(e: ActivityEntry): string {
   switch (e.actorKind) {
