@@ -1,7 +1,7 @@
 /*
  * Workbench layout. Mirrors mockrift-design/preview/index.html pixel for pixel (preview wins over prose),
  * driven by the --mr-layout-* tokens. Utility classes handle everything inside the regions.
- *   >= 1180px  rail 56, tree 272, main, agent 340, tools 40
+ *   >= 1180px  rail 56, tree 272, main, agent 330, tools 40
  *   <  1180px  tree 220, agent overlays the editor
  *   <  760px   everything stacks, editor first like the preview; unlike the preview the rail stays as a horizontal bar so
  *              Traffic, Scenarios, Activity and Settings remain reachable

@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/duration";
 import type { components } from "./api-schema";
 import { apiError, getJson, sendJson, url } from "./api";
 
@@ -194,6 +195,31 @@ export function sentence(ep: EndpointItem, resources: ResourceItem[]): string {
   }
   if (ep.idempotency.mode !== "off") parts.push(`${ep.idempotency.mode === "required" ? "needs" : "accepts"} an ${ep.idempotency.header}`);
   return parts.join(", ").replace(/, and /, ", and ") + ".";
+}
+
+const ORDINAL: Record<number, string> = { 1: "1st", 2: "2nd", 3: "3rd" };
+
+/** One sentence for a scenario effect: "Adds 2 s", "Every 3rd call waits 30 s, then 504". */
+export function effectSentence(effect: ScenarioItem["effects"][number], endpoints: EndpointItem[]): string {
+  const p = effect.params;
+  const ep = endpoints.find((e) => e.id === effect.target.endpointId);
+  const response = ep?.responses.find((r) => r.id === p.responseId);
+  const body =
+    {
+      use_response: `uses response ${response ? `${response.status}${response.name ? ` ${response.name}` : ""}` : "that is gone"}`,
+      delay: `adds ${formatDuration(Number(p.delayMs ?? 0))}`,
+      status: `answers ${p.status ?? 500}`,
+      timeout: `waits ${formatDuration(Number(p.delayMs ?? 30_000))}, then 504`,
+      reset_connection: "resets the connection",
+      webhook_duplicate: "delivers each event twice with the same event id",
+      webhook_early: "delivers the webhook before the response",
+      webhook_drop: "never delivers the webhook",
+      move_to_state: `moves a record to ${p.state ?? "a state"}`,
+    }[effect.kind] ?? effect.kind;
+  const n = effect.pattern.n ?? 1;
+  const prefix =
+    effect.pattern.type === "every_nth" ? `Every ${ORDINAL[n] ?? `${n}th`} call ` : effect.pattern.type === "percent" ? `On ${n}% of calls it ` : effect.pattern.type === "next_n" ? `On the next ${n} calls it ` : "";
+  return prefix ? prefix + body : body.charAt(0).toUpperCase() + body.slice(1);
 }
 
 export type SessionInfo = components["schemas"]["MockSession"];

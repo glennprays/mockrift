@@ -66,7 +66,7 @@ function base(extra: Record<string, (c: Call) => Response> = {}) {
 
 function Tabs() {
   const w = useWorkspace();
-  return <output data-testid="tabs">{w.tabs.map((t) => `${t.kind}${t.kind !== "mock" && t.kind !== "import" && t.note ? "*" : ""}${t.kind !== "mock" && t.kind !== "import" && t.itemId === null ? "(new)" : ""}`).join("|")}</output>;
+  return <output data-testid="tabs">{w.tabs.map((t) => `${t.kind}${"note" in t && t.note ? "*" : ""}${"draft" in t && t.itemId === null ? "(new)" : ""}`).join("|")}</output>;
 }
 
 function renderWith(ui: React.ReactElement) {

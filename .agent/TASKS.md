@@ -15,7 +15,7 @@ Phases 0-4 (sandbox model, P0-01 to P4-02) and redesign stages R-01 to R-05 were
 | V2-07 | DONE | Agent and settings | Proposals as unsaved tabs, approval cards, Server section, grouped Activity | commit 7ba3d00 |
 | V2-08 | DONE | CI API and export | By-slug reset, records, calls, delivery wait; Postman/OpenAPI export | commit 3cdbc00 |
 | V2-09 | DONE | Cutover | Legacy server and web code removed, V18, docs, golden script on v2 | commit 74b92a7; golden flow passed; server verify EXIT 0 |
-| V2-10 | IN_PROGRESS | Visual verification | Screenshots at 1440x880 and 390x800 compared with `preview/index.html`; fix each difference | first pass done, see CURRENT_STATE for what remains unchecked |
+| V2-10 | IN_PROGRESS | Visual verification | Screenshots at 1440x880 and 390x800 compared with `preview/index.html`; fix each difference | two passes done (commits 666c4a6 and the next); remaining unchecked screens listed in CURRENT_STATE |
 | V2-11 | TODO | Merge | PR into `dev` with test evidence and risk notes; owner approval for the destructive migration | none yet |
 
 Task schema: ID, objective, owner, branch, tests, PR link, last verified timestamp, blockers. Add details in issues, not by inflating this table.

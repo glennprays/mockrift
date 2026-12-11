@@ -170,29 +170,32 @@ function EveryoneStatus() {
   );
 }
 
-function tabLabel(tab: Tab): { method: string; text: string } {
+function tabLabel(tab: Tab, mockName: (id: string) => string | undefined): { method: string; text: string } {
   if (tab.kind === "resource") return { method: "", text: tab.draft.name || "New resource" };
   if (tab.kind === "scenario") return { method: "", text: tab.draft.name || "New scenario" };
-  if (tab.kind === "mock") return { method: "", text: "Overview" };
+  if (tab.kind === "mock") return { method: "", text: mockName(tab.mockId) ?? "Mock" };
+  if (tab.kind === "scenarios") return { method: "", text: "Scenarios" };
   if (tab.kind === "import") return { method: "", text: "Import" };
   return { method: tab.draft.method, text: tab.draft.name || tab.draft.path || "Untitled endpoint" };
 }
 
 function TabStrip() {
   const workspace = useWorkspace();
+  const mocks = useQuery({ queryKey: ["v2", "mocks"], queryFn: ({ signal }) => listMocks(signal) });
+  const mockName = (id: string) => mocks.data?.items.find((m) => m.id === id)?.name;
   return (
     <div className="flex min-h-[var(--mr-layout-tabs)] items-stretch overflow-x-auto border-b border-line bg-side" role="tablist" aria-label="Open items">
       {workspace.tabs.map((t) => {
         const on = t.id === workspace.active;
         const dirty = isDirtyTab(t);
-        const { method, text } = tabLabel(t);
+        const { method, text } = tabLabel(t, mockName);
         return (
           <div key={t.id} className={cn("flex flex-none items-center gap-[7px] border-r border-line pr-2 pl-3 whitespace-nowrap", on ? "bg-bg text-ink shadow-[inset_0_-2px_0_var(--mr-accent-line)]" : "text-muted")}>
             <button type="button" role="tab" aria-selected={on} onClick={() => workspace.activate(t.id)} className="flex items-center gap-[7px] self-stretch">
               {method ? (
                 <span className={cn("font-mono text-small font-medium", methodClass(method))}>{methodShort(method)}</span>
               ) : (
-                <span className="font-mono text-small font-medium text-muted">{t.kind === "scenario" ? "scn" : t.kind === "mock" ? "mock" : t.kind === "import" ? "imp" : "res"}</span>
+                <span className="font-mono text-small font-medium text-muted">{t.kind === "scenario" || t.kind === "scenarios" ? "scn" : t.kind === "mock" ? "mock" : t.kind === "import" ? "imp" : "res"}</span>
               )}
               {text}
               {dirty && <i className="size-1.5 rounded-[1px] bg-muted" title="Unsaved changes" aria-label="Unsaved changes" />}

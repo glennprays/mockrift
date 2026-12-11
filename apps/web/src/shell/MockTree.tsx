@@ -138,10 +138,12 @@ function MockNode({ mock, term, open, onToggle }: { mock: MockSummary; term: str
             </>
           )}
           {endpoints.length === 0 && <p className="py-[5px] pr-2.5 pl-[26px] text-muted">No endpoints yet.</p>}
-          <div className="flex items-center gap-[7px] py-[5px] pr-2.5 pl-[26px] text-muted">
-            <span className="w-2.5 flex-none text-[10px] text-faint">▾</span>
-            Scenarios
-            <span className="ml-auto text-[11.5px]">{onCount === 0 ? scenarios.length : `${onCount} on`}</span>
+          <div className="flex items-center gap-[7px] py-[5px] pr-2.5 pl-[26px] text-muted hover:bg-hover hover:text-ink">
+            <button type="button" className="flex min-w-0 flex-1 items-center gap-[7px] text-left" onClick={() => workspace.openScenarios(mock.id)}>
+              <span className="w-2.5 flex-none text-[10px] text-faint">▾</span>
+              Scenarios
+              <span className="ml-auto text-[11.5px]">{onCount === 0 ? scenarios.length : `${onCount} on`}</span>
+            </button>
             <button type="button" aria-label={`New scenario in ${mock.name}`} title="New scenario" className="px-1 text-muted hover:text-ink" onClick={() => workspace.newScenario(mock.id, view.data!.currentRevision)}>
               +
             </button>

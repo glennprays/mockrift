@@ -48,10 +48,13 @@ export type ScenarioTab = {
 
 export type MockTab = { id: string; kind: "mock"; mockId: string; itemId: null; section?: "overview" | "webhooks" | "sessions" | "history" };
 
+/** One tab per mock listing its scenarios with their effects as sentences; each Edit opens the scenario's own tab. */
+export type ScenariosTab = { id: string; kind: "scenarios"; mockId: string; itemId: null };
+
 /** The Import tab: a document is read, rows are switched on or off, and one revision is saved. It holds no definition. */
 export type ImportTab = { id: string; kind: "import"; mockId: string | null; itemId: null };
 
-export type Tab = EndpointTab | ResourceTab | ScenarioTab | MockTab | ImportTab;
+export type Tab = EndpointTab | ResourceTab | ScenarioTab | MockTab | ScenariosTab | ImportTab;
 
 type State = { tabs: Tab[]; active: string | null };
 
@@ -66,6 +69,8 @@ type Ctx = State & {
   focusAgent: () => void;
   /** Opens the Import tab, or brings the open one forward. */
   openImport: (mockId?: string | null) => string;
+  /** Opens the mock's Scenarios list tab, or brings the open one forward. */
+  openScenarios: (mockId: string) => string;
   openScenario: (init: { mockId: string; itemId: string | null; item: ScenarioItem; base: number; note?: ScenarioTab["note"]; unsaved?: boolean; fresh?: boolean }) => string;
   newScenario: (mockId: string, base: number) => string;
   updateScenario: (id: string, update: (draft: ScenarioItem) => ScenarioItem) => void;
@@ -121,7 +126,7 @@ function normalizeScenario(item: ScenarioItem | null): string {
 }
 
 export function isDirtyTab(tab: Tab): boolean {
-  if (tab.kind === "mock" || tab.kind === "import") return false;
+  if (tab.kind === "mock" || tab.kind === "scenarios" || tab.kind === "import") return false;
   if (tab.kind === "scenario") {
     return tab.itemId === null ? tab.note?.kind === "agent" || normalizeScenario(tab.draft) !== normalizeScenario(blankScenario()) : normalizeScenario(tab.draft) !== normalizeScenario(tab.saved);
   }
@@ -136,7 +141,7 @@ function load(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<State>) : {};
-    const tabs = Array.isArray(parsed.tabs) ? parsed.tabs.filter((t): t is Tab => typeof t?.id === "string" && (t.kind === "endpoint" || t.kind === "resource" || t.kind === "scenario" || t.kind === "mock" || t.kind === "import")) : [];
+    const tabs = Array.isArray(parsed.tabs) ? parsed.tabs.filter((t): t is Tab => typeof t?.id === "string" && (t.kind === "endpoint" || t.kind === "resource" || t.kind === "scenario" || t.kind === "mock" || t.kind === "scenarios" || t.kind === "import")) : [];
     const active = typeof parsed.active === "string" && tabs.some((t) => t.id === parsed.active) ? parsed.active : (tabs[0]?.id ?? null);
     return { tabs, active };
   } catch {
@@ -192,6 +197,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
           id = newId();
           return { tabs: [...s.tabs, { id, kind: "mock", mockId, itemId: null, section }], active: id };
+        });
+        return id;
+      },
+      openScenarios: (mockId) => {
+        let id = "";
+        setState((s) => {
+          const existing = s.tabs.find((t) => t.kind === "scenarios" && t.mockId === mockId);
+          if (existing) {
+            id = existing.id;
+            return { ...s, active: existing.id };
+          }
+          id = newId();
+          return { tabs: [...s.tabs, { id, kind: "scenarios", mockId, itemId: null }], active: id };
         });
         return id;
       },
