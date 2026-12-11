@@ -22,11 +22,12 @@ import {
 } from "@/lib/v2";
 import { isDirtyTab, useWorkspace, type ResourceTab as Tab } from "@/shell/workspace";
 import { useAuth } from "@/shell/auth";
-import { ConflictDialog, ResetDialog, type ResetDetail } from "./SaveFlow";
+import { ChangesDialog, ConflictDialog, ResetDialog, type ResetDetail } from "./SaveFlow";
 import { ErrorLine, FieldErrorsProvider, useFieldError, useFieldErrors } from "./fields";
 
 type Sub = "records" | "states" | "endpoints";
-type Held = { kind: "conflict"; by: string; at: string; revision: number; theirs: ResourceItem } | { kind: "reset"; details: ResetDetail[] };
+type Conflict = { kind: "conflict"; by: string; at: string; revision: number; theirs: ResourceItem };
+type Held = Conflict | { kind: "changes"; back: Conflict } | { kind: "reset"; details: ResetDetail[] };
 
 function ago(iso: string): string {
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -128,7 +129,7 @@ export function ResourceTabView({ tab }: { tab: Tab }) {
           ago={ago(held.at)}
           revision={held.revision}
           onClose={() => setHeld(null)}
-          onViewChanges={() => undefined}
+          onViewChanges={() => setHeld({ kind: "changes", back: held })}
           onLoadTheirs={() => {
             workspace.markResourceSaved(tab.id, { itemId: tab.itemId!, item: held.theirs, base: held.revision });
             setHeld(null);
@@ -136,6 +137,7 @@ export function ResourceTabView({ tab }: { tab: Tab }) {
           onKeepMine={() => void persist({ force: true })}
         />
       )}
+      {held?.kind === "changes" && <ChangesDialog live={held.back.theirs} mine={draft} onClose={() => setHeld(held.back)} />}
       {held?.kind === "reset" && <ResetDialog details={held.details} busy={false} onClose={() => setHeld(null)} onConfirm={() => void persist({ confirmReset: true })} />}
     </FieldErrorsProvider>
   );

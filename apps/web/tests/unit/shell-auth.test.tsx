@@ -20,11 +20,11 @@ function Gate() {
   return <p>workbench for {auth.session.displayName}</p>;
 }
 
-function mount() {
+function mount(pollMs?: number) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <AuthProvider>
+      <AuthProvider pollMs={pollMs}>
         <Gate />
       </AuthProvider>
     </QueryClientProvider>,
@@ -74,5 +74,39 @@ describe("sign-in gate", () => {
     await listMocks().catch(() => undefined);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Your session ended"));
     expect(screen.getByRole("heading", { name: "Sign in to Staging" })).toBeInTheDocument();
+  });
+
+  it("notices a server that goes away after sign-in, keeps the session, and recovers when it returns", async () => {
+    let up = true;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (!up) throw new TypeError("network down");
+      return json(IN);
+    }));
+    function Probe() {
+      const auth = useAuth();
+      return <p>{auth.session ? `in:${auth.offline ? "offline" : "online"}` : "loading"}</p>;
+    }
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthProvider pollMs={25}>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("in:online")).toBeInTheDocument();
+    up = false;
+    expect(await screen.findByText("in:offline")).toBeInTheDocument();
+    up = true;
+    expect(await screen.findByText("in:online")).toBeInTheDocument();
+  });
+
+  it("treats a check that finds the session gone as an expiry with the explanation", async () => {
+    let signedIn = true;
+    vi.stubGlobal("fetch", vi.fn(async () => json(signedIn ? IN : OUT)));
+    mount(25);
+    expect(await screen.findByText("workbench for Team")).toBeInTheDocument();
+    signedIn = false;
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Your session ended"));
   });
 });

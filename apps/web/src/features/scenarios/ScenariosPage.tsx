@@ -8,7 +8,8 @@ import { fetchMock, fetchStatus, listMocks, SaveError, timeLeft, turnOffScenario
 import { useWorkspace } from "@/shell/workspace";
 import { DurationMenu, untilFor, type Duration } from "@/features/workbench/ScenarioDuration";
 
-const COLUMNS = "grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_auto]";
+// below the stack breakpoint the table keeps its columns and scrolls sideways, as the preview does
+const COLUMNS = "grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_auto] max-stack:min-w-[720px]";
 
 /** Every scenario on the server with its mock, header value and a switch for everyone. */
 export function ScenariosPage() {

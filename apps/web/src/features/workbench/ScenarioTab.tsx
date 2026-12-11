@@ -26,7 +26,7 @@ import { slugify } from "@/lib/format";
 import { isDirtyTab, useWorkspace, type ScenarioTab as Tab } from "@/shell/workspace";
 import { useAuth } from "@/shell/auth";
 import { Switch } from "@/shell/Switch";
-import { ConflictDialog } from "./SaveFlow";
+import { ChangesDialog, ConflictDialog } from "./SaveFlow";
 import { ErrorLine, FieldErrorsProvider, useFieldError, useFieldErrors } from "./fields";
 import { DurationMenu, untilFor, type Duration } from "./ScenarioDuration";
 
@@ -46,6 +46,7 @@ export function ScenarioTabView({ tab }: { tab: Tab }) {
   const [errors, setErrors] = React.useState<FieldError[]>([]);
   const [saveError, setSaveError] = React.useState<string | undefined>();
   const [conflict, setConflict] = React.useState<{ by: string; at: string; revision: number; theirs: ScenarioItem } | null>(null);
+  const [comparing, setComparing] = React.useState(false);
   const [slugEdited, setSlugEdited] = React.useState(draft.slug !== "");
   const dirty = isDirtyTab(tab);
   const view = useQuery({ queryKey: ["v2", "mock", tab.mockId], queryFn: ({ signal }) => fetchMock(tab.mockId, signal) });
@@ -112,13 +113,14 @@ export function ScenarioTabView({ tab }: { tab: Tab }) {
           </p>
         )}
       </div>
-      {conflict && (
+      {conflict && comparing && <ChangesDialog live={conflict.theirs} mine={draft} onClose={() => setComparing(false)} />}
+      {conflict && !comparing && (
         <ConflictDialog
           by={conflict.by}
           ago={ago(conflict.at)}
           revision={conflict.revision}
           onClose={() => setConflict(null)}
-          onViewChanges={() => undefined}
+          onViewChanges={() => setComparing(true)}
           onLoadTheirs={() => {
             workspace.markScenarioSaved(tab.id, { itemId: tab.itemId!, item: conflict.theirs, base: conflict.revision });
             setConflict(null);

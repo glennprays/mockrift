@@ -42,11 +42,12 @@ function ago(iso: string): string {
   return mins < 1 ? "just now" : mins === 1 ? "1 min ago" : `${mins} min ago`;
 }
 
+type Conflict = { kind: "conflict"; by: string; at: string; revision: number; theirs: EndpointItem };
 type Held =
   | { kind: "save-to" }
-  | { kind: "conflict"; by: string; at: string; revision: number; theirs: EndpointItem }
+  | Conflict
   | { kind: "reset"; details: ResetDetail[]; force: boolean }
-  | { kind: "changes"; theirs: EndpointItem };
+  | { kind: "changes"; back: Conflict };
 
 /** One endpoint tab: crumb, request bar, one sentence, Responses, and the lower pane with Result and Traffic. */
 export function EndpointTabView({ tab }: { tab: Tab }) {
@@ -197,7 +198,6 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
     refetchInterval: 3000,
   });
 
-  const theirsText = held && (held.kind === "conflict" || held.kind === "changes") ? JSON.stringify(strip(held.theirs), null, 2) : "";
   const fromAgent = tab.note?.kind === "agent";
   const status = useQuery({ queryKey: ["v2", "status"], queryFn: ({ signal }) => fetchStatus(signal), enabled: tab.mockId !== null, refetchInterval: 15000 });
   const touching = (mockView.data?.scenarios ?? []).filter((s) => tab.itemId !== null && s.effects.some((e) => e.target.endpointId === tab.itemId));
@@ -330,7 +330,7 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
           ago={ago(held.at)}
           revision={held.revision}
           onClose={() => setHeld(null)}
-          onViewChanges={() => setHeld({ kind: "changes", theirs: held.theirs })}
+          onViewChanges={() => setHeld({ kind: "changes", back: held })}
           onLoadTheirs={() => {
             workspace.markSaved(tab.id, { mockId: tab.mockId!, itemId: tab.itemId!, item: held.theirs, base: held.revision });
             setHeld(null);
@@ -338,7 +338,7 @@ export function EndpointTabView({ tab }: { tab: Tab }) {
           onKeepMine={() => void persist(tab.mockId!, { force: true })}
         />
       )}
-      {held?.kind === "changes" && <ChangesDialog mine={JSON.stringify(strip(draft), null, 2)} theirs={theirsText} onClose={() => setHeld(null)} />}
+      {held?.kind === "changes" && <ChangesDialog live={held.back.theirs} mine={draft} onClose={() => setHeld(held.back)} />}
       {held?.kind === "reset" && (
         <ResetDialog
           details={held.details}
@@ -488,12 +488,4 @@ function pretty(body: string): string {
 /** Example values for path parameters so Send never asks for a form: /orders/{id} becomes /orders/1. */
 export function samplePath(path: string): string {
   return path.replace(/\{[^}]+\}/g, "1") || "/";
-}
-
-function strip(item: EndpointItem): unknown {
-  const { touchedRevision: _t, updatedBy: _u, updatedAt: _a, ...rest } = item;
-  void _t;
-  void _u;
-  void _a;
-  return rest;
 }

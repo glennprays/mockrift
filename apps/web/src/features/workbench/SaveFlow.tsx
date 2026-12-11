@@ -2,6 +2,8 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { comparable, diffLines } from "./diff";
 import { Input } from "@/components/ui/input";
 import { slugify } from "@/lib/format";
 import type { MockSummary } from "@/lib/v2";
@@ -149,20 +151,24 @@ export function ResetDialog({ details, onConfirm, onClose, busy }: { details: Re
   );
 }
 
-/** Side by side: what is live now against what this tab has. */
-export function ChangesDialog({ mine, theirs, onClose }: { mine: string; theirs: string; onClose: () => void }) {
+/** What is live now against what this tab has: the lines you would change are marked. */
+export function ChangesDialog({ live, mine, onClose }: { live: unknown; mine: unknown; onClose: () => void }) {
+  const lines = diffLines(comparable(live), comparable(mine));
+  const same = lines.every((l) => l.kind === "same");
   return (
     <Dialog title="View changes" onClose={onClose} width={760} testId="changes" footer={<Button onClick={onClose}>Close</Button>}>
-      <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
-        <div className="grid gap-1">
-          <b className="font-semibold">Live now</b>
-          <pre className="max-h-[50dvh] overflow-auto rounded-base border border-line bg-bg p-2 font-mono text-mono">{theirs}</pre>
-        </div>
-        <div className="grid gap-1">
-          <b className="font-semibold">Yours</b>
-          <pre className="max-h-[50dvh] overflow-auto rounded-base border border-line bg-bg p-2 font-mono text-mono">{mine}</pre>
-        </div>
-      </div>
+      <p className="mb-2 text-muted">
+        Lines <span className="text-del">in red</span> are live now and go away if you keep yours; lines <span className="text-accent-line">in gold</span> are yours.
+      </p>
+      {same && <p className="mb-2">Your version has no differences from what is live now.</p>}
+      <pre className="m-0 max-h-[50dvh] overflow-auto rounded-base border border-line bg-bg p-2 font-mono text-mono" aria-label="Changes">
+        {lines.map((l, i) => (
+          <span key={i} className={cn("block whitespace-pre-wrap", l.kind === "add" && "bg-accent/15 text-accent-line", l.kind === "del" && "text-del")}>
+            {l.kind === "add" ? "+ " : l.kind === "del" ? "- " : "  "}
+            {l.text}
+          </span>
+        ))}
+      </pre>
     </Dialog>
   );
 }

@@ -30,3 +30,20 @@ export function diffLines(before: string, after: string): DiffLine[] {
   while (j < m) out.push({ kind: "add", text: b[j++]! });
   return out;
 }
+
+/** Canonical text of an item for comparing: sorted keys, bookkeeping and generated ids left out, so only real edits differ. */
+export function comparable(item: unknown): string {
+  const skip = new Set(["touchedRevision", "updatedBy", "updatedAt", "id"]);
+  const norm = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(norm)
+      : v !== null && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v as Record<string, unknown>)
+              .filter(([k]) => !skip.has(k))
+              .sort(([x], [y]) => x.localeCompare(y))
+              .map(([k, x]) => [k, norm(x)]),
+          )
+        : v;
+  return JSON.stringify(norm(item), null, 2);
+}

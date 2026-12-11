@@ -170,6 +170,27 @@ describe("endpoint tab", () => {
     expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ force: true, baseRevision: 3 });
   });
 
+  it("View changes shows the difference and closing it returns to the three choices", async () => {
+    handlers.push((c) => {
+      if (c.method === "PUT" && c.url.includes("/items/endpoint/e1")) {
+        return err(409, "SAVE_CONFLICT", "Dimas saved this 2 min ago.", [{ item: { id: "e1", name: "theirs", method: "GET", path: "/a", responses: [] }, revision: 5, by: "Dimas", at: new Date().toISOString() }]);
+      }
+      return null;
+    });
+    const draft = { name: "mine", method: "GET", path: "/a", data: { action: "none", resourceId: null, mapping: {}, callbackFrom: "none" }, responses: [{ id: "r1", name: "", status: 200, delayMs: 0, headers: {}, body: null, rule: null, exampleRequest: { headers: {}, body: null } }], idempotency: { mode: "off", header: "Idempotency-Key", ttlSeconds: 86400, conflictStatus: 409 } };
+    localStorage.setItem("mockrift.workbench.v2", JSON.stringify({ active: "t1", tabs: [{ id: "t1", kind: "endpoint", mockId: "m1", itemId: "e1", base: 3, saved: { ...draft, name: "old" }, draft }] }));
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fireEvent.click(within(await screen.findByTestId("conflict")).getByRole("button", { name: "View changes" }));
+    const changes = within(await screen.findByTestId("changes")).getByLabelText("Changes");
+    expect(changes).toHaveTextContent('- "name": "theirs"');
+    expect(changes).toHaveTextContent('+ "name": "mine"');
+    fireEvent.click(within(screen.getByTestId("changes")).getByRole("button", { name: "Close" }));
+    const back = await screen.findByTestId("conflict");
+    expect(back).toHaveTextContent("Dimas saved this");
+    expect(within(back).getByRole("button", { name: "Keep mine" })).toBeInTheDocument();
+  });
+
   it("asks before resetting data and resends with confirmReset", async () => {
     handlers.push((c) => {
       if (c.method === "PUT" && c.url.includes("/items/endpoint/e1")) {
