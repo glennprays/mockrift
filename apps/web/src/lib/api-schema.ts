@@ -1024,7 +1024,7 @@ export interface paths {
         put?: never;
         /**
          * Send a message and run the turn until it finishes or needs an approval
-         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Runtime tools never run before a decision (or an explicit allow setting). Proposals write nothing.
+         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Runtime tools never run before a decision (or an explicit allow setting). Proposals write nothing. One turn or decision runs per conversation at a time; another answers 409 CONVERSATION_BUSY and changes nothing. If the first model call fails, the message is not kept and the error is returned (502), so the same message can be sent again.
          */
         post: operations["sendAgentMessage"];
         delete?: never;
@@ -1102,7 +1102,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Allow or deny one pending action; the turn continues once every pending action of the step is decided */
+        /**
+         * Allow or deny one pending action; the turn continues once every pending action of the step is decided
+         * @description The action is claimed atomically and only while it has not expired, so it runs at most once. A model failure after the action ran answers 200 with stopped provider_error and the settled action; the action is not run again. 409 codes: APPROVAL_EXPIRED, ALREADY_DECIDED, CONVERSATION_BUSY. An action whose run was interrupted by a server stop is reported as failed with an unknown outcome and is never run again.
+         */
         post: operations["decideAgentAction"];
         delete?: never;
         options?: never;
@@ -1418,8 +1421,11 @@ export interface components {
             messages: components["schemas"]["AgentMessage"][];
             pending: components["schemas"]["PendingAction"][];
             proposals: components["schemas"]["AgentProposal"][];
-            /** @enum {string} */
-            stopped: "done" | "approval_required" | "limit";
+            /**
+             * @description provider_error means the model failed after work of this turn was recorded (a reply, a tool result or a decided action); that work is kept and is not retried. Sending a message continues the conversation.
+             * @enum {string}
+             */
+            stopped: "done" | "approval_required" | "limit" | "provider_error";
             notice?: string | null;
         };
         AgentConversationDetail: {

@@ -124,6 +124,11 @@ function useOpenProposals() {
   );
 }
 
+/** The API error code of a failed request, if it has one. */
+function errorCode(err: unknown): string | undefined {
+  return err && typeof err === "object" && "code" in err && typeof err.code === "string" ? err.code : undefined;
+}
+
 function Conversation({ mockId }: { mockId: string | null }) {
   const queryClient = useQueryClient();
   const ai = useAiConfig();
@@ -146,7 +151,7 @@ function Conversation({ mockId }: { mockId: string | null }) {
         return await fetchAgentConversation(mockId, conversationId!, signal);
       } catch (err) {
         // A remembered conversation the server no longer has is forgotten rather than shown as an error.
-        const code = (err as { code?: string } | null)?.code ?? "";
+        const code = errorCode(err) ?? "";
         if (code.endsWith("NOT_FOUND") || code === "HTTP_404") {
           remember(mockId, null);
           return null;
@@ -212,12 +217,19 @@ function Conversation({ mockId }: { mockId: string | null }) {
       }
       return sendAgentMessage(mockId, id, message);
     },
-    onMutate: () => setError(null),
+    onMutate: () => {
+      setError(null);
+      setLastStop(null);
+    },
     onSuccess: (turn) => {
       setText("");
       applyTurn(turn);
     },
-    onError: (err) => setError(errorText(err)),
+    onError: (err) => {
+      // The message was not kept (the server removes it when the first model call fails), so the text stays for a retry.
+      setError(errorText(err));
+      if (errorCode(err) === "CONVERSATION_BUSY") void detail.refetch();
+    },
   });
 
   const decide = useMutation({
@@ -227,15 +239,18 @@ function Conversation({ mockId }: { mockId: string | null }) {
         try {
           applyTurn(await decideAgentAction(id, v.allow));
         } catch (err) {
-          if ((err as { code?: string } | null)?.code === "APPROVAL_EXPIRED") {
-            setExpired((prev) => new Set(prev).add(id));
-            void detail.refetch();
-          }
+          const code = errorCode(err);
+          if (code === "APPROVAL_EXPIRED") setExpired((prev) => new Set(prev).add(id));
+          // Someone else decided, or the conversation is busy: show what the server has now.
+          if (code === "APPROVAL_EXPIRED" || code === "ALREADY_DECIDED" || code === "CONVERSATION_BUSY") void detail.refetch();
           throw err;
         }
       }
     },
-    onMutate: () => setError(null),
+    onMutate: () => {
+      setError(null);
+      setLastStop(null);
+    },
     onError: (err) => setError(errorText(err)),
   });
 
@@ -299,7 +314,12 @@ function Conversation({ mockId }: { mockId: string | null }) {
         />
         {send.isPending && <p className="text-muted">Working…</p>}
         {lastStop?.notice && (
-          <p className="rounded-base border border-line px-2.5 py-2" data-testid="agent-notice" data-stopped={lastStop.stopped}>
+          <p
+            role={lastStop.stopped === "provider_error" ? "status" : undefined}
+            className={lastStop.stopped === "provider_error" ? "rounded-base border border-del px-2.5 py-2" : "rounded-base border border-line px-2.5 py-2"}
+            data-testid="agent-notice"
+            data-stopped={lastStop.stopped}
+          >
             {lastStop.notice}
           </p>
         )}
