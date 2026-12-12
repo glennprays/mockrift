@@ -26,7 +26,7 @@ export function providerDestination(provider: AiProvider | undefined): string {
   return PROVIDER_TYPE_LABEL[provider.type];
 }
 
-/** Connected providers and the defaults new conversations and AI drafts use. Keys are never part of it. */
+/** Connected providers and the defaults new conversations use. Keys are never part of it. */
 export function useAiConfig() {
   const query = useQuery({ queryKey: AI_CONFIG_KEY, queryFn: ({ signal }) => fetchAiConfig(signal) });
   const config: AiConfig | undefined = query.data;

@@ -11,8 +11,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The tools the agent may call and the per-tool policy (ADR-0014). Read tools are always allowed. Act tools ask by
- * default; one may be set to allow, except reset_state, which always asks.
+ * The tools the agent may call and the per-tool policy (ADR-0014, ADR-0016). Read tools and propose_items are always
+ * allowed (they never write to a mock). Runtime tools ask by default; each may be set to allow, except that resetting
+ * shared data always asks.
  */
 @Component
 public class AgentTools {
@@ -20,47 +21,44 @@ public class AgentTools {
   public record Def(String name, String label, boolean act, boolean canAllow, String description, String schemaJson) {}
 
   public static final List<Def> ALL = List.of(
-      new Def("read_definition", "Read the definition", false, false,
-          "Read the live (published) definition of this mock.", "{\"type\":\"object\",\"properties\":{}}"),
-      new Def("read_draft_diff", "Read the draft changes", false, false,
-          "Read the open draft's definition and the changes it has against the live revision.",
+      new Def("read_mock", "Read the mock", false, false,
+          "Read the saved definition of this mock: its resources, endpoints with their responses, and scenarios.",
           "{\"type\":\"object\",\"properties\":{}}"),
+      new Def("read_resource_records", "Read stored data", false, false,
+          "Read the records a resource holds in one session (default: shared).",
+          "{\"type\":\"object\",\"required\":[\"resource\"],\"properties\":{\"resource\":{\"type\":\"string\"},"
+              + "\"session\":{\"type\":\"string\"}}}"),
       new Def("read_traffic", "Read traffic", false, false,
           "Read recent calls, state changes and webhooks of this mock, newest first.",
           "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"all\",\"call\",\"state\",\"webhook\"]},"
-              + "\"unmatched\":{\"type\":\"boolean\"},\"limit\":{\"type\":\"integer\"}}}"),
+              + "\"unmatched\":{\"type\":\"boolean\"},\"session\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\"}}}"),
       new Def("read_deliveries", "Read webhook deliveries", false, false,
-          "Read webhook events of the active run with their delivery status and attempts.",
+          "Read recent webhook events of this mock with their delivery status.",
           "{\"type\":\"object\",\"properties\":{\"limit\":{\"type\":\"integer\"}}}"),
-      new Def("read_state", "Read an item's state", false, false,
-          "Read the state of one item (instance) by entity type and key.",
-          "{\"type\":\"object\",\"required\":[\"entityType\",\"entityKey\"],\"properties\":{\"entityType\":{\"type\":\"string\"},"
-              + "\"entityKey\":{\"type\":\"string\"}}}"),
-      new Def("explain_unmatched", "Explain an unmatched call", false, false,
-          "Say why a recorded call matched no endpoint. Takes the key of a call row from read_traffic.",
+      new Def("explain_call", "Explain a call", false, false,
+          "Say why a recorded call matched or did not match. Takes the key of a call row from read_traffic.",
           "{\"type\":\"object\",\"required\":[\"trafficId\"],\"properties\":{\"trafficId\":{\"type\":\"string\"}}}"),
-      new Def("edit_draft", "Edit the draft", true, true,
-          "Replace the whole definition of the open draft. Takes the complete new definition object.",
-          "{\"type\":\"object\",\"required\":[\"definition\"],\"properties\":{\"definition\":{\"type\":\"object\"}}}"),
-      new Def("set_fault", "Switch a fault on or off", true, true,
-          "Switch an existing fault of this mock on or off.",
-          "{\"type\":\"object\",\"required\":[\"faultId\",\"on\"],\"properties\":{\"faultId\":{\"type\":\"string\"},"
-              + "\"on\":{\"type\":\"boolean\"}}}"),
-      new Def("create_fault", "Create a fault", true, true,
-          "Create a fault switch on this mock. It starts off.",
-          "{\"type\":\"object\",\"required\":[\"kind\",\"rule\"],\"properties\":{\"kind\":{\"type\":\"string\"},"
-              + "\"rule\":{\"type\":\"string\"},\"n\":{\"type\":\"integer\"},\"statusCode\":{\"type\":\"integer\"},"
-              + "\"delayMs\":{\"type\":\"integer\"},\"endpointRef\":{\"type\":\"string\"}}}"),
+      new Def("propose_items", "Propose changes", false, false,
+          "Propose new or changed endpoints, resources or scenarios. Nothing is saved: they open as unsaved tabs the person can Send, edit and Save. "
+              + "To change an existing item send its id. Each entry is {kind, id?, item}.",
+          "{\"type\":\"object\",\"required\":[\"items\"],\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"type\":\"object\","
+              + "\"required\":[\"kind\",\"item\"],\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"endpoint\",\"resource\",\"scenario\"]},"
+              + "\"id\":{\"type\":\"string\"},\"item\":{\"type\":\"object\"}}}}}}"),
+      new Def("set_scenario_for_everyone", "Turn a scenario on or off for everyone", true, true,
+          "Turn a scenario of this mock on for everyone until a time, or off. Takes the scenario id or header value.",
+          "{\"type\":\"object\",\"required\":[\"scenario\",\"on\"],\"properties\":{\"scenario\":{\"type\":\"string\"},"
+              + "\"on\":{\"type\":\"boolean\"},\"minutes\":{\"type\":\"integer\"}}}"),
+      new Def("reset_session", "Reset a session's data", true, true,
+          "Remove the records, pending state changes and idempotency keys of one session. Resetting shared data always asks.",
+          "{\"type\":\"object\",\"required\":[\"session\"],\"properties\":{\"session\":{\"type\":\"string\"}}}"),
       new Def("send_test_call", "Send a test call", true, true,
-          "Send one HTTP call from the server to this mock, as Try it does.",
+          "Send one call to this mock as a test, in the session preview-agent.",
           "{\"type\":\"object\",\"required\":[\"method\",\"path\"],\"properties\":{\"method\":{\"type\":\"string\"},"
-              + "\"path\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}}}"),
-      new Def("publish_draft", "Publish the draft", true, true,
-          "Publish the open draft. A change that clears state always asks first.",
-          "{\"type\":\"object\",\"properties\":{}}"),
-      new Def("reset_state", "Reset state", true, false,
-          "Reset the mock's state: ends the active run and starts a clean one on the same revision.",
-          "{\"type\":\"object\",\"properties\":{}}"));
+              + "\"path\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"session\":{\"type\":\"string\"}}}"),
+      new Def("send_test_webhook", "Send a test webhook", true, true,
+          "Emit one webhook event for a record of a resource so it is delivered to the mock's receivers.",
+          "{\"type\":\"object\",\"required\":[\"resource\",\"record\",\"event\"],\"properties\":{\"resource\":{\"type\":\"string\"},"
+              + "\"record\":{\"type\":\"string\"},\"event\":{\"type\":\"string\"},\"session\":{\"type\":\"string\"}}}"));
 
   private static final Map<String, Def> BY_NAME = new LinkedHashMap<>();
 
@@ -104,10 +102,10 @@ public class AgentTools {
   public Setting set(String tool, String mode) {
     Def d = find(tool).orElseThrow(() -> ApiException.notFound("tool " + tool + " not found"));
     if (!d.act()) {
-      throw ApiException.badRequest("BAD_REQUEST", "reading is always allowed");
+      throw ApiException.badRequest("BAD_REQUEST", "Reading is always allowed, so it has no setting.");
     }
     if (!"ask".equals(mode) && !"allow".equals(mode)) {
-      throw ApiException.badRequest("BAD_REQUEST", "mode must be ask or allow");
+      throw ApiException.badRequest("BAD_REQUEST", "The setting must be ask or allow.");
     }
     if (!d.canAllow() && "allow".equals(mode)) {
       throw ApiException.badRequest("BAD_REQUEST", d.label() + " always asks");

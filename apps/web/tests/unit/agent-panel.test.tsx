@@ -1,7 +1,9 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentPanel } from "@/features/agent/AgentPanel";
-import { errorBody, jsonResponse, renderWith, stubApi, type Call } from "./ai-test-utils";
+import { WorkspaceProvider, useWorkspace } from "@/shell/workspace";
+import { errorBody, jsonResponse, stubApi, type Call } from "./ai-test-utils";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: (props: Record<string, unknown>) => <a href="/settings">{props.children as React.ReactNode}</a>,
@@ -28,7 +30,7 @@ const MODELS = {
 };
 const conversation = { id: CID, mockId: MOCK, providerId: PID, model: "claude-x", effort: null, createdAt: "2026-01-01T00:00:00Z" };
 const action = (id: string, over: Record<string, unknown> = {}) => ({
-  id, tool: "set_fault", summary: "Switch the timeout fault on", arguments: {}, before: null, after: null,
+  id, tool: "set_scenario_for_everyone", summary: "Turn the scenario Provider timeout on for everyone for 15 minutes", arguments: {},
   status: "pending", result: null, expiresAt: "2026-01-01T00:10:00Z", ...over,
 });
 const turn = (pending: unknown[], stopped: string, extra: Record<string, unknown> = {}) => ({
@@ -38,19 +40,56 @@ const turn = (pending: unknown[], stopped: string, extra: Record<string, unknown
     { seq: 2, role: "assistant", text: "I can do that.", at: "2026-01-01T00:00:01Z" },
   ],
   pending,
+  proposals: [],
   stopped,
   ...extra,
 });
+const PROPOSAL = {
+  id: "b0000000-0000-4000-8000-000000000001",
+  baseRevision: 4,
+  items: [
+    { kind: "endpoint", id: null, item: { name: "Ping", method: "GET", path: "/ping", data: { action: "none", resourceId: null, mapping: {}, callbackFrom: "none" },
+      responses: [{ name: "", status: 200, delayMs: 0, headers: {}, body: { ok: true }, rule: null }], idempotency: { mode: "off", header: "Idempotency-Key", ttlSeconds: 86400, conflictStatus: 409 } }, problems: [] },
+    { kind: "scenario", id: null, item: { name: "Slow", slug: "slow", effects: [] }, problems: [{ field: "effects", message: "Add at least one effect." }] },
+  ],
+};
 
 function base(extra: Record<string, (c: Call) => Response> = {}) {
   return stubApi({
-    [`GET /sandboxes/${MOCK}`]: () => jsonResponse({ id: MOCK, name: "Payments", slug: "payments", status: "ACTIVE", liveRevision: 1, draftRevision: null }),
+    "GET /api/v1/mocks": () => jsonResponse({ items: [{ id: MOCK, name: "Payments", slug: "payments", currentRevision: 4 }] }),
     "GET /ai/config": () => jsonResponse(CONFIG),
     "GET /ai/models": () => jsonResponse(MODELS),
-    [`POST /sandboxes/${MOCK}/agent/conversations`]: () => jsonResponse(conversation, 201),
+    [`POST /mocks/${MOCK}/agent/conversations`]: () => jsonResponse(conversation, 201),
     ...extra,
   });
 }
+
+function Tabs() {
+  const w = useWorkspace();
+  return <output data-testid="tabs">{w.tabs.map((t) => `${t.kind}${"note" in t && t.note ? "*" : ""}${"draft" in t && t.itemId === null ? "(new)" : ""}`).join("|")}</output>;
+}
+
+function renderWith(ui: React.ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } });
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspaceProvider>
+        {ui}
+        <Tabs />
+      </WorkspaceProvider>
+    </QueryClientProvider>,
+  );
+  return { ...result, queryClient };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 async function ask(text = "Make transfers time out") {
   fireEvent.change(await screen.findByLabelText("Message to the agent"), { target: { value: text } });
@@ -63,14 +102,14 @@ describe("Agent panel", () => {
     vi.stubGlobal("fetch", vi.fn(api.impl));
     renderWith(<AgentPanel mockId={MOCK} />);
     await waitFor(() => expect(screen.getByTestId("agent-scope")).toHaveTextContent("Scope: Payments."));
-    expect(screen.getByTestId("agent-scope")).toHaveTextContent("Asks before it edits the draft");
+    expect(screen.getByTestId("agent-scope")).toHaveTextContent("open as unsaved tabs");
     const none = await screen.findByTestId("agent-no-model");
     expect(within(none).getByRole("link", { name: "Settings" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Message to the agent")).toBeNull();
   });
 
   it("picks model and effort in the composer and starts the conversation with them", async () => {
-    const api = base({ [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([], "done")) });
+    const api = base({ [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([], "done")) });
     vi.stubGlobal("fetch", vi.fn(api.impl));
     renderWith(<AgentPanel mockId={MOCK} />);
     const effort = await screen.findByRole("combobox", { name: "Effort" });
@@ -85,13 +124,13 @@ describe("Agent panel", () => {
 
   it("shows pending actions in plain words and runs nothing before a decision", async () => {
     const api = base({
-      [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
     });
     vi.stubGlobal("fetch", vi.fn(api.impl));
     renderWith(<AgentPanel mockId={MOCK} />);
     await ask();
     const card = await screen.findByTestId("approval-card");
-    expect(card).toHaveTextContent("Switch the timeout fault on");
+    expect(card).toHaveTextContent("Turn the scenario Provider timeout on for everyone for 15 minutes");
     expect(screen.getByRole("button", { name: "Allow" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Deny" })).toBeEnabled();
     expect(screen.queryByTestId("action-status-done")).toBeNull();
@@ -103,7 +142,7 @@ describe("Agent panel", () => {
   it("Allow sends allow:true, shows done only from the server reply, and refreshes the affected data", async () => {
     let release: (r: Response) => void = () => undefined;
     const api = base({
-      [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
       [`POST /agent/actions/${A1}/decision`]: () => new Response(null),
     });
     const impl = api.impl;
@@ -129,14 +168,12 @@ describe("Agent panel", () => {
     }));
     expect(await screen.findByTestId("action-status-done")).toHaveTextContent("Fault is on");
     const keys = invalidate.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
-    for (const k of [["revisions", MOCK], ["sandbox", MOCK], ["sandboxes"], ["faults"], ["active-run", MOCK], ["traffic"]]) {
-      expect(keys).toContain(JSON.stringify(k));
-    }
+    expect(keys).toContain(JSON.stringify(["v2"]));
   });
 
   it("Deny sends allow:false and does not refresh anything as if it had run", async () => {
     const api = base({
-      [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
       [`POST /agent/actions/${A1}/decision`]: () =>
         jsonResponse({ ...turn([action(A1, { status: "denied" })], "done"), messages: [{ seq: 3, role: "assistant", text: "Understood.", at: "2026-01-01T00:00:02Z" }] }),
     });
@@ -151,44 +188,80 @@ describe("Agent panel", () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it("One by one decides each action separately and shows the before/after of a draft edit", async () => {
-    const edit = action(A1, {
-      tool: "edit_draft",
-      summary: "Change the status of POST /transfers from 202 to 500",
-      before: { "POST /transfers": { status: 202 } },
-      after: { "POST /transfers": { status: 500 } },
-    });
-    const second = action(A2, { summary: "Publish the draft" , tool: "publish_draft" });
+  it("One by one decides each action separately", async () => {
+    const first = action(A1, { summary: "Reset the data of the session t1" , tool: "reset_session" });
+    const second = action(A2, { summary: "Send GET /items to this mock in the session preview-agent", tool: "send_test_call" });
     let step = 0;
     const api = base({
-      [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([edit, second], "approval_required")),
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([first, second], "approval_required")),
       [`POST /agent/actions/${A1}/decision`]: () => {
         step = 1;
-        return jsonResponse(turn([action(A1, { ...edit, status: "done" }), second], "approval_required"));
+        return jsonResponse(turn([{ ...first, status: "done" }, second], "approval_required"));
       },
-      [`POST /agent/actions/${A2}/decision`]: () => jsonResponse(turn([action(A1, { ...edit, status: "done" }), action(A2, { status: "denied" })], "done")),
+      [`POST /agent/actions/${A2}/decision`]: () => jsonResponse(turn([{ ...first, status: "done" }, { ...second, status: "denied" }], "done")),
     });
     vi.stubGlobal("fetch", vi.fn(api.impl));
     renderWith(<AgentPanel mockId={MOCK} />);
     await ask();
-    const diff = await screen.findByTestId("before-after");
-    expect(within(diff).getByLabelText("Before: POST /transfers")).toHaveTextContent('"status": 202');
-    expect(within(diff).getByLabelText("After: POST /transfers")).toHaveTextContent('"status": 500');
-
+    await screen.findByTestId("approval-card");
     fireEvent.click(screen.getByRole("button", { name: "One by one" }));
     expect(api.calls.some((c) => c.path.includes("/decision"))).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /^Allow: Change the status/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Allow: Reset the data/ }));
     await waitFor(() => expect(step).toBe(1));
-    const rest = await screen.findByRole("button", { name: /^Deny: Publish the draft/ });
-    fireEvent.click(rest);
+    fireEvent.click(await screen.findByRole("button", { name: /^Deny: Send GET \/items/ }));
     await waitFor(() => expect(screen.getByTestId(`action-${A2}`)).toHaveTextContent("Denied"));
     const decisions = api.calls.filter((c) => c.path.includes("/decision"));
     expect(decisions.map((c) => [c.path.split("/").at(-2), c.body])).toEqual([[A1, { allow: true }], [A2, { allow: false }]]);
   });
 
+  it("opens a proposal as unsaved tabs marked as the agent's, shows its problems, and saves nothing", async () => {
+    const api = base({
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([], "done", { proposals: [PROPOSAL] })),
+    });
+    vi.stubGlobal("fetch", vi.fn(api.impl));
+    renderWith(<AgentPanel mockId={MOCK} />);
+    await ask("add a ping endpoint");
+    const card = await screen.findByTestId("proposal-card");
+    expect(card).toHaveTextContent("The agent proposed 2 items. Nothing is saved.");
+    expect(card).toHaveTextContent("GET /ping");
+    expect(card).toHaveTextContent("Add at least one effect.");
+    await waitFor(() => expect(screen.getByTestId("tabs")).toHaveTextContent("endpoint*(new)|scenario*(new)"));
+    expect(api.calls.some((c) => c.method === "POST" && c.path.includes("/items/"))).toBe(false);
+    expect(api.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("opens the same proposal only once but offers Open as tabs again", async () => {
+    const api = base({
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([], "done", { proposals: [PROPOSAL] })),
+    });
+    vi.stubGlobal("fetch", vi.fn(api.impl));
+    renderWith(<AgentPanel mockId={MOCK} />);
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("tabs")).toHaveTextContent("endpoint*(new)|scenario*(new)"));
+    fireEvent.click(screen.getByRole("button", { name: "Open as tabs" }));
+    await waitFor(() => expect(screen.getByTestId("tabs").textContent!.split("|")).toHaveLength(4));
+  });
+
+  it("with no mock open, starts an unscoped conversation and can only open endpoint tabs", async () => {
+    const unscoped = { ...conversation, mockId: null };
+    const api = base({
+      "POST /agent/conversations": () => jsonResponse(unscoped, 201),
+      [`POST /agent/conversations/${CID}/messages`]: () =>
+        jsonResponse(turn([], "done", { conversation: unscoped, proposals: [{ ...PROPOSAL, baseRevision: 0, items: [PROPOSAL.items[0]] }] })),
+    });
+    vi.stubGlobal("fetch", vi.fn(api.impl));
+    renderWith(<AgentPanel />);
+    await waitFor(() => expect(screen.getByTestId("agent-scope")).toHaveTextContent("No mock open."));
+    expect(screen.getByTestId("agent-scope")).toHaveTextContent("drafts a mock as unsaved tabs");
+    await ask("a ping endpoint");
+    await waitFor(() => expect(screen.getByTestId("tabs")).toHaveTextContent("endpoint*(new)"));
+    expect(api.calls.find((c) => c.method === "POST" && c.path.endsWith("/agent/conversations"))).toBeDefined();
+    expect(api.calls.some((c) => c.path.includes("/mocks/") && c.path.includes("/agent/"))).toBe(false);
+  });
+
   it("says an expired action expired and never offers to run it", async () => {
     const api = base({
-      [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
       [`POST /agent/actions/${A1}/decision`]: () => errorBody("APPROVAL_EXPIRED", "This request expired after 10 minutes. Ask the agent again.", 409),
     });
     vi.stubGlobal("fetch", vi.fn(api.impl));
@@ -203,7 +276,7 @@ describe("Agent panel", () => {
 
   it("shows a limit notice plainly", async () => {
     const api = base({
-      [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () =>
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () =>
         jsonResponse(turn([], "limit", { notice: "I stopped because this turn used all its steps." })),
     });
     vi.stubGlobal("fetch", vi.fn(api.impl));
@@ -214,7 +287,7 @@ describe("Agent panel", () => {
 
   it("shows a provider error as a sentence", async () => {
     const api = base({
-      [`POST /sandboxes/${MOCK}/agent/conversations/${CID}/messages`]: () => errorBody("PROVIDER_UNAVAILABLE", "The model provider could not be reached.", 502),
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => errorBody("PROVIDER_UNAVAILABLE", "The model provider could not be reached.", 502),
     });
     vi.stubGlobal("fetch", vi.fn(api.impl));
     renderWith(<AgentPanel mockId={MOCK} />);

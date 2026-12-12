@@ -2,7 +2,6 @@ package dev.mockrift.shared.api;
 
 import dev.mockrift.ai.AgentTools;
 import dev.mockrift.ai.AiProviders;
-import dev.mockrift.ai.DraftProposalService;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Model providers, defaults, what the agent may do, and the prompt-to-draft proposals. Keys are write-only. */
+/** Model providers, defaults and what the agent may do. Keys are write-only. */
 @RestController
 @RequestMapping("/api/v1/ai")
 public class AiController {
@@ -30,18 +29,12 @@ public class AiController {
 
   public record ToolModeRequest(String mode) {}
 
-  public record DraftRequest(String prompt) {}
-
-  public record EnrichRequest(Map<String, Object> definition, String instructions) {}
-
   private final AiProviders providers;
   private final AgentTools tools;
-  private final DraftProposalService proposals;
 
-  public AiController(AiProviders providers, AgentTools tools, DraftProposalService proposals) {
+  public AiController(AiProviders providers, AgentTools tools) {
     this.providers = providers;
     this.tools = tools;
-    this.proposals = proposals;
   }
 
   @GetMapping("/config")
@@ -84,17 +77,5 @@ public class AiController {
   @PutMapping("/tool-settings/{tool}")
   public AgentTools.Setting setTool(@PathVariable String tool, @RequestBody ToolModeRequest r) {
     return tools.set(tool, r.mode());
-  }
-
-  /** Returns a validated proposal; nothing is persisted. */
-  @PostMapping("/drafts")
-  public DraftProposalService.Proposal draft(@RequestBody DraftRequest request) {
-    return proposals.generate(request.prompt());
-  }
-
-  /** Proposes improvements to an existing draft definition; nothing is persisted. */
-  @PostMapping("/enrichments")
-  public DraftProposalService.Proposal enrich(@RequestBody EnrichRequest request) {
-    return proposals.enrich(request.definition(), request.instructions());
   }
 }

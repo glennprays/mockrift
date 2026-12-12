@@ -1,0 +1,159 @@
+{
+  "id": "payout-webhook",
+  "title": "Payout with webhook",
+  "summary": "Create a payout that is paid after 5 s and reports payout.paid, or payout.failed when a scenario says so.",
+  "mock": {
+    "name": "Payouts"
+  },
+  "items": [
+    {
+      "kind": "resource",
+      "ref": "payouts",
+      "item": {
+        "name": "payouts",
+        "states": [
+          "PENDING",
+          "PAID",
+          "FAILED"
+        ],
+        "initialState": "PENDING",
+        "stateChanges": [
+          {
+            "from": "PENDING",
+            "to": "PAID",
+            "trigger": {
+              "type": "after",
+              "afterMs": 5000
+            },
+            "emits": "payout.paid"
+          },
+          {
+            "from": "PENDING",
+            "to": "FAILED",
+            "trigger": {
+              "type": "scenario"
+            },
+            "emits": "payout.failed"
+          }
+        ],
+        "initialRecords": []
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "create",
+      "item": {
+        "name": "Create payout",
+        "method": "POST",
+        "path": "/payouts",
+        "data": {
+          "action": "create",
+          "resourceRef": "payouts",
+          "mapping": {
+            "amount": "{{request.body.amount}}",
+            "destination": "{{request.body.destination}}"
+          },
+          "callbackFrom": "header"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 202,
+            "delayMs": 60,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "payoutId": "{{record.id}}",
+              "status": "{{record.state}}",
+              "amount": "{{record.amount}}"
+            },
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "optional",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "read",
+      "item": {
+        "name": "Get payout",
+        "method": "GET",
+        "path": "/payouts/{id}",
+        "data": {
+          "action": "read",
+          "resourceRef": "payouts",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "payoutId": "{{record.id}}",
+              "status": "{{record.state}}"
+            },
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "scenario",
+      "item": {
+        "name": "Payout fails",
+        "slug": "payout-fails",
+        "effects": [
+          {
+            "kind": "move_to_state",
+            "targetRef": {
+              "resourceRef": "payouts"
+            },
+            "params": {
+              "state": "FAILED"
+            },
+            "pattern": {
+              "type": "always"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scenario",
+      "item": {
+        "name": "Webhook twice",
+        "slug": "webhook-twice",
+        "effects": [
+          {
+            "kind": "webhook_duplicate",
+            "targetRef": {
+              "resourceRef": "payouts"
+            },
+            "params": {},
+            "pattern": {
+              "type": "always"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

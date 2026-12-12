@@ -288,7 +288,7 @@ function DefaultsEditor({ providers, defaults }: { providers: AiProvider[]; defa
 
   return (
     <div className="mt-4 grid max-w-[560px] gap-2" role="group" aria-label="Defaults for new conversations">
-      <p className="text-muted">Used by new conversations and by AI drafts. A conversation can pick another model.</p>
+      <p className="text-muted">Used by new conversations. A conversation can pick another model.</p>
       <div className="space-y-1">
         <Label htmlFor="default-provider">Default provider</Label>
         <Select
@@ -364,7 +364,7 @@ export function ModelsSettings() {
       )}
       {ai.providers.length === 0 ? (
         <p className="mb-3 text-muted" data-testid="no-providers">
-          No model provider is connected yet. The agent and AI drafts stay off until you connect one. Everything else works without it.
+          No model provider is connected yet. The agent stays off until you connect one. Everything else works without it.
         </p>
       ) : (
         <ul className="mb-3 border border-line" aria-label="Model providers">

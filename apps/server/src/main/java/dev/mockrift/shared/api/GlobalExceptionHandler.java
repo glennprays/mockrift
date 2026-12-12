@@ -15,18 +15,12 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(ApiException.class)
   public ResponseEntity<Map<String, ApiError>> handleApi(ApiException e) {
-    return ResponseEntity.status(e.status()).body(Map.of("error", ApiError.of(e.code(), e.getMessage())));
+    return ResponseEntity.status(e.status()).body(Map.of("error",
+        new ApiError(e.code(), e.getMessage(), java.util.UUID.randomUUID().toString(), e.details())));
   }
 
-  @ExceptionHandler(dev.mockrift.sandboxes.service.SandboxService.ValidationException.class)
-  public ResponseEntity<Map<String, ApiError>> handleValidation(
-      dev.mockrift.sandboxes.service.SandboxService.ValidationException e) {
-    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
-        .body(Map.of("error", new ApiError("VALIDATION_ERROR", "definition failed validation",
-            java.util.UUID.randomUUID().toString(), List.copyOf(e.errors))));
-  }
-  @ExceptionHandler(dev.mockrift.sandboxes.importing.ImportException.class)
-  public ResponseEntity<Map<String, ApiError>> handleImport(dev.mockrift.sandboxes.importing.ImportException e) {
+  @ExceptionHandler(dev.mockrift.mocks.importing.ImportException.class)
+  public ResponseEntity<Map<String, ApiError>> handleImport(dev.mockrift.mocks.importing.ImportException e) {
     return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
         .body(Map.of("error", ApiError.of(e.code(), e.getMessage())));
   }

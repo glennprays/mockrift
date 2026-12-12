@@ -1,0 +1,255 @@
+{
+  "id": "payment-transfer",
+  "title": "Payment transfer",
+  "summary": "Create a transfer that settles after 10 s, then read or cancel it. Sends transfer.completed to your receiver.",
+  "mock": {
+    "name": "Payments"
+  },
+  "items": [
+    {
+      "kind": "resource",
+      "ref": "transfers",
+      "item": {
+        "name": "transfers",
+        "states": [
+          "PROCESSING",
+          "SUCCESS",
+          "CANCELLED"
+        ],
+        "initialState": "PROCESSING",
+        "stateChanges": [
+          {
+            "from": "PROCESSING",
+            "to": "SUCCESS",
+            "trigger": {
+              "type": "after",
+              "afterMs": 10000
+            },
+            "emits": "transfer.completed"
+          },
+          {
+            "from": "PROCESSING",
+            "to": "CANCELLED",
+            "trigger": {
+              "type": "call",
+              "endpointRef": "cancel"
+            },
+            "emits": "transfer.cancelled"
+          }
+        ],
+        "initialRecords": []
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "create",
+      "item": {
+        "name": "Create transfer",
+        "method": "POST",
+        "path": "/transfers",
+        "data": {
+          "action": "create",
+          "resourceRef": "transfers",
+          "mapping": {
+            "amount": "{{request.body.amount}}",
+            "currency": "{{request.body.currency}}"
+          },
+          "callbackFrom": "header"
+        },
+        "responses": [
+          {
+            "name": "Created",
+            "status": 201,
+            "delayMs": 120,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "transferId": "{{record.id}}",
+              "status": "{{record.state}}",
+              "amount": "{{record.amount}}",
+              "createdAt": "{{now}}"
+            },
+            "rule": null
+          },
+          {
+            "name": "Insufficient balance",
+            "status": 402,
+            "delayMs": 80,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "error": "insufficient_balance",
+              "message": "Balance is lower than {{request.body.amount}}",
+              "requestId": "{{uuid}}"
+            },
+            "rule": {
+              "source": "body",
+              "name": "amount",
+              "op": "contains",
+              "value": "99999999"
+            }
+          }
+        ],
+        "idempotency": {
+          "mode": "optional",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "read",
+      "item": {
+        "name": "Get transfer",
+        "method": "GET",
+        "path": "/transfers/{id}",
+        "data": {
+          "action": "read",
+          "resourceRef": "transfers",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "transferId": "{{record.id}}",
+              "status": "{{record.state}}",
+              "amount": "{{record.amount}}"
+            },
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "list",
+      "item": {
+        "name": "List transfers",
+        "method": "GET",
+        "path": "/transfers",
+        "data": {
+          "action": "read",
+          "resourceRef": "transfers",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "data": "{{records}}"
+            },
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "cancel",
+      "item": {
+        "name": "Cancel transfer",
+        "method": "DELETE",
+        "path": "/transfers/{id}",
+        "data": {
+          "action": "read",
+          "resourceRef": "transfers",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "transferId": "{{record.id}}",
+              "status": "CANCELLED"
+            },
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "scenario",
+      "item": {
+        "name": "Insufficient balance",
+        "slug": "insufficient-balance",
+        "effects": [
+          {
+            "kind": "use_response",
+            "targetRef": {
+              "endpointRef": "create"
+            },
+            "params": {
+              "responseIndex": 1
+            },
+            "pattern": {
+              "type": "always"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scenario",
+      "item": {
+        "name": "Provider timeout",
+        "slug": "provider-timeout",
+        "effects": [
+          {
+            "kind": "timeout",
+            "targetRef": {
+              "endpointRef": "create"
+            },
+            "params": {
+              "delayMs": 30000
+            },
+            "pattern": {
+              "type": "every_nth",
+              "n": 3
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

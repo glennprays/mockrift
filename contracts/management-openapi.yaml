@@ -23,7 +23,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Session'
     post:
-      summary: Sign in with the team password and a display name
+      summary: Sign in with the team password
       description: >-
         Sets an HttpOnly, SameSite=Lax session cookie (Secure except on plain HTTP to loopback) and returns the
         CSRF token to send as X-CSRF-Token on writes.
@@ -34,12 +34,8 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, password]
+              required: [password]
               properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 64
                 password:
                   type: string
                   writeOnly: true
@@ -205,7 +201,7 @@ paths:
           $ref: '#/components/responses/NotFound'
   /api/v1/server-info:
     get:
-      summary: Server name and public base URL of the mock listener
+      summary: Server facts shown read-only in Settings and next to every mock
       operationId: getServerInfo
       responses:
         '200':
@@ -214,130 +210,30 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [serverName, listenerBaseUrl]
+                required: [serverName, listenerBaseUrl, callers, webhookHosts, blockedRanges, retentionHours]
                 properties:
                   serverName:
                     type: string
                   listenerBaseUrl:
                     type: string
                     description: Mock URLs are this value plus /s/{slug}.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-  /api/v1/templates:
-    get:
-      summary: Starting-point templates for a new mock
-      operationId: listTemplates
-      responses:
-        '200':
-          description: The five synthetic templates
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
+                  callers:
+                    type: string
+                    description: One sentence on who can reach mocks on the network
+                  webhookHosts:
                     type: array
-                    items:
-                      $ref: '#/components/schemas/Template'
+                    description: Hosts webhooks may be sent to; empty means none
+                    items: {type: string}
+                  blockedRanges:
+                    type: array
+                    description: Addresses never callable, whatever the list says
+                    items: {type: string}
+                  retentionHours:
+                    type: integer
+                    format: int64
+                    description: How long calls, state changes and webhook attempts are kept
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /api/v1/sandboxes/slug-check:
-    get:
-      summary: Preview the address derived from a name
-      operationId: checkSlug
-      parameters:
-        - name: name
-          in: query
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: The derived address, whether it is free, and the first free alternative
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [slug, available, suggestion]
-                properties:
-                  slug:
-                    type: string
-                  available:
-                    type: boolean
-                  suggestion:
-                    type: string
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-  /api/v1/sandboxes/from-template:
-    post:
-      summary: Create a mock and its first draft from a template
-      description: >-
-        The draft is always created. A receiver host that is not on the operator allowlist is reported in
-        problems (RECEIVER_NOT_ALLOWED with a pointer) and blocks publishing until fixed.
-      operationId: createMockFromTemplate
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [templateId, name]
-              properties:
-                templateId:
-                  type: string
-                name:
-                  type: string
-                receiverUrl:
-                  type: string
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StartedMock'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/from-import:
-    post:
-      summary: Create a mock and its first draft from an OpenAPI or Mockrift document
-      description: The document is converted first; one that cannot be imported creates nothing.
-      operationId: createMockFromImport
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, content]
-              properties:
-                name:
-                  type: string
-                content:
-                  type: string
-                format:
-                  type: string
-                  enum: [auto, mockrift, openapi]
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StartedMock'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
   /api/v1/activity:
     get:
       summary: Activity trail, newest first
@@ -385,6 +281,731 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/mocks:
+    get:
+      summary: List mocks
+      operationId: listMocks
+      responses:
+        '200':
+          description: Mocks, newest name order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockSummary'
+    post:
+      summary: Create an empty mock
+      description: The signing secret is returned once.
+      operationId: createMock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+                  description: Optional address; derived from the name when absent.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedMock'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: A mock with all its items
+      operationId: getMock
+      responses:
+        '200':
+          description: Mock settings and items, each with the revision that last touched it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockView'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Rename a mock, move its address or change its receivers
+      operationId: updateMock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '200':
+          description: Saved as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/items/{kind}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - $ref: '#/components/parameters/ItemKind'
+    post:
+      summary: Create an endpoint, resource or scenario; it is live when this returns
+      operationId: createMockItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '201':
+          description: Created as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '409':
+          description: RESET_REQUIRED or IN_USE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/items/{kind}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - $ref: '#/components/parameters/ItemKind'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Save an item; it is live when this returns
+      description: >-
+        Conflicts only when this item changed after baseRevision (SAVE_CONFLICT, with their version). A change to a
+        resource's states, initial state or initial records answers RESET_REQUIRED with record counts per session
+        until confirmReset is true. force overwrites a conflict and is written to Activity.
+      operationId: saveMockItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRequest'
+      responses:
+        '200':
+          description: Saved as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: SAVE_CONFLICT, RESET_REQUIRED or IN_USE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      summary: Delete an item as a new revision
+      operationId: deleteMockItem
+      parameters:
+        - name: confirmReset
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision]
+                properties:
+                  revision:
+                    type: integer
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: RESET_REQUIRED or IN_USE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mocks/{mockId}/revisions:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Revisions, newest first
+      operationId: listMockRevisions
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Revisions with who, when and what changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockRevisionInfo'
+  /api/v1/mocks/{mockId}/revisions/{number}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      summary: The full snapshot of a revision
+      operationId: getMockRevision
+      responses:
+        '200':
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/mocks/{mockId}/revisions/{number}/restore:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      summary: Restore the whole mock, or the listed items, as a new revision
+      operationId: restoreMockRevision
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [kind, id]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [endpoint, resource, scenario]
+                      id:
+                        type: string
+                confirmReset:
+                  type: boolean
+      responses:
+        '200':
+          description: Restored as a new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '409':
+          description: RESET_REQUIRED, IN_USE or NOTHING_TO_RESTORE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/preview:
+    post:
+      summary: Send an unsaved endpoint in the caller's private preview session
+      description: >-
+        Evaluates the endpoint as the editor has it, saved or not, against the preview session of the signed-in
+        caller, starting from the mock's initial data. Never touches shared data or other sessions. The session is
+        derived on the server from the caller; it cannot be chosen by the client. Without mockId the endpoint is
+        tried against an empty mock.
+      operationId: sendPreview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, request]
+              properties:
+                mockId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                endpointId:
+                  type: string
+                  nullable: true
+                endpoint:
+                  $ref: '#/components/schemas/MockItem'
+                request:
+                  type: object
+                  required: [method, path]
+                  properties:
+                    method:
+                      type: string
+                    path:
+                      type: string
+                    headers:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    query:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    body:
+                      description: A JSON value or a string.
+      responses:
+        '200':
+          description: What the endpoint answered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/calls:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Calls received by a mock, newest first
+      operationId: listMockCalls
+      parameters:
+        - name: endpointId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: session
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: unmatched
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Calls, including Sends (preview sessions)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockCall'
+  /api/v1/calls/{callId}:
+    get:
+      summary: One call with its redacted request and response
+      operationId: getCall
+      parameters:
+        - name: callId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The call
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockCall'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/mocks/{mockId}/items:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    post:
+      summary: Create several items as one revision
+      description: Later items may refer to earlier ones by creating the resource first. Used by CRUD endpoint creation and templates.
+      operationId: createMockItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [kind, item]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [endpoint, resource, scenario]
+                      item:
+                        $ref: '#/components/schemas/MockItem'
+                confirmReset:
+                  type: boolean
+      responses:
+        '201':
+          description: Created as one revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/mocks/{mockId}/resources/{resourceId}/crud-endpoints:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: resourceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: The CRUD endpoints a resource can offer, with the ones that already exist marked
+      operationId: listCrudEndpoints
+      responses:
+        '200':
+          description: Proposed endpoints (unsaved definitions)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, exists, item]
+                      properties:
+                        key:
+                          type: string
+                          enum: [create, list, read, update, delete]
+                        exists:
+                          type: boolean
+                        item:
+                          $ref: '#/components/schemas/MockItem'
+  /api/v1/mocks/{mockId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Shared data and every session with record count and last use
+      operationId: listMockSessions
+      responses:
+        '200':
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockSession'
+  /api/v1/mocks/{mockId}/sessions/{key}/records:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Live records of a resource in a session
+      operationId: listSessionRecords
+      parameters:
+        - name: resourceId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Records; initial data is seeded on first read
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /api/v1/mocks/{mockId}/sessions/{key}/reset:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      summary: Clear a session's records, pending changes and idempotency keys
+      description: Resetting shared needs confirm true; without it CONFIRM_REQUIRED says how many records go.
+      operationId: resetMockSession
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        '200':
+          description: Cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '409':
+          description: CONFIRM_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mocks/{mockId}/scenarios/{scenarioId}/activation:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: scenarioId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Turn a scenario on for everyone
+      description: until is a timestamp, or null for until turned off. Turning it on again renews it.
+      operationId: turnOnScenario
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                until:
+                  type: string
+                  format: date-time
+                  nullable: true
+      responses:
+        '200':
+          description: The activation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioActivation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Turn a scenario off for everyone
+      operationId: turnOffScenario
+      responses:
+        '204':
+          description: Turned off
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/status:
+    get:
+      summary: Scenarios that are on for everyone, for the status bar
+      operationId: getStatus
+      responses:
+        '200':
+          description: Active activations with who and until when
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scenarios, now]
+                properties:
+                  scenarios:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ScenarioActivation'
+                  now:
+                    type: string
+                    format: date-time
+  /api/v1/events:
+    get:
+      summary: Server-sent events for the workbench
+      description: >-
+        Events mock_changed and scenario_changed carry ids only; refetch what you show. The connection ends after a few
+        minutes, so clients reconnect and refetch. At most a fixed number of streams are open at once (503 beyond that).
+      operationId: streamEvents
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '503':
+          description: TOO_MANY_SUBSCRIBERS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mocks/{mockId}/overview:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Mock overview facts
+      operationId: getMockOverview
+      responses:
+        '200':
+          description: Revision, who saved it, access key requirement and receivers with whether each host is allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockOverview'
+  /api/v1/mocks/{mockId}/access-key:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    put:
+      summary: Require an access key for this mock, or stop requiring one
+      description: A new key is returned once and stored only as a hash. rotate replaces an existing key.
+      operationId: setMockAccessKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                require:
+                  type: boolean
+                rotate:
+                  type: boolean
+      responses:
+        '200':
+          description: The new state, with accessKey only when one was just issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requireAccessKey]
+                properties:
+                  requireAccessKey:
+                    type: boolean
+                  accessKey:
+                    type: string
+  /api/v1/mocks/{mockId}/signing-secret/rotate:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    post:
+      summary: Rotate the webhook signing secret; the new value is shown once
+      operationId: rotateMockSigningSecret
+      responses:
+        '200':
+          description: The new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signingSecret]
+                properties:
+                  signingSecret:
+                    type: string
+  /api/v1/mocks/{mockId}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+    get:
+      summary: Recent webhook deliveries of a mock
+      operationId: listMockDeliveries
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: Deliveries, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockDelivery'
+  /api/v1/mocks/{mockId}/deliveries/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/MockId'
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: One event with every delivery attempt
+      operationId: getMockDelivery
+      responses:
+        '200':
+          description: The signed payload and the attempts with their signature headers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/health:
     get:
       summary: Liveness probe
@@ -396,428 +1017,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
-  /api/v1/sandboxes:
-    get:
-      summary: List sandboxes
-      operationId: listSandboxes
-      parameters:
-        - name: status
-          in: query
-          required: false
-          description: Omitted lists ACTIVE only; ALL lists both.
-          schema:
-            type: string
-            enum: [ACTIVE, ARCHIVED, ALL]
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Size'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: One page of sandboxes
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SandboxList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-    post:
-      summary: Create a sandbox
-      operationId: createSandbox
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateSandboxRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '201':
-          description: Sandbox created; the generated signing secret is returned this once
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreatedSandbox'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/{id}:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    get:
-      summary: Get a sandbox
-      operationId: getSandbox
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The sandbox
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Sandbox'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    patch:
-      summary: Rename a sandbox
-      operationId: renameSandbox
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchSandboxRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The updated sandbox
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Sandbox'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/archive:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    post:
-      summary: Archive a sandbox and remove its served stubs
-      operationId: archiveSandbox
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The archived sandbox
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Sandbox'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/{id}/drafts:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    post:
-      summary: Open a draft revision
-      operationId: createDraft
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateDraftRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '201':
-          description: The new draft
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Revision'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/{id}/revisions:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    get:
-      summary: List revisions, newest first
-      operationId: listRevisions
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: All revisions of the sandbox
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RevisionList'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/revisions/{revision}:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - $ref: '#/components/parameters/RevisionNumber'
-    get:
-      summary: Get one revision
-      operationId: getRevision
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The revision
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Revision'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/drafts/{revision}:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - $ref: '#/components/parameters/RevisionNumber'
-    put:
-      summary: Replace a draft's definition
-      operationId: updateDraft
-      parameters:
-        - name: If-Match
-          in: header
-          required: true
-          description: The ETag of the draft being replaced. Missing or malformed yields 400; stale yields 412.
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: true
-              description: Scenario definition; schema in contracts/scenario-schema.json
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The updated draft
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Revision'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-  /api/v1/sandboxes/{id}/drafts/{revision}/validate:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - $ref: '#/components/parameters/RevisionNumber'
-    post:
-      summary: Validate a revision's definition without publishing
-      operationId: validateDraft
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Validation result
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidateResponse'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/drafts/{revision}/publish:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - $ref: '#/components/parameters/RevisionNumber'
-    post:
-      summary: Validate and publish a draft
-      description: >-
-        A hot change keeps the run and its items. A state change (states or transitions) clears them, so when items
-        exist the call is refused with PUBLISH_NEEDS_CONFIRMATION unless confirmChecksum equals the checksum from
-        publish-preview.
-      operationId: publishDraft
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                confirmChecksum:
-                  type: string
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The published revision
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Revision'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /api/v1/sandboxes/{id}/drafts/{revision}/publish-preview:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - $ref: '#/components/parameters/RevisionNumber'
-    get:
-      summary: Say what publishing a draft would do, without doing it
-      operationId: previewPublish
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Classification (hot keeps items, state clears them), the changes, and a checksum to confirm with
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PublishPreview'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/faults:
-    get:
-      summary: Every fault switch across all mocks
-      operationId: listAllFaults
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Fault switches with their state and counts for the active run
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FaultList'
-  /api/v1/faults/{faultId}:
-    parameters:
-      - name: faultId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    put:
-      summary: Switch a fault on or off; takes effect within a second, no publish and no reset
-      operationId: setFault
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [on]
-              properties:
-                on:
-                  type: boolean
-                autoOffMinutes:
-                  type: integer
-                  nullable: true
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The updated switch
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Fault'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-    delete:
-      summary: Delete a fault switch
-      operationId: deleteFault
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '204':
-          description: Deleted
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/fault-presets:
-    get:
-      summary: The exact rules each fault preset applies
-      operationId: listFaultPresets
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Presets by name
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FaultPresets'
-  /api/v1/sandboxes/{id}/faults:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    get:
-      summary: Fault switches of one mock
-      operationId: listFaults
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Fault switches
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FaultList'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      summary: Create a fault switch (off until switched on)
-      operationId: createFault
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/FaultSpec'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '201':
-          description: The new switch
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Fault'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/{id}/fault-presets/{preset}:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - name: preset
-        in: path
-        required: true
-        schema:
-          type: string
-          enum: [flaky_provider, full_outage, slow_day, all_off]
-    post:
-      summary: Apply a preset to one mock
-      operationId: applyFaultPreset
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Resulting switches
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FaultList'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /api/v1/traffic:
     get:
       summary: Calls, state changes and webhooks across mocks, newest first
-      description: Limited to the request-log retention window.
+      description: Limited to the request-log retention window. Send previews appear as calls in a preview-<name> session.
       operationId: listTraffic
       parameters:
         - name: mockId
@@ -826,6 +1029,10 @@ paths:
         - name: kind
           in: query
           schema: {type: string, enum: [all, call, state, webhook]}
+        - name: session
+          in: query
+          description: Only this session's calls, state changes and webhooks
+          schema: {type: string}
         - name: unmatched
           in: query
           description: Calls that matched no endpoint; excludes state changes and webhooks
@@ -847,363 +1054,326 @@ paths:
                 $ref: '#/components/schemas/TrafficPage'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/receivers:
-    get:
-      summary: Hosts webhooks may be sent to; set by the server operator, read only
-      operationId: listReceivers
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: Allowed receiver hosts
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [allowedHosts]
-                properties:
-                  allowedHosts:
-                    type: array
-                    items: {type: string}
-  /api/v1/sandboxes/{id}/requests/{requestId}/explanation:
+  /api/v1/traffic/{callId}/as-endpoint:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - name: requestId
+      - name: callId
         in: path
         required: true
-        schema: {type: integer, format: int64}
+        schema: {type: string, format: uuid}
     get:
-      summary: Why a recorded call did or did not match, judged against the live revision
-      operationId: explainRequest
+      summary: An unsaved endpoint definition built from a logged call
+      description: The path has id-looking segments turned into {id}; the call's headers and body become the example request.
+      operationId: endpointFromCall
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: The closest endpoint and the rules that failed
+          description: The proposed endpoint, the mock it was called on and a label for its source
           content:
             application/json:
               schema:
-                type: object
-                required: [matched, reasons]
-                properties:
-                  matched: {type: boolean}
-                  closestEndpoint: {type: string, nullable: true}
-                  reasons:
-                    type: array
-                    items: {type: string}
+                $ref: '#/components/schemas/EndpointFromCall'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/deliveries/{eventId}/attempts:
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/reset:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - name: eventId
-        in: path
-        required: true
-        schema: {type: string}
-    get:
-      summary: Every attempt of one webhook event with the headers the receiver saw
-      description: The signature is recomputed from the mock's current signing secret.
-      operationId: listDeliveryAttempts
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
+    post:
+      summary: Clean data before a test
+      description: Removes the session's records, pending state changes and idempotency keys; the next call seeds again. Resetting shared data needs confirm=true.
+      operationId: ciResetSession
+      parameters:
+        - name: confirm
+          in: query
+          schema: {type: boolean, default: false}
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: Attempts, oldest first
+          description: What was removed
           content:
             application/json:
               schema:
                 type: object
-                required: [eventId, payload, items]
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/records:
+    parameters:
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
+    get:
+      summary: Assert stored data
+      operationId: ciListRecords
+      parameters:
+        - name: resource
+          in: query
+          required: true
+          description: The resource's name
+          schema: {type: string}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The records of the resource in this session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
                 properties:
-                  eventId: {type: string}
-                  payload: {type: string}
                   items:
                     type: array
                     items:
                       type: object
-                      required: [attemptId, startedAt, outcome, headers]
-                      properties:
-                        attemptId: {type: string}
-                        startedAt: {type: string, format: date-time}
-                        outcome: {type: string}
-                        responseCode: {type: integer, nullable: true}
-                        durationMs: {type: integer, format: int64, nullable: true}
-                        headers:
-                          type: object
-                          additionalProperties: {type: string}
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/runs/active:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    get:
-      summary: The run serving the sandbox's published revision, with its seed
-      operationId: getActiveRun
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The active run
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ActiveRun'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/runs/reset:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    post:
-      summary: End the active run and start a clean run on the same revision
-      operationId: resetRun
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                seed:
-                  type: integer
-                  format: int64
-                  minimum: 0
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The new active run
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ActiveRun'
+                      additionalProperties: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/{id}/drafts/{revision}/import:
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/calls:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - $ref: '#/components/parameters/RevisionNumber'
-    post:
-      summary: Replace a draft's definition with an imported Mockrift or OpenAPI 3 document (JSON or YAML text)
-      operationId: importIntoDraft
-      parameters:
-        - name: If-Match
-          in: header
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ImportRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The updated draft with import warnings and validation errors
-          headers:
-            ETag:
-              $ref: '#/components/headers/ETag'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ImportResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-  /api/v1/sandboxes/{id}/revisions/{revision}/export:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-      - $ref: '#/components/parameters/RevisionNumber'
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
     get:
-      summary: Download a revision's definition as JSON or YAML
-      operationId: exportRevision
+      summary: Assert what the app called
+      operationId: ciListCalls
       parameters:
-        - name: format
+        - name: since
           in: query
-          required: false
-          schema:
-            type: string
-            enum: [json, yaml]
-            default: json
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: The definition
-          content:
-            application/json:
-              schema:
-                type: string
-            application/yaml:
-              schema:
-                type: string
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/requests:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    get:
-      summary: List the redacted request execution log, newest first
-      operationId: listRequests
-      parameters:
-        - name: matched
+          description: Only calls after this timestamp
+          schema: {type: string, format: date-time}
+        - name: limit
           in: query
-          required: false
-          schema:
-            type: boolean
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Size'
+          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: One page of logged requests
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RequestLogList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/instances:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    get:
-      summary: List simulation instances of the run serving the published revision, newest first
-      operationId: listInstances
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Size'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: One page of instances; run is null when no published revision is served
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InstanceList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/deliveries:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    get:
-      summary: List callback events of the run serving the published revision, newest first, with delivery state
-      operationId: listDeliveries
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Size'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: One page of callback events; run is null when no published revision is served
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DeliveryList'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/signing-secret/rotate:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    post:
-      summary: Generate a new signing secret; returned once
-      description: Deliveries sign with the secret current at send time.
-      operationId: rotateSigningSecret
-      responses:
-        '200':
-          description: The new secret
+          description: Calls in this session, oldest first
           content:
             application/json:
               schema:
                 type: object
-                required: [signingSecret]
+                required: [items]
                 properties:
-                  signingSecret:
-                    type: string
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockCall'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/callback-signing-secret:
+  /api/v1/mocks/by-slug/{slug}/sessions/{key}/deliveries/wait:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
-    put:
-      summary: Set the write-only callback signing secret (legacy; prefer rotate)
-      operationId: setCallbackSigningSecret
+      - $ref: '#/components/parameters/MockSlug'
+      - $ref: '#/components/parameters/SessionKey'
+    get:
+      summary: Long-poll until a matching webhook delivery succeeds
+      description: Answers 408 with the deliveries seen when the time runs out. The timeout is at most 120 seconds.
+      operationId: ciWaitForDelivery
+      parameters:
+        - name: event
+          in: query
+          required: true
+          schema: {type: string}
+        - name: timeout
+          in: query
+          description: 'For example 30s, 2m or 500ms'
+          schema: {type: string, default: 30s}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The deliveries of this event that succeeded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockDelivery'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          description: TIMEOUT, with the deliveries seen in this session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, seen]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: {type: string}
+                      message: {type: string}
+                  seen:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockDelivery'
+  /api/v1/mocks/by-slug/{slug}/export:
+    parameters:
+      - $ref: '#/components/parameters/MockSlug'
+    get:
+      summary: Export the mock as a Postman collection or an OpenAPI 3 document
+      description: Paths, methods, response examples and request examples only; no ids, secrets or stored data.
+      operationId: ciExportMock
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: {type: string, enum: [postman, openapi]}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The document, as a download
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/import/analyze:
+    post:
+      summary: Read an OpenAPI 3 document or a Postman collection v2.1 and propose what to create
+      description: Pasted text, or a URL fetched through the same outbound guard as webhooks. Nothing is saved.
+      operationId: analyzeImport
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [secret]
               properties:
-                secret:
+                text: {type: string}
+                url: {type: string}
+                mockId:
                   type: string
-                  writeOnly: true
-                  minLength: 1
-                  maxLength: 128
+                  format: uuid
+                  description: When importing into an existing mock, rows that already exist are flagged
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '204':
-          description: Secret stored; not returned
+        '200':
+          description: The proposal, kept for 30 minutes under analysisId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportAnalyzed'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/playground:
-    parameters:
-      - $ref: '#/components/parameters/SandboxId'
+        '413':
+          description: PAYLOAD_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: IMPORT_UNSUPPORTED, HOST_NOT_ALLOWED or VALIDATION
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/import/apply:
     post:
-      summary: Send a request to the sandbox through the local mock listener
-      operationId: runPlayground
+      summary: Save the switched-on rows as one revision of kind import
+      operationId: applyImport
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PlaygroundRequest'
+              type: object
+              required: [analysisId, include]
+              properties:
+                analysisId: {type: string}
+                newMockName: {type: string, description: Creates a new mock; send this or mockId}
+                mockId: {type: string, format: uuid}
+                include:
+                  type: array
+                  items: {type: string}
+                replace:
+                  type: array
+                  description: Included rows that already exist and should overwrite them; the others are left as they are
+                  items: {type: string}
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '200':
-          description: The listener's response
+          description: Saved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PlaygroundResult'
+                $ref: '#/components/schemas/ImportApplied'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '502':
-          $ref: '#/components/responses/BadGateway'
+        '410':
+          description: ANALYSIS_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+  /api/v1/mock-templates:
+    get:
+      summary: The four starting templates
+      operationId: listMockTemplates
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MockTemplate'
+  /api/v1/mocks/from-template:
+    post:
+      summary: Create a saved mock from a template and return its main endpoint
+      operationId: startMockFromTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [templateId]
+              properties:
+                templateId: {type: string}
+                name: {type: string}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The mock, its signing secret (shown once) and the id of the endpoint to open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockFromTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /api/v1/ai/config:
     get:
       summary: Connected model providers and the defaults new conversations use (keys are never returned)
@@ -1374,9 +1544,9 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/agent/conversations:
+  /api/v1/mocks/{mockId}/agent/conversations:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/MockId'
     post:
       summary: Start an agent conversation scoped to this mock
       description: Provider, model and effort default to the stored defaults; the conversation remembers them.
@@ -1404,15 +1574,15 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}:
+  /api/v1/mocks/{mockId}/agent/conversations/{conversationId}:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/MockId'
       - name: conversationId
         in: path
         required: true
         schema: {type: string, format: uuid}
     get:
-      summary: A conversation with its messages and the actions still waiting for a decision
+      summary: A conversation with its messages, proposals and the actions still waiting for a decision
       operationId: getAgentConversation
       responses:
         '401':
@@ -1425,9 +1595,9 @@ paths:
                 $ref: '#/components/schemas/AgentConversationDetail'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages:
+  /api/v1/mocks/{mockId}/agent/conversations/{conversationId}/messages:
     parameters:
-      - $ref: '#/components/parameters/SandboxId'
+      - $ref: '#/components/parameters/MockId'
       - name: conversationId
         in: path
         required: true
@@ -1436,8 +1606,89 @@ paths:
       summary: Send a message and run the turn until it finishes or needs an approval
       description: >-
         Synchronous: the response is returned when the turn ends or pauses for approval, not streamed.
-        Act tools never run before a decision (or an explicit allow setting).
+        Runtime tools never run before a decision (or an explicit allow setting). Proposals write nothing.
       operationId: sendAgentMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, maxLength: 8000}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: What the turn produced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurn'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/AiProviderFailed'
+  /api/v1/agent/conversations:
+    post:
+      summary: Start an agent conversation with no mock, to draft a new mock as unsaved tabs
+      description: It can only propose items; it cannot read or act on any mock.
+      operationId: createUnscopedAgentConversation
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                providerId: {type: string, format: uuid, nullable: true}
+                model: {type: string, nullable: true}
+                effort: {type: string, enum: [low, medium, high], nullable: true}
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '201':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversation'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/agent/conversations/{conversationId}:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: A conversation that has no mock
+      operationId: getUnscopedAgentConversation
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '200':
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/agent/conversations/{conversationId}/messages:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      summary: Send a message in a conversation that has no mock
+      operationId: sendUnscopedAgentMessage
       requestBody:
         required: true
         content:
@@ -1497,92 +1748,34 @@ paths:
           $ref: '#/components/responses/Conflict'
         '502':
           $ref: '#/components/responses/AiProviderFailed'
-  /api/v1/ai/drafts:
-    post:
-      summary: Generate a validated draft proposal from a prompt (nothing is persisted)
-      operationId: generateAiDraft
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AiDraftRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: A proposal; may be invalid, see errors
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AiProposal'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '502':
-          $ref: '#/components/responses/AiProviderFailed'
-  /api/v1/ai/enrichments:
-    post:
-      summary: Propose AI improvements to an existing draft definition (nothing is persisted)
-      operationId: enrichAiDraft
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AiEnrichRequest'
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: A proposal; may be invalid, see errors
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AiProposal'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '502':
-          $ref: '#/components/responses/AiProviderFailed'
 components:
   parameters:
-    SandboxId:
-      name: id
+    MockSlug:
+      name: slug
+      in: path
+      required: true
+      description: The mock's address, as in /s/{slug}
+      schema: {type: string}
+    SessionKey:
+      name: key
+      in: path
+      required: true
+      description: The Mockrift-Session value of the test run
+      schema: {type: string}
+    MockId:
+      name: mockId
       in: path
       required: true
       schema:
         type: string
         format: uuid
-    RevisionNumber:
-      name: revision
+    ItemKind:
+      name: kind
       in: path
       required: true
       schema:
-        type: integer
-    Page:
-      name: page
-      in: query
-      required: false
-      schema:
-        type: integer
-        minimum: 0
-        default: 0
-    Size:
-      name: size
-      in: query
-      required: false
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 100
-        default: 20
+        type: string
+        enum: [endpoint, resource, scenario]
   headers:
     ETag:
       description: Quoted updatedAt epoch millis; send it back as If-Match.
@@ -1621,20 +1814,8 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ApiErrorBody'
-    PreconditionFailed:
-      description: If-Match does not match the current draft
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ApiErrorBody'
     ValidationFailed:
       description: Definition failed validation; details carry pointer-anchored errors
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ApiErrorBody'
-    BadGateway:
-      description: The mock listener did not answer
       content:
         application/json:
           schema:
@@ -1691,34 +1872,6 @@ components:
         revokedAt:
           type: string
           nullable: true
-    Template:
-      type: object
-      required: [id, title, summary, needsReceiver]
-      properties:
-        id:
-          type: string
-        title:
-          type: string
-        summary:
-          type: string
-        needsReceiver:
-          type: boolean
-    StartedMock:
-      type: object
-      required: [mock, warnings, problems]
-      properties:
-        mock:
-          $ref: '#/components/schemas/CreatedSandbox'
-        warnings:
-          type: array
-          description: Plain-language notes about what an import skipped.
-          items:
-            type: string
-        problems:
-          type: array
-          description: Pointer-anchored problems in the new draft.
-          items:
-            $ref: '#/components/schemas/ValidationError'
     ActivityEntry:
       type: object
       required: [id, occurredAt, actorKind, actorName, action, details]
@@ -1748,86 +1901,15 @@ components:
         details:
           type: object
           additionalProperties: true
-    CreatedSandbox:
-      allOf:
-        - $ref: '#/components/schemas/Sandbox'
-        - type: object
-          required: [signingSecret]
-          properties:
-            signingSecret:
-              type: string
-              description: Shown exactly once; rotate to get a new one.
     Health:
       type: object
       required: [status]
       properties:
         status:
           type: string
-    Sandbox:
-      type: object
-      required: [id, slug, name, status, createdAt, updatedAt]
-      properties:
-        liveRevision:
-          type: integer
-          nullable: true
-          description: Latest published revision while the mock is active; null when never published or archived.
-        draftRevision:
-          type: integer
-          nullable: true
-          description: Open draft revision, if any.
-        id:
-          type: string
-          format: uuid
-        slug:
-          type: string
-        name:
-          type: string
-        status:
-          type: string
-          enum: [ACTIVE, ARCHIVED]
-        createdAt:
-          type: string
-        updatedAt:
-          type: string
-    SandboxList:
-      type: object
-      required: [items, total]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Sandbox'
-        total:
-          type: integer
-    CreateSandboxRequest:
-      type: object
-      required: [name, slug]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-        slug:
-          type: string
-          maxLength: 63
-          pattern: '^[a-z0-9-]+$'
-    PatchSandboxRequest:
-      type: object
-      properties:
-        name:
-          type: string
-        slug:
-          type: string
-          description: Slugs are immutable; sending this field yields 400 SLUG_IMMUTABLE.
-    CreateDraftRequest:
-      type: object
-      properties:
-        fromRevision:
-          type: integer
-          description: Copy this revision's definition; omitted starts from an empty definition.
     TrafficPage:
       type: object
-      required: [items, hasMore, retentionHours]
+      required: [items, hasMore, retentionHours, sessions]
       properties:
         items:
           type: array
@@ -1835,48 +1917,118 @@ components:
             $ref: '#/components/schemas/TrafficRow'
         hasMore: {type: boolean}
         retentionHours: {type: integer, format: int64}
+        sessions:
+          type: array
+          description: Sessions seen in the window, newest first, for the session filter
+          items: {type: string}
     TrafficRow:
       type: object
-      required: [kind, key, mockId, mockName, mockSlug, at, label, detail]
+      required: [kind, key, mockId, mockName, mockSlug, at, session, label, detail, preview, scenarios]
       properties:
         kind: {type: string, enum: [call, state, webhook]}
-        key: {type: string, description: Request id for a call, transition id for a state change, event id for a webhook}
+        key:
+          type: string
+          description: Call id for a call, change id for a state change, event id for a webhook
         mockId: {type: string, format: uuid}
         mockName: {type: string}
         mockSlug: {type: string}
         at: {type: string, format: date-time}
-        label: {type: string, description: HTTP method, entity type or event type}
-        detail: {type: string, description: URL, entity key or receiver URL}
-        state: {type: string, nullable: true, description: From and to for a state change, delivery status for a webhook}
+        session: {type: string}
+        label:
+          type: string
+          description: 'HTTP method for a call, "resource record" for a state change, event type for a webhook'
+        detail:
+          type: string
+          description: 'Path for a call, "FROM to TO" for a state change, receiver URL for a webhook'
+        state:
+          type: string
+          nullable: true
+          description: Delivery status of a webhook
         code: {type: integer, nullable: true}
         ms: {type: integer, nullable: true}
         matched: {type: boolean, nullable: true}
-        errorCode: {type: string, nullable: true}
-    PublishPreview:
-      type: object
-      required: [classification, changes, liveItems, needsConfirmation, checksum]
-      properties:
-        classification:
-          type: string
-          enum: [hot, state]
-        changes:
+        preview: {type: boolean}
+        scenarios:
           type: array
-          items:
-            type: object
-            required: [kind, pointer, summary]
-            properties:
-              kind: {type: string, enum: [HOT, STATE]}
-              pointer: {type: string}
-              summary: {type: string}
-        liveItems:
-          type: integer
-        needsConfirmation:
-          type: boolean
-        checksum:
+          items: {type: string}
+        errorCode: {type: string, nullable: true}
+    EndpointFromCall:
+      type: object
+      required: [mockId, callId, source, endpoint]
+      properties:
+        mockId: {type: string, format: uuid}
+        callId: {type: string, format: uuid}
+        source: {type: string}
+        endpoint:
+          type: object
+          additionalProperties: true
+    ImportRow:
+      type: object
+      required: [key, kind, label, detail, item, exists]
+      properties:
+        key:
           type: string
-        liveRevision:
-          type: integer
-          nullable: true
+          description: Stable id of the row; send it in include or replace
+        kind: {type: string, enum: [resource, endpoint]}
+        label: {type: string}
+        detail: {type: string}
+        item:
+          type: object
+          additionalProperties: true
+        resourceKey: {type: string, nullable: true}
+        exists: {type: boolean}
+    ImportAnalyzed:
+      type: object
+      required: [analysisId, suggestedName, analysis]
+      properties:
+        analysisId: {type: string}
+        suggestedName: {type: string}
+        analysis:
+          type: object
+          required: [format, title, operations, rows, unsupported]
+          properties:
+            format: {type: string}
+            title: {type: string}
+            operations: {type: integer}
+            rows:
+              type: array
+              items:
+                $ref: '#/components/schemas/ImportRow'
+            unsupported:
+              type: array
+              items:
+                type: object
+                required: [what, reason]
+                properties:
+                  what: {type: string}
+                  reason: {type: string}
+    ImportApplied:
+      type: object
+      required: [mock, created, replaced, revision]
+      properties:
+        mock:
+          $ref: '#/components/schemas/MockSummary'
+        signingSecret: {type: string, nullable: true}
+        created: {type: integer}
+        replaced: {type: integer}
+        revision: {type: integer}
+    MockTemplate:
+      type: object
+      required: [id, title, summary, mockName, items]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        summary: {type: string}
+        mockName: {type: string}
+        items: {type: integer}
+    MockFromTemplate:
+      type: object
+      required: [mock, signingSecret]
+      properties:
+        mock:
+          $ref: '#/components/schemas/MockSummary'
+        signingSecret: {type: string}
+        mainEndpointId: {type: string, nullable: true}
     Fault:
       type: object
       required: [id, mockId, mockName, mockSlug, kind, rule, n, on, description, served, fired]
@@ -1903,21 +2055,6 @@ components:
         description: {type: string}
         served: {type: integer, format: int64, description: Calls counted in the active run}
         fired: {type: integer, format: int64, description: Calls the fault changed in the active run}
-    FaultSpec:
-      type: object
-      required: [kind, rule]
-      properties:
-        endpointRef: {type: string, nullable: true}
-        kind:
-          type: string
-          enum: [status, delay, timeout, reset, duplicate, suppress_delivery, webhook_before_response]
-        rule:
-          type: string
-          enum: [every_nth, percent, next_n]
-        n: {type: integer}
-        statusCode: {type: integer, nullable: true}
-        delayMs: {type: integer, nullable: true}
-        autoOffMinutes: {type: integer, nullable: true}
     FaultPresets:
       type: object
       properties:
@@ -1932,48 +2069,6 @@ components:
                 kind: {type: string}
                 rule: {type: string}
                 n: {type: integer}
-    FaultList:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Fault'
-    Revision:
-      type: object
-      required: [sandboxId, revision, status, schemaVersion, checksum, definition, publishedAt, updatedAt]
-      properties:
-        sandboxId:
-          type: string
-          format: uuid
-        revision:
-          type: integer
-        status:
-          type: string
-          enum: [DRAFT, PUBLISHED]
-        schemaVersion:
-          type: string
-        checksum:
-          type: string
-        definition:
-          type: object
-          additionalProperties: true
-          description: Scenario definition; schema in contracts/scenario-schema.json
-        publishedAt:
-          type: string
-          nullable: true
-        updatedAt:
-          type: string
-    RevisionList:
-      type: object
-      required: [items, total]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Revision'
-        total:
-          type: integer
     ValidationError:
       type: object
       required: [code, message]
@@ -1985,20 +2080,6 @@ components:
           type: string
         message:
           type: string
-    ValidateResponse:
-      type: object
-      required: [valid, errors, warnings]
-      properties:
-        valid:
-          type: boolean
-        errors:
-          type: array
-          items:
-            $ref: '#/components/schemas/ValidationError'
-        warnings:
-          type: array
-          items:
-            type: string
     ApiErrorBody:
       type: object
       required: [error]
@@ -2017,247 +2098,6 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/ValidationError'
-    LoggedMessage:
-      type: object
-      required: [headers, bodySnippet, truncated]
-      properties:
-        headers:
-          type: object
-          additionalProperties:
-            type: string
-        bodySnippet:
-          type: string
-        truncated:
-          type: boolean
-    RequestLogItem:
-      type: object
-      required: [id, matched, endpointRef, method, url, status, latencyMs, occurredAt, request, response]
-      properties:
-        id:
-          type: integer
-          format: int64
-        matched:
-          type: boolean
-        endpointRef:
-          type: string
-          nullable: true
-        method:
-          type: string
-        url:
-          type: string
-        status:
-          type: integer
-        latencyMs:
-          type: integer
-        occurredAt:
-          type: string
-        request:
-          $ref: '#/components/schemas/LoggedMessage'
-        response:
-          $ref: '#/components/schemas/LoggedMessage'
-    RequestLogList:
-      type: object
-      required: [items, total]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/RequestLogItem'
-        total:
-          type: integer
-    PlaygroundRequest:
-      type: object
-      properties:
-        method:
-          type: string
-          description: Defaults to GET
-        path:
-          type: string
-          description: Path under /s/{slug}; must start with '/'. Defaults to '/'.
-        headers:
-          type: object
-          additionalProperties:
-            type: string
-        body:
-          type: string
-    PlaygroundResult:
-      type: object
-      required: [status, headers, bodySnippet, latencyMs]
-      properties:
-        status:
-          type: integer
-        headers:
-          type: object
-          additionalProperties:
-            type: string
-        bodySnippet:
-          type: string
-        latencyMs:
-          type: integer
-    SimulationRun:
-      type: object
-      required: [id, revision, startedAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        revision:
-          type: integer
-          description: Published revision this run serves
-        startedAt:
-          type: string
-    NextTransition:
-      type: object
-      required: [targetState, dueAt]
-      properties:
-        targetState:
-          type: string
-        dueAt:
-          type: string
-    Instance:
-      type: object
-      required: [entityType, key, state, version, createdAt, updatedAt, nextTransition]
-      properties:
-        entityType:
-          type: string
-        key:
-          type: string
-        state:
-          type: string
-        version:
-          type: integer
-          format: int64
-          description: Increments on every committed state change
-        createdAt:
-          type: string
-        updatedAt:
-          type: string
-        nextTransition:
-          nullable: true
-          description: The pending transition; null when the instance has none
-          allOf:
-            - $ref: '#/components/schemas/NextTransition'
-    ActiveRun:
-      type: object
-      required: [id, revision, seed, startedAt, resetFrom]
-      properties:
-        id:
-          type: string
-          format: uuid
-        revision:
-          type: integer
-        seed:
-          type: integer
-          format: int64
-        startedAt:
-          type: string
-        resetFrom:
-          type: string
-          format: uuid
-          nullable: true
-    ImportRequest:
-      type: object
-      required: [content]
-      properties:
-        content:
-          type: string
-          description: JSON or YAML text, at most 1 MiB
-        format:
-          type: string
-          enum: [auto, mockrift, openapi]
-          default: auto
-    ImportResponse:
-      type: object
-      required: [revision, detectedFormat, warnings, errors]
-      properties:
-        revision:
-          $ref: '#/components/schemas/Revision'
-        detectedFormat:
-          type: string
-          enum: [mockrift, openapi]
-        warnings:
-          type: array
-          items:
-            type: string
-        errors:
-          type: array
-          items:
-            $ref: '#/components/schemas/ValidationError'
-    Delivery:
-      type: object
-      required: [duplicates, duplicatesSent, eventId, eventType, webhook, entityType, entityKey, url, status, attempts, maxAttempts, occurredAt, nextAttemptAt, lastErrorCode, lastOutcome, lastResponseCode]
-      properties:
-        eventId:
-          type: string
-          description: Stable across redelivery; receivers deduplicate on it
-        eventType:
-          type: string
-        webhook:
-          type: string
-        entityType:
-          type: string
-        entityKey:
-          type: string
-        url:
-          type: string
-        status:
-          type: string
-          enum: [PENDING, LEASED, DONE, DEAD, CANCELLED]
-        duplicates:
-          type: integer
-        duplicatesSent:
-          type: integer
-        attempts:
-          type: integer
-        maxAttempts:
-          type: integer
-        occurredAt:
-          type: string
-        nextAttemptAt:
-          type: string
-          nullable: true
-          description: Set while the job waits for its next attempt
-        lastErrorCode:
-          type: string
-          nullable: true
-          description: HTTP_<status>, TIMEOUT, CONNECT_FAILED, BLOCKED, REDIRECT_NOT_FOLLOWED, RESPONSE_TOO_LARGE or LEASE_EXPIRED
-        lastOutcome:
-          type: string
-          nullable: true
-          description: SUCCESS, RETRYABLE, TERMINAL or BLOCKED
-        lastResponseCode:
-          type: integer
-          nullable: true
-    DeliveryList:
-      type: object
-      required: [run, items, total]
-      properties:
-        run:
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/SimulationRun'
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Delivery'
-        total:
-          type: integer
-          format: int64
-    InstanceList:
-      type: object
-      required: [run, items, total]
-      properties:
-        run:
-          nullable: true
-          description: The ACTIVE run; null when no published revision is being served
-          allOf:
-            - $ref: '#/components/schemas/SimulationRun'
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Instance'
-        total:
-          type: integer
     AiProvider:
       type: object
       required: [id, type, name, keyLast4, status, createdAt]
@@ -2317,13 +2157,15 @@ components:
         label: {type: string}
         kind: {type: string, enum: [read, act]}
         mode: {type: string, enum: [ask, allow]}
-        canAllow: {type: boolean, description: Reset state always asks}
+        canAllow:
+          type: boolean
+          description: False for reads and proposals, which never ask
     AgentConversation:
       type: object
-      required: [id, mockId, model, createdAt]
+      required: [id, model, createdAt]
       properties:
         id: {type: string, format: uuid}
-        mockId: {type: string, format: uuid}
+        mockId: {type: string, format: uuid, nullable: true}
         providerId: {type: string, format: uuid, nullable: true}
         model: {type: string}
         effort: {type: string, enum: [low, medium, high], nullable: true}
@@ -2342,16 +2184,49 @@ components:
       properties:
         id: {type: string, format: uuid}
         tool: {type: string}
-        summary: {type: string, description: What the action does, in plain words}
+        summary:
+          type: string
+          description: What the action does, in plain words
         arguments: {type: object, additionalProperties: true}
-        before: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows before}
-        after: {type: object, additionalProperties: true, nullable: true, description: For edit_draft, the affected rows after}
         status: {type: string, enum: [pending, allowed, denied, expired, failed, done]}
         result: {type: string, nullable: true}
         expiresAt: {type: string, format: date-time}
+    ProposedItem:
+      type: object
+      required: [kind, item, problems]
+      properties:
+        kind: {type: string, enum: [endpoint, resource, scenario]}
+        id:
+          type: string
+          nullable: true
+          description: The id of the existing item this replaces; null for a new item
+        item:
+          type: object
+          additionalProperties: true
+        problems:
+          type: array
+          description: What the validator found; the person fixes these in the tab
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string}
+              message: {type: string}
+    AgentProposal:
+      type: object
+      required: [id, baseRevision, items]
+      properties:
+        id: {type: string, format: uuid}
+        baseRevision:
+          type: integer
+          description: The mock revision the proposal was checked against, sent as baseRevision when a changed item is saved
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposedItem'
     AgentTurn:
       type: object
-      required: [conversation, messages, pending, stopped]
+      required: [conversation, messages, pending, proposals, stopped]
       properties:
         conversation:
           $ref: '#/components/schemas/AgentConversation'
@@ -2363,11 +2238,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PendingAction'
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProposal'
         stopped: {type: string, enum: [done, approval_required, limit]}
         notice: {type: string, nullable: true}
     AgentConversationDetail:
       type: object
-      required: [conversation, messages, pending]
+      required: [conversation, messages, pending, proposals]
       properties:
         conversation:
           $ref: '#/components/schemas/AgentConversation'
@@ -2379,6 +2258,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PendingAction'
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProposal'
     AiDraftRequest:
       type: object
       required: [prompt]
@@ -2421,3 +2304,297 @@ components:
           type: string
         attempts:
           type: integer
+    MockSummary:
+      type: object
+      required: [id, slug, name, currentRevision, updatedAt, requireAccessKey]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        currentRevision:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+        lastBy:
+          type: string
+          nullable: true
+        requireAccessKey:
+          type: boolean
+    CreatedMock:
+      type: object
+      required: [mock, signingSecret]
+      properties:
+        mock:
+          $ref: '#/components/schemas/MockSummary'
+        signingSecret:
+          type: string
+          description: Shown once.
+    MockItem:
+      type: object
+      description: >-
+        An endpoint, resource or scenario. The server generates every id; fields are described in
+        docs/product/workbench-v2-items.md. Unknown fields are dropped.
+      additionalProperties: true
+    MockView:
+      type: object
+      required: [mock, currentRevision, endpoints, resources, scenarios]
+      properties:
+        mock:
+          type: object
+          additionalProperties: true
+        currentRevision:
+          type: integer
+        endpoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/MockItem'
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/MockItem'
+        scenarios:
+          type: array
+          items:
+            $ref: '#/components/schemas/MockItem'
+    SaveRequest:
+      type: object
+      required: [item]
+      properties:
+        baseRevision:
+          type: integer
+          description: The revision the editor loaded the item at. Required when updating.
+        item:
+          $ref: '#/components/schemas/MockItem'
+        force:
+          type: boolean
+        confirmReset:
+          type: boolean
+    SaveResult:
+      type: object
+      required: [revision, created]
+      properties:
+        item:
+          $ref: '#/components/schemas/MockItem'
+        revision:
+          type: integer
+        created:
+          type: boolean
+    MockRevisionInfo:
+      type: object
+      required: [number, kind, by, at, itemsChanged]
+      properties:
+        number:
+          type: integer
+        kind:
+          type: string
+          enum: [save, import, restore, template, create]
+        by:
+          type: string
+        at:
+          type: string
+          format: date-time
+        itemsChanged:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    PreviewResult:
+      type: object
+      required: [status, headers, body, timeMs, matched, sessionKey, revision]
+      properties:
+        status:
+          type: integer
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        body:
+          type: string
+        timeMs:
+          type: integer
+        delayMs:
+          type: integer
+        matched:
+          type: boolean
+        responseId:
+          type: string
+          nullable: true
+        scenarios:
+          type: array
+          items:
+            type: string
+        sessionKey:
+          type: string
+        revision:
+          type: integer
+        explanation:
+          type: object
+          additionalProperties: true
+    MockCall:
+      type: object
+      required: [id, mockId, session, at, method, path, status, durationMs, matched, preview, revision]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mockId:
+          type: string
+          format: uuid
+        session:
+          type: string
+        at:
+          type: string
+          format: date-time
+        method:
+          type: string
+        path:
+          type: string
+        status:
+          type: integer
+        durationMs:
+          type: integer
+        matched:
+          type: boolean
+        preview:
+          type: boolean
+        endpointId:
+          type: string
+          nullable: true
+        responseId:
+          type: string
+          nullable: true
+        revision:
+          type: integer
+        scenarios:
+          type: array
+          items:
+            type: string
+        explanation:
+          type: object
+          nullable: true
+          additionalProperties: true
+        request:
+          type: object
+          additionalProperties: true
+        response:
+          type: object
+          additionalProperties: true
+    MockSession:
+      type: object
+      required: [key, records, pending]
+      properties:
+        key:
+          type: string
+        records:
+          type: integer
+        pending:
+          type: integer
+        lastUsedAt:
+          type: string
+          nullable: true
+    ScenarioActivation:
+      type: object
+      required: [id, mockId, mockName, mockSlug, scenarioId, by, since]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mockId:
+          type: string
+          format: uuid
+        mockName:
+          type: string
+        mockSlug:
+          type: string
+        scenarioId:
+          type: string
+        scenarioName:
+          type: string
+          nullable: true
+        slug:
+          type: string
+          nullable: true
+        by:
+          type: string
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+          nullable: true
+    MockOverview:
+      type: object
+      required: [id, slug, name, revision, requireAccessKey, receivers]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        revision:
+          type: integer
+        savedBy:
+          type: string
+          nullable: true
+        savedAt:
+          type: string
+          nullable: true
+        requireAccessKey:
+          type: boolean
+        receivers:
+          type: array
+          items:
+            type: object
+            required: [url, allowed]
+            properties:
+              url:
+                type: string
+              host:
+                type: string
+                nullable: true
+              allowed:
+                type: boolean
+              problem:
+                type: string
+                nullable: true
+    MockDelivery:
+      type: object
+      required: [eventId, eventType, session, url, status, attempts, maxAttempts, occurredAt, hostAllowed]
+      properties:
+        eventId:
+          type: string
+        eventType:
+          type: string
+        session:
+          type: string
+        recordId:
+          type: string
+        url:
+          type: string
+        host:
+          type: string
+          nullable: true
+        status:
+          type: string
+        attempts:
+          type: integer
+        maxAttempts:
+          type: integer
+        lastError:
+          type: string
+          nullable: true
+        lastCode:
+          type: integer
+          nullable: true
+        occurredAt:
+          type: string
+        hostAllowed:
+          type: boolean

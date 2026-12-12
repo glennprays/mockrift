@@ -70,7 +70,7 @@ export function AgentPolicySettings() {
           </li>
         ))}
       </ul>
-      <p className="mt-2 max-w-[80ch] text-muted">Publishing a change that resets state always asks, whatever Publish is set to.</p>
+      <p className="mt-2 max-w-[80ch] text-muted">Resetting shared data always asks, whatever is set above.</p>
       {error && (
         <p role="alert" className="mt-2 text-del">
           {error}

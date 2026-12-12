@@ -28,22 +28,3 @@ export function notifySessionExpired(): void {
   csrfToken = null;
   expiredListeners.forEach((l) => l());
 }
-
-/** The display name is a label remembered between visits; it is not a credential. */
-const NAME_KEY = "mockrift.displayName";
-
-export function rememberedName(): string {
-  try {
-    return localStorage.getItem(NAME_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function rememberName(name: string): void {
-  try {
-    localStorage.setItem(NAME_KEY, name);
-  } catch {
-    /* storage unavailable: the name is simply not remembered */
-  }
-}

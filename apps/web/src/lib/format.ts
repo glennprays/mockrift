@@ -1,17 +1,3 @@
-import type { Sandbox } from "./api";
-
-/** Text shown for a mock's state in the tree, tab strip and status bar. One question: is it live. */
-export function mockStatus(s: Pick<Sandbox, "status" | "liveRevision" | "draftRevision">): string {
-  if (s.status === "ARCHIVED") return "Archived";
-  if (s.liveRevision != null) return `Live, rev ${s.liveRevision}`;
-  if (s.draftRevision != null) return "Draft only";
-  return "Not published";
-}
-
-export function isLive(s: Pick<Sandbox, "status" | "liveRevision">): boolean {
-  return s.status === "ACTIVE" && s.liveRevision != null;
-}
-
 /** HH:MM:SS in the viewer's zone, for traffic and activity rows. */
 export function clock(iso: string): string {
   const d = new Date(iso);

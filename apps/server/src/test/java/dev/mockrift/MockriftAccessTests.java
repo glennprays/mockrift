@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder;
+import dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -78,18 +78,18 @@ class MockriftAccessTests {
 
   @Test
   void missingAndWrongTokensAreRejected() throws Exception {
-    assertCanonicalUnauthorized(mgmt("/api/v1/sandboxes"));
-    assertCanonicalUnauthorized(mgmt("/api/v1/sandboxes", "Authorization", "Bearer wrong"));
-    assertCanonicalUnauthorized(mgmt("/api/v1/sandboxes", "Authorization", "Bearer"));
-    assertCanonicalUnauthorized(mgmt("/api/v1/sandboxes", "Authorization", "Basic " + TOKEN));
-    assertCanonicalUnauthorized(mgmt("/api/v1/sandboxes", "Authorization", TOKEN));
-    assertCanonicalUnauthorized(mgmt("/api/v1/sandboxes?token=" + TOKEN));
+    assertCanonicalUnauthorized(mgmt("/api/v1/mocks"));
+    assertCanonicalUnauthorized(mgmt("/api/v1/mocks", "Authorization", "Bearer wrong"));
+    assertCanonicalUnauthorized(mgmt("/api/v1/mocks", "Authorization", "Bearer"));
+    assertCanonicalUnauthorized(mgmt("/api/v1/mocks", "Authorization", "Basic " + TOKEN));
+    assertCanonicalUnauthorized(mgmt("/api/v1/mocks", "Authorization", TOKEN));
+    assertCanonicalUnauthorized(mgmt("/api/v1/mocks?token=" + TOKEN));
   }
 
   @Test
   void correctBearerIsAccepted(CapturedOutput output) throws Exception {
-    assertThat(mgmt("/api/v1/sandboxes", "Authorization", "Bearer " + TOKEN).statusCode()).isEqualTo(200);
-    assertThat(mgmt("/api/v1/sandboxes", "Authorization", "bearer " + TOKEN).statusCode()).isEqualTo(200);
+    assertThat(mgmt("/api/v1/mocks", "Authorization", "Bearer " + TOKEN).statusCode()).isEqualTo(200);
+    assertThat(mgmt("/api/v1/mocks", "Authorization", "bearer " + TOKEN).statusCode()).isEqualTo(200);
     assertThat(output.getAll()).doesNotContain(TOKEN);
   }
 
