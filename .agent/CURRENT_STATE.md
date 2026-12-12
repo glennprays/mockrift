@@ -1,10 +1,11 @@
 # Current State - update every session
 
-Last verified: 2026-12-12. Workbench v2 (brief v2) is merged into `dev` (PR #39, merge commit 1ed91b5) and CI on that commit passed. The legacy sandbox model is gone (ADR-0015, ADR-0016, ADR-0017). Older sections of this file described the sandbox/draft/publish model and were removed with it; git history has them.
+Last verified: 2026-12-12. Workbench v2 replaced the sandbox model on both `dev` and `main` (ADRs 0015–0017). [PR #41](https://github.com/glennprays/mockrift/pull/41) promoted it to `main` as `5b0504a`. The `server`, `web` and `secrets` checks passed on the PR and on the [merge commit](https://github.com/glennprays/mockrift/actions/runs/49009848913).
 
 ## Branch/release
-- `dev` @ 1ed91b5 holds workbench v2 (PR #39, 15 commits, merge commit, not squashed). `main` still holds the old model: nothing has been promoted to `main` and nothing is tagged. Promoting `dev` to `main` runs V18 on whatever database the release is deployed against, and V18 is destructive and irreversible: back up first.
-- Ruleset `protect-main-dev` requires PRs and the checks `server`, `web`, `secrets`. CI (`.github/workflows/ci.yml`) is unchanged and runs on PRs and `dev`/`main` pushes.
+- PR #39 integrated Workbench v2 into `dev` (`1ed91b5`); PR #40 updated the docs (`8365cf7`). PR #41 promoted that revision without changing its file contents.
+- The promotion did not deploy the application. V18 runs when the v2 server first starts against a pre-v2 database, not when GitHub merges a PR. It permanently drops the old sandbox data.
+- Ruleset `protect-main-dev` requires PRs and the checks `server`, `web`, `secrets`. CI (`.github/workflows/ci.yml`) runs on PRs and `dev`/`main` pushes.
 - Latest tagged release: none (owner deferred `v0.1.0`, GHCR, SBOM/scan).
 
 ## What exists
