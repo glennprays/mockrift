@@ -2,6 +2,7 @@ package dev.mockrift.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -57,6 +58,7 @@ final class OpenAiAdapter implements ProviderAdapter {
       List<Tool> tools, int maxTokens) {
     ObjectNode body = HttpJson.MAPPER.createObjectNode();
     body.put("model", model);
+    body.put("stream", false);
     ArrayNode msgs = body.putArray("messages");
     msgs.addObject().put("role", "system").put("content", system);
     for (Message m : messages) {
@@ -69,7 +71,7 @@ final class OpenAiAdapter implements ProviderAdapter {
             ArrayNode calls = n.putArray("tool_calls");
             for (ToolCall call : m.calls()) {
               ObjectNode f = calls.addObject().put("id", call.id()).put("type", "function").putObject("function");
-              f.put("name", call.name()).put("arguments", call.arguments().toString());
+              f.put("name", call.name()).put("arguments", call.argumentsForReplay().toString());
             }
           }
         }
@@ -92,22 +94,67 @@ final class OpenAiAdapter implements ProviderAdapter {
       body.put("max_tokens", maxTokens);
     }
     JsonNode out = HttpJson.post(base(c) + "/chat/completions", auth(c), body, timeout);
-    JsonNode message = out.path("choices").path(0).path("message");
-    List<ToolCall> calls = new ArrayList<>();
-    for (JsonNode call : message.path("tool_calls")) {
-      calls.add(new ToolCall(call.path("id").asText(), call.path("function").path("name").asText(),
-          parseArguments(call.path("function").path("arguments").asText("{}"))));
-    }
-    return new Reply(message.path("content").asText(""), calls, out.path("usage").path("total_tokens").asInt(0));
+    return parseReply(out);
   }
 
-  /** Arguments arrive as a JSON string; a malformed one becomes an empty object so the tool reports what is missing. */
-  static JsonNode parseArguments(String raw) {
-    try {
-      JsonNode n = HttpJson.MAPPER.readTree(raw);
-      return n != null && n.isObject() ? n : HttpJson.MAPPER.createObjectNode();
-    } catch (java.io.IOException e) {
+  /** A completion with no usable choice, or a choice with neither text nor tool calls, is a provider error. */
+  static Reply parseReply(JsonNode out) {
+    JsonNode choices = out.path("choices");
+    if (!choices.isArray() || choices.isEmpty()) {
+      throw HttpJson.unusable(out.has("error")
+          ? "The provider answered with an error instead of a reply."
+          : "The provider's answer had no reply in it.");
+    }
+    JsonNode message = choices.path(0).path("message");
+    if (!message.isObject()) {
+      throw HttpJson.unusable("The provider's answer had no reply in it.");
+    }
+    List<ToolCall> calls = new ArrayList<>();
+    for (JsonNode call : message.path("tool_calls")) {
+      JsonNode fn = call.path("function");
+      calls.add(new ToolCall(call.path("id").asText(""), fn.path("name").asText(""), parseArguments(fn.path("arguments"))));
+    }
+    String text = text(message.path("content"));
+    if (text.isBlank() && calls.isEmpty()) {
+      throw HttpJson.unusable("The model returned an empty answer. Try again or choose another model.");
+    }
+    return new Reply(text, calls, out.path("usage").path("total_tokens").asInt(0));
+  }
+
+  /** Content is a string, or (some gateways) an array of text parts. */
+  private static String text(JsonNode content) {
+    if (content.isTextual()) {
+      return content.asText();
+    }
+    StringBuilder sb = new StringBuilder();
+    for (JsonNode part : content) {
+      if (part.path("text").isTextual()) {
+        sb.append(part.path("text").asText());
+      }
+    }
+    return sb.toString();
+  }
+
+  /**
+   * Arguments arrive as a JSON-encoded object, or (some gateways) as the object itself. No arguments at all is an
+   * empty object. Anything else (unparsable text, an array, a number) comes back as a non-object node so the call is
+   * refused as malformed rather than run with defaults.
+   */
+  static JsonNode parseArguments(JsonNode raw) {
+    if (raw.isObject()) {
+      return raw;
+    }
+    if (raw.isMissingNode() || raw.isNull() || (raw.isTextual() && raw.asText().isBlank())) {
       return HttpJson.MAPPER.createObjectNode();
+    }
+    if (!raw.isTextual()) {
+      return raw;
+    }
+    try {
+      JsonNode n = HttpJson.MAPPER.readTree(raw.asText());
+      return n == null || n.isMissingNode() ? NullNode.getInstance() : n;
+    } catch (java.io.IOException e) {
+      return NullNode.getInstance();
     }
   }
 }
