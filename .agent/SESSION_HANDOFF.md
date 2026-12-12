@@ -3,7 +3,7 @@
 Earlier session logs are in git history of this file; durable facts live in `CURRENT_STATE.md` and the ADRs.
 
 ## Session
-Date: 2026-12-10. Built workbench v2 (brief v2) on branch `feat/workbench-v2` from `dev` @ 857be40, in nine commits: model and sign-in, listener and endpoint loop, resources and sessions, scenarios and overview, import/traffic/templates, agent/settings/activity, CI API and export, then the cutover that removes the sandbox model. Nothing is pushed and no PR is open.
+Date: 2026-12-12. Workbench v2 was built on `feat/workbench-v2` (15 commits: model and sign-in, listener and endpoint loop, resources and sessions, scenarios and overview, import/traffic/templates, agent/settings/activity, CI API and export, the cutover that removes the sandbox model, then four visual-verification passes) and merged into `dev` as PR #39 (merge commit 1ed91b5). CI on the PR and on `dev` passed.
 
 ## Where things stand
 - Server: full `./mvnw -q verify` EXIT 0 on the final branch. The 22 test classes in the source tree ran 145 tests with 0 failures (one opt-in test class from before was removed with the AI evaluation path); old surefire report files for deleted classes were ignored when counting.
@@ -12,9 +12,10 @@ Date: 2026-12-10. Built workbench v2 (brief v2) on branch `feat/workbench-v2` fr
 - CI now also runs `check:contrast`.
 
 ## Next action
-1. Visual verification (task V2-10) is substantially done: three passes, the dialogs, offline state and narrow layouts included. What is left is in `CURRENT_STATE.md` (Not verified), mainly the agent panel with a live model. "X is editing" presence is out of scope by owner decision (ADR-0015).
-2. Owner decision before merge (V2-11): V18 drops all old sandbox data; its upgrade path was run on real legacy data (see CURRENT_STATE) and kept tables and the master key came through unchanged. Back up the database first. Then open a PR into `dev` with this evidence and the risks below.
-3. Optional checks the tests cannot give: the agent with a live model; the Anthropic and Google adapters against the real services.
+1. Release (V2-12): promote `dev` to `main` only with the owner's go-ahead and after a database backup. V18 drops the old sandbox data and cannot be reverted. The upgrade path was run on synthetic legacy data (see `CURRENT_STATE.md`), not on a real deployment.
+2. Checks the tests cannot give: the agent against a live model, and the Anthropic and Google adapters against the real services (written from public REST docs, never run). Needs a provider key.
+3. Activity at 390px stacks rows where the preview squeezes columns; decide whether to match the preview.
+"X is editing" presence is out of scope by owner decision (ADR-0015).
 
 ## Environment
 Homelab: Java 25 in `~/.local/jdk`, Bun in `~/.bun`; `export PATH=~/.local/jdk/bin:~/.bun/bin:$PATH`. Docker is needed for server tests and `make golden`. Run `./mvnw verify` alone: a second Maven run compiling into `target/` under a running suite causes false failures. `apps/server/src/main/resources/static` appears when the web build is copied in; delete it before committing.
