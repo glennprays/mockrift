@@ -1,9 +1,9 @@
 # Current State - update every session
 
-Last verified: 2026-12-10 on branch `feat/workbench-v2` (not merged, not pushed). The workbench v2 build described in the brief v2 is implemented end to end and the legacy sandbox model is removed (ADR-0015, ADR-0016, ADR-0017). Older sections of this file described the sandbox/draft/publish model and were removed with it; git history has them.
+Last verified: 2026-12-12. Workbench v2 (brief v2) is merged into `dev` (PR #39, merge commit 1ed91b5) and CI on that commit passed. The legacy sandbox model is gone (ADR-0015, ADR-0016, ADR-0017). Older sections of this file described the sandbox/draft/publish model and were removed with it; git history has them.
 
 ## Branch/release
-- `feat/workbench-v2` is branched from `dev` @ 857be40 and holds eight slice commits plus the cutover. `main` and `dev` still hold the old model. Nothing here is pushed or opened as a PR. Merge to `dev` needs the owner's approval; the cutover migration (V18) destroys old sandbox data.
+- `dev` @ 1ed91b5 holds workbench v2 (PR #39, 15 commits, merge commit, not squashed). `main` still holds the old model: nothing has been promoted to `main` and nothing is tagged. Promoting `dev` to `main` runs V18 on whatever database the release is deployed against, and V18 is destructive and irreversible: back up first.
 - Ruleset `protect-main-dev` requires PRs and the checks `server`, `web`, `secrets`. CI (`.github/workflows/ci.yml`) is unchanged and runs on PRs and `dev`/`main` pushes.
 - Latest tagged release: none (owner deferred `v0.1.0`, GHCR, SBOM/scan).
 
