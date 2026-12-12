@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isLive, methodShort, mockStatus, slugify } from "@/lib/format";
+import { methodShort, slugify } from "@/lib/format";
 
-describe("mock status copy", () => {
-  it("answers one question: is it live", () => {
-    expect(mockStatus({ status: "ACTIVE", liveRevision: 3, draftRevision: null })).toBe("Live, rev 3");
-    expect(mockStatus({ status: "ACTIVE", liveRevision: 3, draftRevision: 4 })).toBe("Live, rev 3");
-    expect(mockStatus({ status: "ACTIVE", liveRevision: null, draftRevision: 1 })).toBe("Draft only");
-    expect(mockStatus({ status: "ACTIVE", liveRevision: null, draftRevision: null })).toBe("Not published");
-    expect(mockStatus({ status: "ARCHIVED", liveRevision: 3, draftRevision: null })).toBe("Archived");
-    expect(isLive({ status: "ARCHIVED", liveRevision: 3 })).toBe(false);
-  });
+describe("format helpers", () => {
   it("derives a valid slug from a name", () => {
     expect(slugify("Payments (Staging) v2!")).toBe("payments-staging-v2");
     expect(slugify("  Café  Mock ")).toBe("cafe-mock");

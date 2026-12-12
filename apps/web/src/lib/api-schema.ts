@@ -18,7 +18,7 @@ export interface paths {
         get: operations["getSession"];
         put?: never;
         /**
-         * Sign in with the team password and a display name
+         * Sign in with the team password
          * @description Sets an HttpOnly, SameSite=Lax session cookie (Secure except on plain HTTP to loopback) and returns the CSRF token to send as X-CSRF-Token on writes.
          */
         post: operations["signIn"];
@@ -105,84 +105,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server name and public base URL of the mock listener */
+        /** Server facts shown read-only in Settings and next to every mock */
         get: operations["getServerInfo"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Starting-point templates for a new mock */
-        get: operations["listTemplates"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/slug-check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preview the address derived from a name */
-        get: operations["checkSlug"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/from-template": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create a mock and its first draft from a template
-         * @description The draft is always created. A receiver host that is not on the operator allowlist is reported in problems (RECEIVER_NOT_ALLOWED with a pointer) and blocks publishing until fixed.
-         */
-        post: operations["createMockFromTemplate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/from-import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create a mock and its first draft from an OpenAPI or Mockrift document
-         * @description The document is converted first; one that cannot be imported creates nothing.
-         */
-        post: operations["createMockFromImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -198,6 +124,471 @@ export interface paths {
         };
         /** Activity trail, newest first */
         get: operations["listActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List mocks */
+        get: operations["listMocks"];
+        put?: never;
+        /**
+         * Create an empty mock
+         * @description The signing secret is returned once.
+         */
+        post: operations["createMock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** A mock with all its items */
+        get: operations["getMock"];
+        /** Rename a mock, move its address or change its receivers */
+        put: operations["updateMock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/items/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an endpoint, resource or scenario; it is live when this returns */
+        post: operations["createMockItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/items/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save an item; it is live when this returns
+         * @description Conflicts only when this item changed after baseRevision (SAVE_CONFLICT, with their version). A change to a resource's states, initial state or initial records answers RESET_REQUIRED with record counts per session until confirmReset is true. force overwrites a conflict and is written to Activity.
+         */
+        put: operations["saveMockItem"];
+        post?: never;
+        /** Delete an item as a new revision */
+        delete: operations["deleteMockItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Revisions, newest first */
+        get: operations["listMockRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/revisions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        /** The full snapshot of a revision */
+        get: operations["getMockRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/revisions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore the whole mock, or the listed items, as a new revision */
+        post: operations["restoreMockRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an unsaved endpoint in the caller's private preview session
+         * @description Evaluates the endpoint as the editor has it, saved or not, against the preview session of the signed-in caller, starting from the mock's initial data. Never touches shared data or other sessions. The session is derived on the server from the caller; it cannot be chosen by the client. Without mockId the endpoint is tried against an empty mock.
+         */
+        post: operations["sendPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Calls received by a mock, newest first */
+        get: operations["listMockCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calls/{callId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One call with its redacted request and response */
+        get: operations["getCall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create several items as one revision
+         * @description Later items may refer to earlier ones by creating the resource first. Used by CRUD endpoint creation and templates.
+         */
+        post: operations["createMockItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/resources/{resourceId}/crud-endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        /** The CRUD endpoints a resource can offer, with the ones that already exist marked */
+        get: operations["listCrudEndpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Shared data and every session with record count and last use */
+        get: operations["listMockSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/sessions/{key}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** Live records of a resource in a session */
+        get: operations["listSessionRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/sessions/{key}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear a session's records, pending changes and idempotency keys
+         * @description Resetting shared needs confirm true; without it CONFIRM_REQUIRED says how many records go.
+         */
+        post: operations["resetMockSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/scenarios/{scenarioId}/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                scenarioId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a scenario on for everyone
+         * @description until is a timestamp, or null for until turned off. Turning it on again renews it.
+         */
+        post: operations["turnOnScenario"];
+        /** Turn a scenario off for everyone */
+        delete: operations["turnOffScenario"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scenarios that are on for everyone, for the status bar */
+        get: operations["getStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Server-sent events for the workbench
+         * @description Events mock_changed and scenario_changed carry ids only; refetch what you show. The connection ends after a few minutes, so clients reconnect and refetch. At most a fixed number of streams are open at once (503 beyond that).
+         */
+        get: operations["streamEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Mock overview facts */
+        get: operations["getMockOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/access-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Require an access key for this mock, or stop requiring one
+         * @description A new key is returned once and stored only as a hash. rotate replaces an existing key.
+         */
+        put: operations["setMockAccessKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/signing-secret/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate the webhook signing secret; the new value is shown once */
+        post: operations["rotateMockSigningSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        /** Recent webhook deliveries of a mock */
+        get: operations["listMockDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/{mockId}/deliveries/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        /** One event with every delivery attempt */
+        get: operations["getMockDelivery"];
         put?: never;
         post?: never;
         delete?: never;
@@ -223,298 +614,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List sandboxes */
-        get: operations["listSandboxes"];
-        put?: never;
-        /** Create a sandbox */
-        post: operations["createSandbox"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        /** Get a sandbox */
-        get: operations["getSandbox"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Rename a sandbox */
-        patch: operations["renameSandbox"];
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Archive a sandbox and remove its served stubs */
-        post: operations["archiveSandbox"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/drafts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Open a draft revision */
-        post: operations["createDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/revisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        /** List revisions, newest first */
-        get: operations["listRevisions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/revisions/{revision}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        /** Get one revision */
-        get: operations["getRevision"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/drafts/{revision}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Replace a draft's definition */
-        put: operations["updateDraft"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/drafts/{revision}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Validate a revision's definition without publishing */
-        post: operations["validateDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/drafts/{revision}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Validate and publish a draft
-         * @description A hot change keeps the run and its items. A state change (states or transitions) clears them, so when items exist the call is refused with PUBLISH_NEEDS_CONFIRMATION unless confirmChecksum equals the checksum from publish-preview.
-         */
-        post: operations["publishDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/drafts/{revision}/publish-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        /** Say what publishing a draft would do, without doing it */
-        get: operations["previewPublish"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/faults": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Every fault switch across all mocks */
-        get: operations["listAllFaults"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/faults/{faultId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                faultId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Switch a fault on or off; takes effect within a second, no publish and no reset */
-        put: operations["setFault"];
-        post?: never;
-        /** Delete a fault switch */
-        delete: operations["deleteFault"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/fault-presets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The exact rules each fault preset applies */
-        get: operations["listFaultPresets"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/faults": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        /** Fault switches of one mock */
-        get: operations["listFaults"];
-        put?: never;
-        /** Create a fault switch (off until switched on) */
-        post: operations["createFault"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/fault-presets/{preset}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                preset: "flaky_provider" | "full_outage" | "slow_day" | "all_off";
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Apply a preset to one mock */
-        post: operations["applyFaultPreset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/traffic": {
         parameters: {
             query?: never;
@@ -524,7 +623,7 @@ export interface paths {
         };
         /**
          * Calls, state changes and webhooks across mocks, newest first
-         * @description Limited to the request-log retention window.
+         * @description Limited to the request-log retention window. Send previews appear as calls in a preview-<name> session.
          */
         get: operations["listTraffic"];
         put?: never;
@@ -535,235 +634,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/receivers": {
+    "/api/v1/traffic/{callId}/as-endpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * An unsaved endpoint definition built from a logged call
+         * @description The path has id-looking segments turned into {id}; the call's headers and body become the example request.
+         */
+        get: operations["endpointFromCall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clean data before a test
+         * @description Removes the session's records, pending state changes and idempotency keys; the next call seeds again. Resetting shared data needs confirm=true.
+         */
+        post: operations["ciResetSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        /** Assert stored data */
+        get: operations["ciListRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        /** Assert what the app called */
+        get: operations["ciListCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/sessions/{key}/deliveries/wait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Long-poll until a matching webhook delivery succeeds
+         * @description Answers 408 with the deliveries seen when the time runs out. The timeout is at most 120 seconds.
+         */
+        get: operations["ciWaitForDelivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mocks/by-slug/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Export the mock as a Postman collection or an OpenAPI 3 document
+         * @description Paths, methods, response examples and request examples only; no ids, secrets or stored data.
+         */
+        get: operations["ciExportMock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import/analyze": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Hosts webhooks may be sent to; set by the server operator, read only */
-        get: operations["listReceivers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/requests/{requestId}/explanation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                requestId: number;
-            };
-            cookie?: never;
-        };
-        /** Why a recorded call did or did not match, judged against the live revision */
-        get: operations["explainRequest"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/deliveries/{eventId}/attempts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                eventId: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Every attempt of one webhook event with the headers the receiver saw
-         * @description The signature is recomputed from the mock's current signing secret.
-         */
-        get: operations["listDeliveryAttempts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/runs/active": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        /** The run serving the sandbox's published revision, with its seed */
-        get: operations["getActiveRun"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/runs/reset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** End the active run and start a clean run on the same revision */
-        post: operations["resetRun"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/drafts/{revision}/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Replace a draft's definition with an imported Mockrift or OpenAPI 3 document (JSON or YAML text) */
-        post: operations["importIntoDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/revisions/{revision}/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        /** Download a revision's definition as JSON or YAML */
-        get: operations["exportRevision"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        /** List the redacted request execution log, newest first */
-        get: operations["listRequests"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/instances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        /** List simulation instances of the run serving the published revision, newest first */
-        get: operations["listInstances"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/deliveries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        /** List callback events of the run serving the published revision, newest first, with delivery state */
-        get: operations["listDeliveries"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sandboxes/{id}/signing-secret/rotate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
         get?: never;
         put?: never;
         /**
-         * Generate a new signing secret; returned once
-         * @description Deliveries sign with the secret current at send time.
+         * Read an OpenAPI 3 document or a Postman collection v2.1 and propose what to create
+         * @description Pasted text, or a URL fetched through the same outbound guard as webhooks. Nothing is saved.
          */
-        post: operations["rotateSigningSecret"];
+        post: operations["analyzeImport"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/callback-signing-secret": {
+    "/api/v1/import/apply": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
+            path?: never;
             cookie?: never;
         };
         get?: never;
-        /** Set the write-only callback signing secret (legacy; prefer rotate) */
-        put: operations["setCallbackSigningSecret"];
+        put?: never;
+        /** Save the switched-on rows as one revision of kind import */
+        post: operations["applyImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mock-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The four starting templates */
+        get: operations["listMockTemplates"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -771,19 +827,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/playground": {
+    "/api/v1/mocks/from-template": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
+            path?: never;
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** Send a request to the sandbox through the local mock listener */
-        post: operations["runPlayground"];
+        /** Create a saved mock from a template and return its main endpoint */
+        post: operations["startMockFromTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -914,12 +968,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/agent/conversations": {
+    "/api/v1/mocks/{mockId}/agent/conversations": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
             };
             cookie?: never;
         };
@@ -936,17 +990,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}": {
+    "/api/v1/mocks/{mockId}/agent/conversations/{conversationId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
                 conversationId: string;
             };
             cookie?: never;
         };
-        /** A conversation with its messages and the actions still waiting for a decision */
+        /** A conversation with its messages, proposals and the actions still waiting for a decision */
         get: operations["getAgentConversation"];
         put?: never;
         post?: never;
@@ -956,12 +1010,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sandboxes/{id}/agent/conversations/{conversationId}/messages": {
+    "/api/v1/mocks/{mockId}/agent/conversations/{conversationId}/messages": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
                 conversationId: string;
             };
             cookie?: never;
@@ -970,9 +1024,67 @@ export interface paths {
         put?: never;
         /**
          * Send a message and run the turn until it finishes or needs an approval
-         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Act tools never run before a decision (or an explicit allow setting).
+         * @description Synchronous: the response is returned when the turn ends or pauses for approval, not streamed. Runtime tools never run before a decision (or an explicit allow setting). Proposals write nothing.
          */
         post: operations["sendAgentMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an agent conversation with no mock, to draft a new mock as unsaved tabs
+         * @description It can only propose items; it cannot read or act on any mock.
+         */
+        post: operations["createUnscopedAgentConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** A conversation that has no mock */
+        get: operations["getUnscopedAgentConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a message in a conversation that has no mock */
+        post: operations["sendUnscopedAgentMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -992,40 +1104,6 @@ export interface paths {
         put?: never;
         /** Allow or deny one pending action; the turn continues once every pending action of the step is decided */
         post: operations["decideAgentAction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/drafts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Generate a validated draft proposal from a prompt (nothing is persisted) */
-        post: operations["generateAiDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/enrichments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Propose AI improvements to an existing draft definition (nothing is persisted) */
-        post: operations["enrichAiDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1055,19 +1133,6 @@ export interface components {
             lastUsedAt?: string | null;
             revokedAt?: string | null;
         };
-        Template: {
-            id: string;
-            title: string;
-            summary: string;
-            needsReceiver: boolean;
-        };
-        StartedMock: {
-            mock: components["schemas"]["CreatedSandbox"];
-            /** @description Plain-language notes about what an import skipped. */
-            warnings: string[];
-            /** @description Pointer-anchored problems in the new draft. */
-            problems: components["schemas"]["ValidationError"][];
-        };
         ActivityEntry: {
             /** Format: int64 */
             id: number;
@@ -1084,54 +1149,21 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        CreatedSandbox: components["schemas"]["Sandbox"] & {
-            /** @description Shown exactly once; rotate to get a new one. */
-            signingSecret: string;
-        };
         Health: {
             status: string;
-        };
-        Sandbox: {
-            /** @description Latest published revision while the mock is active; null when never published or archived. */
-            liveRevision?: number | null;
-            /** @description Open draft revision, if any. */
-            draftRevision?: number | null;
-            /** Format: uuid */
-            id: string;
-            slug: string;
-            name: string;
-            /** @enum {string} */
-            status: "ACTIVE" | "ARCHIVED";
-            createdAt: string;
-            updatedAt: string;
-        };
-        SandboxList: {
-            items: components["schemas"]["Sandbox"][];
-            total: number;
-        };
-        CreateSandboxRequest: {
-            name: string;
-            slug: string;
-        };
-        PatchSandboxRequest: {
-            name?: string;
-            /** @description Slugs are immutable; sending this field yields 400 SLUG_IMMUTABLE. */
-            slug?: string;
-        };
-        CreateDraftRequest: {
-            /** @description Copy this revision's definition; omitted starts from an empty definition. */
-            fromRevision?: number;
         };
         TrafficPage: {
             items: components["schemas"]["TrafficRow"][];
             hasMore: boolean;
             /** Format: int64 */
             retentionHours: number;
+            /** @description Sessions seen in the window, newest first, for the session filter */
+            sessions: string[];
         };
         TrafficRow: {
             /** @enum {string} */
             kind: "call" | "state" | "webhook";
-            /** @description Request id for a call */
+            /** @description Call id for a call, change id for a state change, event id for a webhook */
             key: string;
             /** Format: uuid */
             mockId: string;
@@ -1139,30 +1171,75 @@ export interface components {
             mockSlug: string;
             /** Format: date-time */
             at: string;
-            /** @description HTTP method */
+            session: string;
+            /** @description HTTP method for a call, "resource record" for a state change, event type for a webhook */
             label: string;
-            /** @description URL */
+            /** @description Path for a call, "FROM to TO" for a state change, receiver URL for a webhook */
             detail: string;
-            /** @description From and to for a state change */
+            /** @description Delivery status of a webhook */
             state?: string | null;
             code?: number | null;
             ms?: number | null;
             matched?: boolean | null;
+            preview: boolean;
+            scenarios: string[];
             errorCode?: string | null;
         };
-        PublishPreview: {
+        EndpointFromCall: {
+            /** Format: uuid */
+            mockId: string;
+            /** Format: uuid */
+            callId: string;
+            source: string;
+            endpoint: {
+                [key: string]: unknown;
+            };
+        };
+        ImportRow: {
+            /** @description Stable id of the row; send it in include or replace */
+            key: string;
             /** @enum {string} */
-            classification: "hot" | "state";
-            changes: {
-                /** @enum {string} */
-                kind: "HOT" | "STATE";
-                pointer: string;
-                summary: string;
-            }[];
-            liveItems: number;
-            needsConfirmation: boolean;
-            checksum: string;
-            liveRevision?: number | null;
+            kind: "resource" | "endpoint";
+            label: string;
+            detail: string;
+            item: {
+                [key: string]: unknown;
+            };
+            resourceKey?: string | null;
+            exists: boolean;
+        };
+        ImportAnalyzed: {
+            analysisId: string;
+            suggestedName: string;
+            analysis: {
+                format: string;
+                title: string;
+                operations: number;
+                rows: components["schemas"]["ImportRow"][];
+                unsupported: {
+                    what: string;
+                    reason: string;
+                }[];
+            };
+        };
+        ImportApplied: {
+            mock: components["schemas"]["MockSummary"];
+            signingSecret?: string | null;
+            created: number;
+            replaced: number;
+            revision: number;
+        };
+        MockTemplate: {
+            id: string;
+            title: string;
+            summary: string;
+            mockName: string;
+            items: number;
+        };
+        MockFromTemplate: {
+            mock: components["schemas"]["MockSummary"];
+            signingSecret: string;
+            mainEndpointId?: string | null;
         };
         Fault: {
             /** Format: uuid */
@@ -1199,17 +1276,6 @@ export interface components {
              */
             fired: number;
         };
-        FaultSpec: {
-            endpointRef?: string | null;
-            /** @enum {string} */
-            kind: "status" | "delay" | "timeout" | "reset" | "duplicate" | "suppress_delivery" | "webhook_before_response";
-            /** @enum {string} */
-            rule: "every_nth" | "percent" | "next_n";
-            n?: number;
-            statusCode?: number | null;
-            delayMs?: number | null;
-            autoOffMinutes?: number | null;
-        };
         FaultPresets: {
             presets?: {
                 [key: string]: {
@@ -1220,38 +1286,11 @@ export interface components {
                 }[];
             };
         };
-        FaultList: {
-            items?: components["schemas"]["Fault"][];
-        };
-        Revision: {
-            /** Format: uuid */
-            sandboxId: string;
-            revision: number;
-            /** @enum {string} */
-            status: "DRAFT" | "PUBLISHED";
-            schemaVersion: string;
-            checksum: string;
-            /** @description Scenario definition; schema in contracts/scenario-schema.json */
-            definition: {
-                [key: string]: unknown;
-            };
-            publishedAt: string | null;
-            updatedAt: string;
-        };
-        RevisionList: {
-            items: components["schemas"]["Revision"][];
-            total: number;
-        };
         ValidationError: {
             /** @description RFC 6901 JSON pointer into the definition */
             pointer?: string;
             code: string;
             message: string;
-        };
-        ValidateResponse: {
-            valid: boolean;
-            errors: components["schemas"]["ValidationError"][];
-            warnings: string[];
         };
         ApiErrorBody: {
             error: {
@@ -1260,134 +1299,6 @@ export interface components {
                 requestId: string;
                 details: components["schemas"]["ValidationError"][];
             };
-        };
-        LoggedMessage: {
-            headers: {
-                [key: string]: string;
-            };
-            bodySnippet: string;
-            truncated: boolean;
-        };
-        RequestLogItem: {
-            /** Format: int64 */
-            id: number;
-            matched: boolean;
-            endpointRef: string | null;
-            method: string;
-            url: string;
-            status: number;
-            latencyMs: number;
-            occurredAt: string;
-            request: components["schemas"]["LoggedMessage"];
-            response: components["schemas"]["LoggedMessage"];
-        };
-        RequestLogList: {
-            items: components["schemas"]["RequestLogItem"][];
-            total: number;
-        };
-        PlaygroundRequest: {
-            /** @description Defaults to GET */
-            method?: string;
-            /** @description Path under /s/{slug}; must start with '/'. Defaults to '/'. */
-            path?: string;
-            headers?: {
-                [key: string]: string;
-            };
-            body?: string;
-        };
-        PlaygroundResult: {
-            status: number;
-            headers: {
-                [key: string]: string;
-            };
-            bodySnippet: string;
-            latencyMs: number;
-        };
-        SimulationRun: {
-            /** Format: uuid */
-            id: string;
-            /** @description Published revision this run serves */
-            revision: number;
-            startedAt: string;
-        };
-        NextTransition: {
-            targetState: string;
-            dueAt: string;
-        };
-        Instance: {
-            entityType: string;
-            key: string;
-            state: string;
-            /**
-             * Format: int64
-             * @description Increments on every committed state change
-             */
-            version: number;
-            createdAt: string;
-            updatedAt: string;
-            /** @description The pending transition; null when the instance has none */
-            nextTransition: components["schemas"]["NextTransition"] | null;
-        };
-        ActiveRun: {
-            /** Format: uuid */
-            id: string;
-            revision: number;
-            /** Format: int64 */
-            seed: number;
-            startedAt: string;
-            /** Format: uuid */
-            resetFrom: string | null;
-        };
-        ImportRequest: {
-            /** @description JSON or YAML text, at most 1 MiB */
-            content: string;
-            /**
-             * @default auto
-             * @enum {string}
-             */
-            format: "auto" | "mockrift" | "openapi";
-        };
-        ImportResponse: {
-            revision: components["schemas"]["Revision"];
-            /** @enum {string} */
-            detectedFormat: "mockrift" | "openapi";
-            warnings: string[];
-            errors: components["schemas"]["ValidationError"][];
-        };
-        Delivery: {
-            /** @description Stable across redelivery; receivers deduplicate on it */
-            eventId: string;
-            eventType: string;
-            webhook: string;
-            entityType: string;
-            entityKey: string;
-            url: string;
-            /** @enum {string} */
-            status: "PENDING" | "LEASED" | "DONE" | "DEAD" | "CANCELLED";
-            duplicates: number;
-            duplicatesSent: number;
-            attempts: number;
-            maxAttempts: number;
-            occurredAt: string;
-            /** @description Set while the job waits for its next attempt */
-            nextAttemptAt: string | null;
-            /** @description HTTP_<status>, TIMEOUT, CONNECT_FAILED, BLOCKED, REDIRECT_NOT_FOLLOWED, RESPONSE_TOO_LARGE or LEASE_EXPIRED */
-            lastErrorCode: string | null;
-            /** @description SUCCESS, RETRYABLE, TERMINAL or BLOCKED */
-            lastOutcome: string | null;
-            lastResponseCode: number | null;
-        };
-        DeliveryList: {
-            run: components["schemas"]["SimulationRun"] | null;
-            items: components["schemas"]["Delivery"][];
-            /** Format: int64 */
-            total: number;
-        };
-        InstanceList: {
-            /** @description The ACTIVE run; null when no published revision is being served */
-            run: components["schemas"]["SimulationRun"] | null;
-            items: components["schemas"]["Instance"][];
-            total: number;
         };
         AiProvider: {
             /** Format: uuid */
@@ -1442,14 +1353,14 @@ export interface components {
             kind: "read" | "act";
             /** @enum {string} */
             mode: "ask" | "allow";
-            /** @description Reset state always asks */
+            /** @description False for reads and proposals, which never ask */
             canAllow: boolean;
         };
         AgentConversation: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            mockId: string;
+            mockId?: string | null;
             /** Format: uuid */
             providerId?: string | null;
             model: string;
@@ -1470,29 +1381,43 @@ export interface components {
             /** Format: uuid */
             id: string;
             tool: string;
-            /** @description What the action does */
+            /** @description What the action does, in plain words */
             summary: string;
             arguments?: {
                 [key: string]: unknown;
             };
-            /** @description For edit_draft */
-            before?: {
-                [key: string]: unknown;
-            } | null;
-            /** @description For edit_draft */
-            after?: {
-                [key: string]: unknown;
-            } | null;
             /** @enum {string} */
             status: "pending" | "allowed" | "denied" | "expired" | "failed" | "done";
             result?: string | null;
             /** Format: date-time */
             expiresAt: string;
         };
+        ProposedItem: {
+            /** @enum {string} */
+            kind: "endpoint" | "resource" | "scenario";
+            /** @description The id of the existing item this replaces; null for a new item */
+            id?: string | null;
+            item: {
+                [key: string]: unknown;
+            };
+            /** @description What the validator found; the person fixes these in the tab */
+            problems: {
+                field: string;
+                message: string;
+            }[];
+        };
+        AgentProposal: {
+            /** Format: uuid */
+            id: string;
+            /** @description The mock revision the proposal was checked against, sent as baseRevision when a changed item is saved */
+            baseRevision: number;
+            items: components["schemas"]["ProposedItem"][];
+        };
         AgentTurn: {
             conversation: components["schemas"]["AgentConversation"];
             messages: components["schemas"]["AgentMessage"][];
             pending: components["schemas"]["PendingAction"][];
+            proposals: components["schemas"]["AgentProposal"][];
             /** @enum {string} */
             stopped: "done" | "approval_required" | "limit";
             notice?: string | null;
@@ -1501,6 +1426,7 @@ export interface components {
             conversation: components["schemas"]["AgentConversation"];
             messages: components["schemas"]["AgentMessage"][];
             pending: components["schemas"]["PendingAction"][];
+            proposals: components["schemas"]["AgentProposal"][];
         };
         AiDraftRequest: {
             prompt: string;
@@ -1521,6 +1447,156 @@ export interface components {
             valid: boolean;
             model: string;
             attempts: number;
+        };
+        MockSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            currentRevision: number;
+            /** Format: date-time */
+            updatedAt: string;
+            lastBy?: string | null;
+            requireAccessKey: boolean;
+        };
+        CreatedMock: {
+            mock: components["schemas"]["MockSummary"];
+            /** @description Shown once. */
+            signingSecret: string;
+        };
+        /** @description An endpoint, resource or scenario. The server generates every id; fields are described in docs/product/workbench-v2-items.md. Unknown fields are dropped. */
+        MockItem: {
+            [key: string]: unknown;
+        };
+        MockView: {
+            mock: {
+                [key: string]: unknown;
+            };
+            currentRevision: number;
+            endpoints: components["schemas"]["MockItem"][];
+            resources: components["schemas"]["MockItem"][];
+            scenarios: components["schemas"]["MockItem"][];
+        };
+        SaveRequest: {
+            /** @description The revision the editor loaded the item at. Required when updating. */
+            baseRevision?: number;
+            item: components["schemas"]["MockItem"];
+            force?: boolean;
+            confirmReset?: boolean;
+        };
+        SaveResult: {
+            item?: components["schemas"]["MockItem"];
+            revision: number;
+            created: boolean;
+        };
+        MockRevisionInfo: {
+            number: number;
+            /** @enum {string} */
+            kind: "save" | "import" | "restore" | "template" | "create";
+            by: string;
+            /** Format: date-time */
+            at: string;
+            itemsChanged: {
+                [key: string]: unknown;
+            }[];
+        };
+        PreviewResult: {
+            status: number;
+            headers: {
+                [key: string]: string;
+            };
+            body: string;
+            timeMs: number;
+            delayMs?: number;
+            matched: boolean;
+            responseId?: string | null;
+            scenarios?: string[];
+            sessionKey: string;
+            revision: number;
+            explanation?: {
+                [key: string]: unknown;
+            };
+        };
+        MockCall: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            session: string;
+            /** Format: date-time */
+            at: string;
+            method: string;
+            path: string;
+            status: number;
+            durationMs: number;
+            matched: boolean;
+            preview: boolean;
+            endpointId?: string | null;
+            responseId?: string | null;
+            revision: number;
+            scenarios?: string[];
+            explanation?: {
+                [key: string]: unknown;
+            } | null;
+            request?: {
+                [key: string]: unknown;
+            };
+            response?: {
+                [key: string]: unknown;
+            };
+        };
+        MockSession: {
+            key: string;
+            records: number;
+            pending: number;
+            lastUsedAt?: string | null;
+        };
+        ScenarioActivation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            mockId: string;
+            mockName: string;
+            mockSlug: string;
+            scenarioId: string;
+            scenarioName?: string | null;
+            slug?: string | null;
+            by: string;
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            until?: string | null;
+        };
+        MockOverview: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            revision: number;
+            savedBy?: string | null;
+            savedAt?: string | null;
+            requireAccessKey: boolean;
+            receivers: {
+                url: string;
+                host?: string | null;
+                allowed: boolean;
+                problem?: string | null;
+            }[];
+        };
+        MockDelivery: {
+            eventId: string;
+            eventType: string;
+            session: string;
+            recordId?: string;
+            url: string;
+            host?: string | null;
+            status: string;
+            attempts: number;
+            maxAttempts: number;
+            lastError?: string | null;
+            lastCode?: number | null;
+            occurredAt: string;
+            hostAllowed: boolean;
         };
     };
     responses: {
@@ -1560,26 +1636,8 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorBody"];
             };
         };
-        /** @description If-Match does not match the current draft */
-        PreconditionFailed: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ApiErrorBody"];
-            };
-        };
         /** @description Definition failed validation; details carry pointer-anchored errors */
         ValidationFailed: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ApiErrorBody"];
-            };
-        };
-        /** @description The mock listener did not answer */
-        BadGateway: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1607,10 +1665,12 @@ export interface components {
         };
     };
     parameters: {
-        SandboxId: string;
-        RevisionNumber: number;
-        Page: number;
-        Size: number;
+        /** @description The mock's address, as in /s/{slug} */
+        MockSlug: string;
+        /** @description The Mockrift-Session value of the test run */
+        SessionKey: string;
+        MockId: string;
+        ItemKind: "endpoint" | "resource" | "scenario";
     };
     requestBodies: never;
     headers: {
@@ -1651,7 +1711,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    name: string;
                     password: string;
                 };
             };
@@ -1871,124 +1930,21 @@ export interface operations {
                         serverName: string;
                         /** @description Mock URLs are this value plus /s/{slug}. */
                         listenerBaseUrl: string;
+                        /** @description One sentence on who can reach mocks on the network */
+                        callers: string;
+                        /** @description Hosts webhooks may be sent to; empty means none */
+                        webhookHosts: string[];
+                        /** @description Addresses never callable, whatever the list says */
+                        blockedRanges: string[];
+                        /**
+                         * Format: int64
+                         * @description How long calls, state changes and webhook attempts are kept
+                         */
+                        retentionHours: number;
                     };
                 };
             };
             401: components["responses"]["Unauthorized"];
-        };
-    };
-    listTemplates: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The five synthetic templates */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["Template"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    checkSlug: {
-        parameters: {
-            query: {
-                name: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The derived address, whether it is free, and the first free alternative */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        slug: string;
-                        available: boolean;
-                        suggestion: string;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    createMockFromTemplate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    templateId: string;
-                    name: string;
-                    receiverUrl?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartedMock"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    createMockFromImport: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name: string;
-                    content: string;
-                    /** @enum {string} */
-                    format?: "auto" | "mockrift" | "openapi";
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartedMock"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationFailed"];
         };
     };
     listActivity: {
@@ -2025,6 +1981,804 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    listMocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mocks, newest name order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockSummary"][];
+                    };
+                };
+            };
+        };
+    };
+    createMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @description Optional address; derived from the name when absent. */
+                    slug?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedMock"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mock settings and items, each with the revision that last touched it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockView"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved as a new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createMockItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Created as a new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            /** @description RESET_REQUIRED or IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    saveMockItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved as a new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description SAVE_CONFLICT, RESET_REQUIRED or IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteMockItem: {
+        parameters: {
+            query?: {
+                confirmReset?: boolean;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                kind: components["parameters"]["ItemKind"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        revision: number;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description RESET_REQUIRED or IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listMockRevisions: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revisions with who, when and what changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockRevisionInfo"][];
+                    };
+                };
+            };
+        };
+    };
+    getMockRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    restoreMockRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    items?: {
+                        /** @enum {string} */
+                        kind: "endpoint" | "resource" | "scenario";
+                        id: string;
+                    }[];
+                    confirmReset?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Restored as a new revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            /** @description RESET_REQUIRED, IN_USE or NOTHING_TO_RESTORE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    sendPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    mockId?: string | null;
+                    endpointId?: string | null;
+                    endpoint: components["schemas"]["MockItem"];
+                    request: {
+                        method: string;
+                        path: string;
+                        headers?: {
+                            [key: string]: string;
+                        };
+                        query?: {
+                            [key: string]: string;
+                        };
+                        /** @description A JSON value or a string. */
+                        body?: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description What the endpoint answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResult"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listMockCalls: {
+        parameters: {
+            query?: {
+                endpointId?: string;
+                session?: string;
+                unmatched?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls, including Sends (preview sessions) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockCall"][];
+                    };
+                };
+            };
+        };
+    };
+    getCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockCall"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createMockItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** @enum {string} */
+                        kind: "endpoint" | "resource" | "scenario";
+                        item: components["schemas"]["MockItem"];
+                    }[];
+                    confirmReset?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Created as one revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveResult"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listCrudEndpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                resourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Proposed endpoints (unsaved definitions) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @enum {string} */
+                            key: "create" | "list" | "read" | "update" | "delete";
+                            exists: boolean;
+                            item: components["schemas"]["MockItem"];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    listMockSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockSession"][];
+                    };
+                };
+            };
+        };
+    };
+    listSessionRecords: {
+        parameters: {
+            query: {
+                resourceId: string;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records; initial data is seeded on first read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    resetMockSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description CONFIRM_REQUIRED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    turnOnScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                scenarioId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    until?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The activation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioActivation"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    turnOffScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                scenarioId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Turned off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active activations with who and until when */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        scenarios: components["schemas"]["ScenarioActivation"][];
+                        /** Format: date-time */
+                        now: string;
+                    };
+                };
+            };
+        };
+    };
+    streamEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description text/event-stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description TOO_MANY_SUBSCRIBERS */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    getMockOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revision, who saved it, access key requirement and receivers with whether each host is allowed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockOverview"];
+                };
+            };
+        };
+    };
+    setMockAccessKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    require?: boolean;
+                    rotate?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The new state, with accessKey only when one was just issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requireAccessKey: boolean;
+                        accessKey?: string;
+                    };
+                };
+            };
+        };
+    };
+    rotateMockSigningSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        signingSecret: string;
+                    };
+                };
+            };
+        };
+    };
+    listMockDeliveries: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deliveries, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockDelivery"][];
+                    };
+                };
+            };
+        };
+    };
+    getMockDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mockId: components["parameters"]["MockId"];
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed payload and the attempts with their signature headers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -2045,518 +2799,13 @@ export interface operations {
             };
         };
     };
-    listSandboxes: {
-        parameters: {
-            query?: {
-                /** @description Omitted lists ACTIVE only; ALL lists both. */
-                status?: "ACTIVE" | "ARCHIVED" | "ALL";
-                page?: components["parameters"]["Page"];
-                size?: components["parameters"]["Size"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of sandboxes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SandboxList"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    createSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSandboxRequest"];
-            };
-        };
-        responses: {
-            /** @description Sandbox created; the generated signing secret is returned this once */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreatedSandbox"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    getSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The sandbox */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Sandbox"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    renameSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PatchSandboxRequest"];
-            };
-        };
-        responses: {
-            /** @description The updated sandbox */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Sandbox"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    archiveSandbox: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The archived sandbox */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Sandbox"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    createDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["CreateDraftRequest"];
-            };
-        };
-        responses: {
-            /** @description The new draft */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Revision"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    listRevisions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description All revisions of the sandbox */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RevisionList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getRevision: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The revision */
-            200: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Revision"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    updateDraft: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The ETag of the draft being replaced. Missing or malformed yields 400; stale yields 412. */
-                "If-Match": string;
-            };
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description The updated draft */
-            200: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Revision"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-        };
-    };
-    validateDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Validation result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidateResponse"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    publishDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    confirmChecksum?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description The published revision */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Revision"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationFailed"];
-        };
-    };
-    previewPublish: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Classification (hot keeps items, state clears them), the changes, and a checksum to confirm with */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublishPreview"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    listAllFaults: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Fault switches with their state and counts for the active run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FaultList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    setFault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                faultId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    on: boolean;
-                    autoOffMinutes?: number | null;
-                };
-            };
-        };
-        responses: {
-            /** @description The updated switch */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Fault"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    deleteFault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                faultId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Deleted */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    listFaultPresets: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Presets by name */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FaultPresets"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-        };
-    };
-    listFaults: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Fault switches */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FaultList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    createFault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FaultSpec"];
-            };
-        };
-        responses: {
-            /** @description The new switch */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Fault"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    applyFaultPreset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                preset: "flaky_provider" | "full_outage" | "slow_day" | "all_off";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Resulting switches */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FaultList"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     listTraffic: {
         parameters: {
             query?: {
                 mockId?: string;
                 kind?: "all" | "call" | "state" | "webhook";
+                /** @description Only this session's calls, state changes and webhooks */
+                session?: string;
                 /** @description Calls that matched no endpoint; excludes state changes and webhooks */
                 unmatched?: boolean;
                 page?: number;
@@ -2579,10 +2828,310 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    endpointFromCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                callId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposed endpoint, the mock it was called on and a label for its source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointFromCall"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
-    listReceivers: {
+    ciResetSession: {
+        parameters: {
+            query?: {
+                confirm?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    ciListRecords: {
+        parameters: {
+            query: {
+                /** @description The resource's name */
+                resource: string;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The records of the resource in this session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ciListCalls: {
+        parameters: {
+            query?: {
+                /** @description Only calls after this timestamp */
+                since?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls in this session, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockCall"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ciWaitForDelivery: {
+        parameters: {
+            query: {
+                event: string;
+                /** @description For example 30s, 2m or 500ms */
+                timeout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+                /** @description The Mockrift-Session value of the test run */
+                key: components["parameters"]["SessionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deliveries of this event that succeeded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MockDelivery"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description TIMEOUT, with the deliveries seen in this session */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                        };
+                        seen: components["schemas"]["MockDelivery"][];
+                    };
+                };
+            };
+        };
+    };
+    ciExportMock: {
+        parameters: {
+            query: {
+                format: "postman" | "openapi";
+            };
+            header?: never;
+            path: {
+                /** @description The mock's address, as in /s/{slug} */
+                slug: components["parameters"]["MockSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document, as a download */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    analyzeImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text?: string;
+                    url?: string;
+                    /**
+                     * Format: uuid
+                     * @description When importing into an existing mock, rows that already exist are flagged
+                     */
+                    mockId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The proposal, kept for 30 minutes under analysisId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportAnalyzed"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description PAYLOAD_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description IMPORT_UNSUPPORTED, HOST_NOT_ALLOWED or VALIDATION */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    applyImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    analysisId: string;
+                    /** @description Creates a new mock; send this or mockId */
+                    newMockName?: string;
+                    /** Format: uuid */
+                    mockId?: string;
+                    include: string[];
+                    /** @description Included rows that already exist and should overwrite them; the others are left as they are */
+                    replace?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportApplied"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description ANALYSIS_EXPIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listMockTemplates: {
         parameters: {
             query?: never;
             header?: never;
@@ -2591,379 +3140,47 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Allowed receiver hosts */
+            /** @description Templates */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        allowedHosts: string[];
+                        items: components["schemas"]["MockTemplate"][];
                     };
                 };
             };
             401: components["responses"]["Unauthorized"];
         };
     };
-    explainRequest: {
+    startMockFromTemplate: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                requestId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The closest endpoint and the rules that failed */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        matched: boolean;
-                        closestEndpoint?: string | null;
-                        reasons: string[];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    listDeliveryAttempts: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                eventId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Attempts, oldest first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        eventId: string;
-                        payload: string;
-                        items: {
-                            attemptId: string;
-                            /** Format: date-time */
-                            startedAt: string;
-                            outcome: string;
-                            responseCode?: number | null;
-                            /** Format: int64 */
-                            durationMs?: number | null;
-                            headers: {
-                                [key: string]: string;
-                            };
-                        }[];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getActiveRun: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The active run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ActiveRun"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    resetRun: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** Format: int64 */
-                    seed?: number;
-                };
-            };
-        };
-        responses: {
-            /** @description The new active run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ActiveRun"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    importIntoDraft: {
-        parameters: {
-            query?: never;
-            header: {
-                "If-Match": string;
-            };
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportRequest"];
-            };
-        };
-        responses: {
-            /** @description The updated draft with import warnings and validation errors */
-            200: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            422: components["responses"]["ValidationFailed"];
-        };
-    };
-    exportRevision: {
-        parameters: {
-            query?: {
-                format?: "json" | "yaml";
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-                revision: components["parameters"]["RevisionNumber"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The definition */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                    "application/yaml": string;
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    listRequests: {
-        parameters: {
-            query?: {
-                matched?: boolean;
-                page?: components["parameters"]["Page"];
-                size?: components["parameters"]["Size"];
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of logged requests */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequestLogList"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    listInstances: {
-        parameters: {
-            query?: {
-                page?: components["parameters"]["Page"];
-                size?: components["parameters"]["Size"];
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of instances; run is null when no published revision is served */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstanceList"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    listDeliveries: {
-        parameters: {
-            query?: {
-                page?: components["parameters"]["Page"];
-                size?: components["parameters"]["Size"];
-            };
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of callback events; run is null when no published revision is served */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DeliveryList"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    rotateSigningSecret: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The new secret */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        signingSecret: string;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    setCallbackSigningSecret: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
-                    secret: string;
+                    templateId: string;
+                    name?: string;
                 };
             };
         };
         responses: {
-            /** @description Secret stored; not returned */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    runPlayground: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["SandboxId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlaygroundRequest"];
-            };
-        };
-        responses: {
-            /** @description The listener's response */
-            200: {
+            /** @description The mock, its signing secret (shown once) and the id of the endpoint to open */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlaygroundResult"];
+                    "application/json": components["schemas"]["MockFromTemplate"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            502: components["responses"]["BadGateway"];
         };
     };
     getAiConfig: {
@@ -3177,7 +3394,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
             };
             cookie?: never;
         };
@@ -3212,7 +3429,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
                 conversationId: string;
             };
             cookie?: never;
@@ -3237,7 +3454,96 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["parameters"]["SandboxId"];
+                mockId: components["parameters"]["MockId"];
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What the turn produced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTurn"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["AiProviderFailed"];
+        };
+    };
+    createUnscopedAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    providerId?: string | null;
+                    model?: string | null;
+                    /** @enum {string|null} */
+                    effort?: "low" | "medium" | "high" | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The conversation */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getUnscopedAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendUnscopedAgentMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
                 conversationId: string;
             };
             cookie?: never;
@@ -3295,64 +3601,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-            502: components["responses"]["AiProviderFailed"];
-        };
-    };
-    generateAiDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiDraftRequest"];
-            };
-        };
-        responses: {
-            /** @description A proposal; may be invalid, see errors */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiProposal"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-            429: components["responses"]["TooManyRequests"];
-            502: components["responses"]["AiProviderFailed"];
-        };
-    };
-    enrichAiDraft: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiEnrichRequest"];
-            };
-        };
-        responses: {
-            /** @description A proposal; may be invalid, see errors */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiProposal"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-            429: components["responses"]["TooManyRequests"];
             502: components["responses"]["AiProviderFailed"];
         };
     };

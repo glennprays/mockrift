@@ -1,0 +1,157 @@
+{
+  "id": "kyc-check",
+  "title": "KYC check",
+  "summary": "Start an identity check that is approved after 8 s, or rejected for a document number ending in 0.",
+  "mock": {
+    "name": "KYC provider"
+  },
+  "items": [
+    {
+      "kind": "resource",
+      "ref": "checks",
+      "item": {
+        "name": "checks",
+        "states": [
+          "PENDING",
+          "APPROVED",
+          "REJECTED"
+        ],
+        "initialState": "PENDING",
+        "stateChanges": [
+          {
+            "from": "PENDING",
+            "to": "APPROVED",
+            "trigger": {
+              "type": "after",
+              "afterMs": 8000
+            },
+            "emits": "kyc.approved"
+          },
+          {
+            "from": "PENDING",
+            "to": "REJECTED",
+            "trigger": {
+              "type": "scenario"
+            },
+            "emits": "kyc.rejected"
+          }
+        ],
+        "initialRecords": []
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "create",
+      "item": {
+        "name": "Start check",
+        "method": "POST",
+        "path": "/checks",
+        "data": {
+          "action": "create",
+          "resourceRef": "checks",
+          "mapping": {
+            "document": "{{request.body.document}}",
+            "name": "{{request.body.name}}"
+          },
+          "callbackFrom": "header"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 201,
+            "delayMs": 100,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "checkId": "{{record.id}}",
+              "status": "{{record.state}}"
+            },
+            "rule": null
+          },
+          {
+            "name": "Unreadable document",
+            "status": 422,
+            "delayMs": 50,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "error": "document_unreadable",
+              "message": "The document could not be read"
+            },
+            "rule": {
+              "source": "body",
+              "name": "document",
+              "op": "contains",
+              "value": "BAD"
+            }
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "endpoint",
+      "ref": "read",
+      "item": {
+        "name": "Get check",
+        "method": "GET",
+        "path": "/checks/{id}",
+        "data": {
+          "action": "read",
+          "resourceRef": "checks",
+          "mapping": {},
+          "callbackFrom": "none"
+        },
+        "responses": [
+          {
+            "name": "",
+            "status": 200,
+            "delayMs": 0,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "checkId": "{{record.id}}",
+              "status": "{{record.state}}"
+            },
+            "rule": null
+          }
+        ],
+        "idempotency": {
+          "mode": "off",
+          "header": "Idempotency-Key",
+          "ttlSeconds": 86400,
+          "conflictStatus": 409
+        }
+      }
+    },
+    {
+      "kind": "scenario",
+      "item": {
+        "name": "Check rejected",
+        "slug": "check-rejected",
+        "effects": [
+          {
+            "kind": "move_to_state",
+            "targetRef": {
+              "resourceRef": "checks"
+            },
+            "params": {
+              "state": "REJECTED"
+            },
+            "pattern": {
+              "type": "always"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

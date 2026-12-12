@@ -36,7 +36,7 @@ jobs:
         with:
           bun-version: '1.4.2'
       - run: cd apps/web && bun install --frozen-lockfile
-      - run: cd apps/web && bun run check:api && bun run lint && bun run typecheck && bun run test && bun run build
+      - run: cd apps/web && bun run check:api && bun run check:contrast && bun run lint && bun run typecheck && bun run test && bun run build
 
   secrets:
     runs-on: ubuntu-latest

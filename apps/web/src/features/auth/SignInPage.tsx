@@ -1,16 +1,14 @@
 import * as React from "react";
 
 import { signIn } from "@/lib/api";
-import { rememberName, rememberedName } from "@/lib/session";
 import { useAuth } from "@/shell/auth";
 import { Wordmark } from "@/shell/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-/** One team password plus a display name that labels this person's actions in Activity. */
+/** One team password. Every browser sign-in is attributed to "Team" in Activity. */
 export function SignInPage({ serverName }: { serverName: string }) {
   const auth = useAuth();
-  const [name, setName] = React.useState(rememberedName);
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -20,8 +18,7 @@ export function SignInPage({ serverName }: { serverName: string }) {
     setBusy(true);
     setError(null);
     try {
-      const session = await signIn(name.trim(), password);
-      rememberName(name.trim());
+      const session = await signIn(password);
       setPassword("");
       auth.markSignedIn(session);
     } catch (err) {
@@ -54,10 +51,6 @@ export function SignInPage({ serverName }: { serverName: string }) {
           </p>
         )}
         <label className="grid gap-1 text-muted">
-          Your name
-          <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" maxLength={64} required />
-        </label>
-        <label className="grid gap-1 text-muted">
           Team password
           <Input
             type="password"
@@ -72,10 +65,9 @@ export function SignInPage({ serverName }: { serverName: string }) {
             {error}
           </p>
         )}
-        <Button type="submit" variant="default" disabled={busy || name.trim() === "" || password === ""} className="justify-self-start">
+        <Button type="submit" variant="default" disabled={busy || password === ""} className="justify-self-start">
           {busy ? "Signing in" : "Sign in"}
         </Button>
-        <p className="text-muted">Your name is shown in the activity log. There is one password for the team.</p>
       </form>
     </main>
   );

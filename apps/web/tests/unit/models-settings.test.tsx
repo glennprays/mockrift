@@ -177,7 +177,7 @@ describe("Settings page", () => {
     vi.stubGlobal("fetch", vi.fn((u: RequestInfo | URL, i?: RequestInit) => api.impl(u, i)));
     renderWith(<SettingsPage />);
     expect(await screen.findByTestId("data-notice")).toHaveTextContent("Nothing from other mocks");
-    expect(screen.getByRole("heading", { name: "What the agent may do" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Agent" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });

@@ -39,7 +39,7 @@ class MockriftBodySizeTests {
   }
 
   @Autowired Environment env;
-  @Autowired dev.mockrift.simulation.infrastructure.MockListenerConfiguration.ListenerPortHolder listenerPortHolder;
+  @Autowired dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder listenerPortHolder;
 
   private final ObjectMapper mapper = new ObjectMapper();
   private final HttpClient http = HttpClient.newHttpClient();
@@ -70,7 +70,7 @@ class MockriftBodySizeTests {
 
   @Test
   void managementBodyOverCapWithContentLengthGets413() throws Exception {
-    assertTooLarge(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"" + "n".repeat(300) + "\",\"slug\":\"big\"}"));
+    assertTooLarge(mgmt("POST", "/api/v1/mocks", "{\"name\":\"" + "n".repeat(300) + "\",\"slug\":\"big\"}"));
   }
 
   @Test
@@ -79,29 +79,24 @@ class MockriftBodySizeTests {
     HttpRequest.BodyPublisher chunked = HttpRequest.BodyPublishers.fromPublisher(
         HttpRequest.BodyPublishers.ofString(body));
     assertThat(chunked.contentLength()).isNegative();
-    assertTooLarge(mgmt("POST", "/api/v1/sandboxes", chunked));
+    assertTooLarge(mgmt("POST", "/api/v1/mocks", chunked));
   }
 
   @Test
   void managementBodyUnderCapAndBodylessRequestsPass() throws Exception {
-    HttpResponse<String> created = mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"S\",\"slug\":\"body-ok\"}");
+    HttpResponse<String> created = mgmt("POST", "/api/v1/mocks", "{\"name\":\"S\",\"slug\":\"body-ok\"}");
     assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
-    assertThat(mgmt("GET", "/api/v1/sandboxes", (String) null).statusCode()).isEqualTo(200);
+    assertThat(mgmt("GET", "/api/v1/mocks", (String) null).statusCode()).isEqualTo(200);
     assertThat(mgmt("GET", "/api/v1/health", (String) null).statusCode()).isEqualTo(200);
   }
 
   @Test
   void listenerRejectsDeclaredBodyOverCapAndServesSmallOnes() throws Exception {
-    String id = mapper.readTree(mgmt("POST", "/api/v1/sandboxes", "{\"name\":\"L\",\"slug\":\"body-listener\"}").body())
-        .get("id").asText();
-    mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts", "{}");
-    String etag = mgmt("GET", "/api/v1/sandboxes/" + id + "/revisions/1", (String) null)
-        .headers().firstValue("ETag").orElseThrow().replace("\"", "");
-    String def = "{\"schemaVersion\":\"0.3\",\"name\":\"b\",\"endpoints\":[{\"method\":\"POST\",\"path\":\"/echo\","
-        + "\"response\":{\"status\":201}}]}";
-    assertThat(def.length()).isLessThan(200);
-    assertThat(mgmt("PUT", "/api/v1/sandboxes/" + id + "/drafts/1", def, "If-Match", etag).statusCode()).isEqualTo(200);
-    assertThat(mgmt("POST", "/api/v1/sandboxes/" + id + "/drafts/1/publish", (String) null).statusCode()).isEqualTo(200);
+    String id = mapper.readTree(mgmt("POST", "/api/v1/mocks", "{\"name\":\"L\",\"slug\":\"body-listener\"}").body())
+        .get("mock").get("id").asText();
+    HttpResponse<String> saved = mgmt("POST", "/api/v1/mocks/" + id + "/items/endpoint",
+        "{\"item\":{\"name\":\"Echo\",\"method\":\"POST\",\"path\":\"/echo\",\"responses\":[{\"status\":201,\"body\":null}]}}");
+    assertThat(saved.statusCode()).as(saved.body()).isEqualTo(201);
 
     String url = "http://127.0.0.1:" + listenerPortHolder.port() + "/s/body-listener/echo";
     HttpResponse<String> small = http.send(HttpRequest.newBuilder(URI.create(url))

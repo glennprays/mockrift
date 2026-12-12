@@ -14,7 +14,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class RequestBodySizeFilterTests {
 
   private static MockHttpServletRequest post(byte[] body, boolean chunked) {
-    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/sandboxes") {
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/mocks") {
       @Override
       public long getContentLengthLong() {
         return chunked ? -1 : super.getContentLengthLong();
@@ -49,7 +49,7 @@ class RequestBodySizeFilterTests {
 
   @Test
   void getRequestsAreNeverChecked() throws Exception {
-    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/sandboxes");
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/mocks");
     request.setContent(new byte[100]);
     MockFilterChain chain = new MockFilterChain();
     new RequestBodySizeFilter(10).doFilter(request, new MockHttpServletResponse(), chain);

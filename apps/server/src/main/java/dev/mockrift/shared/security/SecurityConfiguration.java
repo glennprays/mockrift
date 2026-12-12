@@ -20,8 +20,7 @@ public class SecurityConfiguration {
   SecretCipher secretCipher(JdbcTemplate jdbc, @Value("${mockrift.security.secret-key:}") String envKey,
       @Value("${mockrift.security.data-dir:./data}") String dataDir) {
     boolean ciphertextExists = Boolean.TRUE.equals(jdbc.queryForObject(
-        "SELECT EXISTS (SELECT 1 FROM sandbox_secrets WHERE secret_enc IS NOT NULL) "
-            + "OR EXISTS (SELECT 1 FROM ai_providers)", Boolean.class));
+        "SELECT EXISTS (SELECT 1 FROM mocks) OR EXISTS (SELECT 1 FROM ai_providers)", Boolean.class));
     MasterKeyStore.Resolved key = MasterKeyStore.resolve(envKey, Path.of(dataDir, "secret.key"), ciphertextExists);
     if (key.created()) {
       log.info("Generated a new master key at {}; keep this file with the database backups", key.source());

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "format": "prettier --write .",
     "gen:api": "openapi-typescript ../../contracts/management-openapi.yaml -o src/lib/api-schema.ts",
-    "check:api": "openapi-typescript ../../contracts/management-openapi.yaml -o src/lib/api-schema.ts --check"
+    "check:api": "openapi-typescript ../../contracts/management-openapi.yaml -o src/lib/api-schema.ts --check",
+    "check:contrast": "node scripts/check-contrast.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.0",

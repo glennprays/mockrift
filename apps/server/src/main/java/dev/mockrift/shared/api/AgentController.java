@@ -29,20 +29,38 @@ public class AgentController {
     this.agent = agent;
   }
 
-  @PostMapping("/sandboxes/{id}/agent/conversations")
+  /** A conversation scoped to one mock. */
+  @PostMapping("/mocks/{mockId}/agent/conversations")
   @ResponseStatus(HttpStatus.CREATED)
-  public AgentService.Conversation create(@PathVariable UUID id, @RequestBody(required = false) CreateRequest r) {
-    return r == null ? agent.create(id, null, null, null) : agent.create(id, r.providerId(), r.model(), r.effort());
+  public AgentService.Conversation create(@PathVariable UUID mockId, @RequestBody(required = false) CreateRequest r) {
+    return r == null ? agent.create(mockId, null, null, null) : agent.create(mockId, r.providerId(), r.model(), r.effort());
   }
 
-  @GetMapping("/sandboxes/{id}/agent/conversations/{conversationId}")
-  public AgentService.Detail get(@PathVariable UUID id, @PathVariable UUID conversationId) {
-    return agent.detail(id, conversationId);
+  @GetMapping("/mocks/{mockId}/agent/conversations/{conversationId}")
+  public AgentService.Detail get(@PathVariable UUID mockId, @PathVariable UUID conversationId) {
+    return agent.detail(mockId, conversationId);
   }
 
-  @PostMapping("/sandboxes/{id}/agent/conversations/{conversationId}/messages")
-  public AgentService.Turn send(@PathVariable UUID id, @PathVariable UUID conversationId, @RequestBody MessageRequest r) {
-    return agent.send(id, conversationId, r.text());
+  @PostMapping("/mocks/{mockId}/agent/conversations/{conversationId}/messages")
+  public AgentService.Turn send(@PathVariable UUID mockId, @PathVariable UUID conversationId, @RequestBody MessageRequest r) {
+    return agent.send(mockId, conversationId, r.text());
+  }
+
+  /** A conversation with no mock: it can only propose items for a new mock. */
+  @PostMapping("/agent/conversations")
+  @ResponseStatus(HttpStatus.CREATED)
+  public AgentService.Conversation createUnscoped(@RequestBody(required = false) CreateRequest r) {
+    return r == null ? agent.create(null, null, null, null) : agent.create(null, r.providerId(), r.model(), r.effort());
+  }
+
+  @GetMapping("/agent/conversations/{conversationId}")
+  public AgentService.Detail getUnscoped(@PathVariable UUID conversationId) {
+    return agent.detail(null, conversationId);
+  }
+
+  @PostMapping("/agent/conversations/{conversationId}/messages")
+  public AgentService.Turn sendUnscoped(@PathVariable UUID conversationId, @RequestBody MessageRequest r) {
+    return agent.send(null, conversationId, r.text());
   }
 
   /** Only a signed-in person's call can decide; the display name is who approved it in Activity. */
