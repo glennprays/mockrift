@@ -3,13 +3,13 @@
 Earlier session logs are in git history of this file; durable facts live in `CURRENT_STATE.md` and the ADRs.
 
 ## Session
-Date: 2026-12-13. AG-01 (agent end-to-end tests and AI error handling, ADR-0018, migration V19) merged into `dev` through [PR #44](https://github.com/glennprays/mockrift/pull/44) as `99c07b6`; [PR #45](https://github.com/glennprays/mockrift/pull/45) recorded it (`8a76b41`); [PR #46](https://github.com/glennprays/mockrift/pull/46) promoted `dev` to `main` as `2b870de`. `server`, `web` and `secrets` passed on each PR, on the `dev` pushes and on the `main` push ([run 49060465879](https://github.com/glennprays/mockrift/actions/runs/49060465879)). Branches `feat/agent-e2e-hardening` and `docs/44-agent-e2e-merged` were deleted; `dev` was kept. Nothing was deployed, tagged or published.
+Date: 2026-12-13 (later). AG-01 live evaluation on branch `test/agent-live-eval` from `dev` (`a291731`): Mockrift's agent against the owner's OpenAI-compatible gateway, with three fixes found by the run. Results: `docs/evaluations/agent-live-2026-12-13.md`. Earlier today: PR #44 (AG-01) merged into `dev`, PR #46 promoted it to `main` as `2b870de`.
 
-## Verification (AG-01)
-- `./mvnw -q verify` in `apps/server`, with `MOCKRIFT_*` and `POSTGRES_PASSWORD` unset: 25 classes, 165 tests, 0 failures, 1 skipped (`MockriftAgentLiveTests`, no credentials). Counted from fresh surefire reports only. `MockriftAgentTests` 24/24, `HttpJsonTests` 7/7, `ProviderAdapterTests` 10/10. The "APPLICATION FAILED TO START" text in the output comes from `SecretStartupTests`, which expects startup to fail.
-- V19 backfill was checked against synthetic legacy rows in a throwaway `postgres:18-alpine`: an old step that already had its result stays reported; a last step whose result was never written (call id reused) is marked owed; pending rows are untouched.
-- Web: `bun run check:api` clean, `bun run typecheck` clean, `bun run lint` 0 errors (13 warnings, unchanged), `bun run test -- tests/unit/agent-panel.test.tsx` 15/15. The full web suite and build were not rerun.
-- `make agent-live` was run without credentials: skipped. **No live model run.** The key pasted earlier in tool history is exposed; rotate it, then export `MOCKRIFT_AGENT_LIVE_BASE_URL`, `MOCKRIFT_AGENT_LIVE_API_KEY`, `MOCKRIFT_AGENT_LIVE_MODEL` and run `make agent-live`.
+## Verification (live evaluation)
+- `make agent-live` with `MOCKRIFT_AGENT_LIVE_MODELS=cc/claude-haiku-4-5-20251001,cc/claude-sonnet-5,groq/openai/gpt-oss-120b,glm/glm-5-turbo,gemini/gemini-3.5-flash` and the native Anthropic test: 57 live tests, 0 failures. Invariants 602/602; behaviour 139/139; two expected provider failures (an unknown model, and the groq route's upstream token limit).
+- Web panel driven in WebKit on a throwaway stack built from the branch (ports 28080/28081, torn down with volumes and image): read, Allow, Deny, proposal as tab, reload restore, new conversation, `provider_error` notice after an approval, 409 `CONVERSATION_BUSY` on an overlapping send.
+- Key search: no hit in the test log, the generated report, surefire output, the throwaway stack's logs, a plain-text dump of its database, or the screenshots.
+- Deterministic (no gateway): `MockriftAgentTests` 25/25, `HttpJsonTests` 7/7, `ProviderAdapterTests` 10/10. The credential-free full `./mvnw -q verify` result is in the PR.
 
 ## Workbench v2 verification before promotion
 - Server: full `./mvnw -q verify` EXIT 0 on the final branch. The 22 test classes in the source tree ran 145 tests with 0 failures (one opt-in test class from before was removed with the AI evaluation path); old surefire report files for deleted classes were ignored when counting.
@@ -18,9 +18,9 @@ Date: 2026-12-13. AG-01 (agent end-to-end tests and AI error handling, ADR-0018,
 - CI now also runs `check:contrast`.
 
 ## Next action
-0. AG-01: rotate the provider key that was pasted into tool history, then export `MOCKRIFT_AGENT_LIVE_BASE_URL`, `MOCKRIFT_AGENT_LIVE_API_KEY`, `MOCKRIFT_AGENT_LIVE_MODEL` and run `make agent-live`; record pass, fail or skipped and mark AG-01 DONE on a pass. Before deploying `main`, note that V19 runs on first start (one column and a backfill; not destructive).
+0. Rotate the provider key used for the live evaluation (it had been pasted into tool history). Then delete `~/.config/mockrift/agent-live.env` if it still exists. Before deploying `main`, note that V19 runs on first start (one column and a backfill; not destructive).
 1. Before deploying v2, verify that the database backup and matching master key (generated at `/data/secret.key` unless configured separately) are available for rollback. The owner confirmed the database backup before PR #41. V18 was tested on synthetic legacy data only. If rollback is needed, restore the backup and run the previous image.
-2. Checks the tests cannot give: the agent against a live model, and the Anthropic and Google adapters against the real services (written from public REST docs, never run). Needs a provider key.
+2. Checks the tests cannot give: the Google adapter's native API against the real service (needs a Google key; the evaluation gateway refuses it).
 3. Activity at 390px stacks rows where the preview squeezes columns; decide whether to match the preview.
 "X is editing" presence is out of scope by owner decision (ADR-0015).
 
