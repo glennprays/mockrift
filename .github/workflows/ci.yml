@@ -38,6 +38,19 @@ jobs:
       - run: cd apps/web && bun install --frozen-lockfile
       - run: cd apps/web && bun run check:api && bun run check:contrast && bun run lint && bun run typecheck && bun run test && bun run build
 
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - run: cd site && bun install --frozen-lockfile
+      - run: cd site && bun test && bun run build
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,87 @@
+name: Deploy Site to GitHub Pages
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'site/**'
+      - 'img/**'
+      - 'apps/web/src/styles/tokens/tokens.json'
+      - 'apps/web/src/assets/fonts/**'
+      - '.github/workflows/pages.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'img/**'
+      - 'apps/web/src/styles/tokens/tokens.json'
+      - 'apps/web/src/assets/fonts/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+  # Redeploy after a release so the header shows the new tag; the push build races tag creation.
+  workflow_run:
+    workflows: ['Release (Create Tag)']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    if: >
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # full history and tags so the site shows the latest release tag
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || '' }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+
+      - name: Install
+        working-directory: site
+        run: bun install --frozen-lockfile
+
+      - name: Test generator
+        working-directory: site
+        run: bun test
+
+      - name: Build site and check links
+        working-directory: site
+        run: bun run build
+
+      - name: Setup Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
