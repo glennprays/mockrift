@@ -1,4 +1,4 @@
-# Git Workflow — Mandatory (main / dev / Conventional Commits)
+# Git Workflow: Mandatory (main / dev / Conventional Commits)
 
 ## Branch contract
 - `main`: protected, release-ready and deployable. Tags `vMAJOR.MINOR.PATCH` come **only** from main. No direct commits or pushes.
