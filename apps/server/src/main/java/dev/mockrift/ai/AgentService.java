@@ -297,8 +297,9 @@ public class AgentService {
           jdbc.update("DELETE FROM agent_messages WHERE conversation_id = ? AND seq = ? AND role = 'user'", c.id(), userSeq);
           throw e;
         }
-        log.warn("agent model call failed after recorded work in conversation {}: {}", c.id(),
-            e instanceof AiProviderException p ? p.code() : ((ApiException) e).code());
+        // Both the code and the message are fixed sentences without provider content, so they are safe to log.
+        log.warn("agent model call failed after recorded work in conversation {}: {} {}", c.id(),
+            e instanceof AiProviderException p ? p.code() : ((ApiException) e).code(), e.getMessage());
         return turn(c, STOP_PROVIDER_ERROR, NOTICE_PROVIDER_ERROR);
       }
       recorded = true;
@@ -320,6 +321,8 @@ public class AgentService {
           toolResult(c, call, readTool(c, call));
         } else if (c.mockId() == null) {
           toolResult(c, call, "not run: there is no mock open, so there is nothing to act on");
+        } else if (referenceProblem(c, call) instanceof String missing) {
+          toolResult(c, call, "not run: " + missing + ". Nothing was asked of the person.");
         } else {
           acts.add(call);
         }
@@ -542,26 +545,42 @@ public class AgentService {
     return s.isBlank() ? SessionRegistry.SHARED : s;
   }
 
+  /** The scenario's id for a reference by id, slug or name (case-insensitive); not found when none or several match. */
   private String scenarioId(UUID mock, String ref) {
+    return findScenario(mock, ref).orElseThrow(() -> ApiException.notFound("This mock has no scenario " + ref + ".")).path("id").asText();
+  }
+
+  private Optional<JsonNode> findScenario(UUID mock, String ref) {
     CompiledMock compiled = snapshots.current(snapshots.head(mock).orElseThrow(() -> ApiException.notFound("No such mock.")));
     if (compiled.scenariosById().containsKey(ref)) {
-      return ref;
+      return Optional.of(compiled.scenariosById().get(ref));
     }
-    JsonNode bySlug = compiled.scenariosBySlug().get(ref);
-    if (bySlug == null) {
-      throw ApiException.notFound("This mock has no scenario " + ref + ".");
+    if (compiled.scenariosBySlug().containsKey(ref)) {
+      return Optional.of(compiled.scenariosBySlug().get(ref));
     }
-    return bySlug.path("id").asText();
+    List<JsonNode> byName = compiled.scenariosById().values().stream()
+        .filter(s -> s.path("name").asText().trim().equalsIgnoreCase(ref.trim())).toList();
+    return byName.size() == 1 ? Optional.of(byName.get(0)) : Optional.empty();
   }
 
   private String scenarioName(UUID mock, String ref) {
     try {
-      CompiledMock compiled = snapshots.current(snapshots.head(mock).orElseThrow());
-      JsonNode s = compiled.scenariosById().containsKey(ref) ? compiled.scenariosById().get(ref) : compiled.scenariosBySlug().get(ref);
-      return s == null ? ref : s.path("name").asText(ref);
+      return findScenario(mock, ref).map(s -> s.path("name").asText(ref)).orElse(ref);
     } catch (RuntimeException e) {
       return ref;
     }
+  }
+
+  /** What is wrong with a call's references to this mock's items, checked before it becomes an action; null when fine. */
+  private String referenceProblem(Conversation c, ProviderAdapter.ToolCall call) {
+    if ("set_scenario_for_everyone".equals(call.name()) && findScenario(c.mockId(), call.arguments().path("scenario").asText()).isEmpty()) {
+      CompiledMock compiled = snapshots.current(snapshots.head(c.mockId()).orElseThrow(() -> ApiException.notFound("No such mock.")));
+      List<String> known = compiled.scenariosById().values().stream()
+          .map(s -> s.path("slug").asText() + " (" + s.path("name").asText() + ")").sorted().toList();
+      return "this mock has no scenario called " + truncate(call.arguments().path("scenario").asText(), 64)
+          + (known.isEmpty() ? "; it has no scenarios" : "; use one of: " + String.join(", ", known));
+    }
+    return null;
   }
 
   /**
