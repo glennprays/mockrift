@@ -60,12 +60,12 @@ jobs:
           TYPE: ${{ steps.pr.outputs.type }}
         run: |
           git fetch --tags --force
-          if git tag --points-at HEAD | grep -q '^v'; then
+          if git tag --points-at HEAD | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "HEAD is already tagged. Skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          LATEST=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V -r | head -n 1 || true)
           LATEST=${LATEST:-v0.0.0}
           IFS='.' read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
           case "$TYPE" in

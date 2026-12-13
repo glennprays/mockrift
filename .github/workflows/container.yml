@@ -83,9 +83,11 @@ jobs:
         run: |
           git fetch -q origin main
           git merge-base --is-ancestor HEAD origin/main || { echo "Tag is not on main"; exit 1; }
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "short=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
-          echo "created=$(git log -1 --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "short=$(git rev-parse --short=7 HEAD)"
+            echo "created=$(git log -1 --format=%cI HEAD)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         if: steps.tag.outputs.skip == 'false'
