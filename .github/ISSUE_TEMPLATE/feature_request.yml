@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a change to what Mockrift can simulate or how you use it.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to test or simulate, and where does Mockrift get in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would like to happen. Example requests and responses help.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: This fits a self-hosted team tool (not hosted multi-tenancy, a workflow engine, or an LLM on the serving path).
+          required: true

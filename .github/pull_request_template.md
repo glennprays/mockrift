@@ -1,27 +1,23 @@
-## Context / issue
+## Context
 Closes #
 
-## Change (small coherent scope)
+## Change
+<!-- What changes for a user or an operator, in one or two sentences. -->
 
-## Behavior and acceptance criteria
-- [ ] Observable outcome linked to issue
-- [ ] Negative and concurrency tests where applicable
+## Verification
+<!-- Exact commands and their results. Screenshots in both themes for UI changes. -->
+- [ ] `make test-server`
+- [ ] `make test-web`
+- [ ] `make site-test` (if `site/` or design tokens changed)
 
-## Evidence (exact commands and results)
-- Backend:
-- Frontend:
-- Integration/E2E:
-- Screenshot/trace if UI or execution behavior changes:
+## Migration and security notes
+<!-- Database migrations, contract changes, new outbound calls, secrets handling. Write "none" if none. -->
 
-## Risk and rollback
-- Data migration:
-- Security/SSRF/secrets:
-- API compatibility:
-- Rollback plan:
+## Checklist
+- [ ] Branch from the latest `dev`; this PR targets `dev`
+- [ ] Conventional Commits, one concern per commit
+- [ ] Tests for success and failure paths (and concurrency where it applies)
+- [ ] ADR added if architecture or a public contract changed
+- [ ] No credentials, real user data or local paths
 
-## Git / agent memory
-- [ ] Branch created from latest dev; PR targets dev (or approved release/hotfix flow)
-- [ ] Incremental Conventional Commits with reviewed staged diffs
-- [ ] `.agent/TASKS.md` and handoff/current state updated when appropriate
-- [ ] ADR included if architecture/contract changed
-- [ ] No credentials or real user data
+<!-- Maintainers: update .agent/CURRENT_STATE.md, TASKS.md and SESSION_HANDOFF.md when the change affects project state. -->
