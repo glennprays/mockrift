@@ -57,10 +57,19 @@ class MockriftAgentTests {
 
   static HttpServer provider;
   static String baseUrl;
-  static final ConcurrentLinkedQueue<String> replies = new ConcurrentLinkedQueue<>();
+
+  /** One scripted provider answer: any status, any bytes, optionally after a delay. */
+  record Scripted(int status, String body, long delayMs) {
+    Scripted after(long ms) {
+      return new Scripted(status, body, ms);
+    }
+  }
+
+  static final ConcurrentLinkedQueue<Scripted> replies = new ConcurrentLinkedQueue<>();
   static final java.util.List<String> requests = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
   static final ObjectMapper MAPPER = new ObjectMapper();
   static final AtomicInteger counter = new AtomicInteger();
+  static final String KEY = "sk-test-agent-9999";
 
   @BeforeAll
   static void startProvider() throws Exception {
@@ -72,8 +81,18 @@ class MockriftAgentTests {
     });
     provider.createContext("/v1/chat/completions", exchange -> {
       requests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-      String reply = replies.poll();
-      send(exchange, reply == null ? 500 : 200, reply == null ? "{\"error\":\"no scripted reply\"}" : reply);
+      Scripted reply = replies.poll();
+      if (reply == null) {
+        reply = new Scripted(500, "{\"error\":\"no scripted reply\"}", 0);
+      }
+      if (reply.delayMs() > 0) {
+        try {
+          Thread.sleep(reply.delayMs());
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
+      send(exchange, reply.status(), reply.body());
     });
     provider.start();
     baseUrl = "http://127.0.0.1:" + provider.getAddress().getPort() + "/v1";
@@ -87,23 +106,25 @@ class MockriftAgentTests {
   private static void send(com.sun.net.httpserver.HttpExchange exchange, int status, String body) throws java.io.IOException {
     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
     exchange.getResponseHeaders().add("Content-Type", "application/json");
-    exchange.sendResponseHeaders(status, bytes.length);
-    exchange.getResponseBody().write(bytes);
+    exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+    if (bytes.length > 0) {
+      exchange.getResponseBody().write(bytes);
+    }
     exchange.close();
   }
 
   // --- scripted model replies ---
-  private static String answer(String text) throws Exception {
+  private static Scripted answer(String text) throws Exception {
     return completion(text, new java.util.ArrayList<>());
   }
 
-  private static String call(String text, String name, String argsJson) throws Exception {
+  private static Scripted call(String text, String name, String argsJson) throws Exception {
     List<String[]> calls = new java.util.ArrayList<>();
     calls.add(new String[] {"call_" + counter.incrementAndGet(), name, argsJson});
     return completion(text, calls);
   }
 
-  private static String completion(String text, List<String[]> calls) throws Exception {
+  private static Scripted completion(String text, List<String[]> calls) throws Exception {
     ObjectNode message = MAPPER.createObjectNode().put("role", "assistant").put("content", text);
     if (!calls.isEmpty()) {
       var arr = message.putArray("tool_calls");
@@ -112,8 +133,12 @@ class MockriftAgentTests {
         f.put("name", c[1]).put("arguments", c[2]);
       }
     }
-    return "{\"id\":\"c\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"fake\",\"choices\":[{\"index\":0,"
-        + "\"message\":" + message + ",\"finish_reason\":\"stop\"}],\"usage\":{\"total_tokens\":3}}";
+    return new Scripted(200, "{\"id\":\"c\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"fake\",\"choices\":[{\"index\":0,"
+        + "\"message\":" + message + ",\"finish_reason\":\"stop\"}],\"usage\":{\"total_tokens\":3}}", 0);
+  }
+
+  private static Scripted failing(int status, String body) {
+    return new Scripted(status, body, 0);
   }
 
   @Autowired Environment env;
@@ -129,7 +154,7 @@ class MockriftAgentTests {
     jdbc.update("DELETE FROM ai_defaults");
     jdbc.update("DELETE FROM ai_providers");
     HttpResponse<String> r = mgmt("POST", "/api/v1/ai/providers",
-        "{\"type\":\"openai-compatible\",\"name\":\"fake\",\"baseUrl\":\"" + baseUrl + "\",\"apiKey\":\"sk-test-agent-9999\"}");
+        "{\"type\":\"openai-compatible\",\"name\":\"fake\",\"baseUrl\":\"" + baseUrl + "\",\"apiKey\":\"" + KEY + "\"}");
     assertThat(r.statusCode()).as(r.body()).isEqualTo(201);
     String id = MAPPER.readTree(r.body()).get("id").asText();
     assertThat(mgmt("PUT", "/api/v1/ai/defaults", "{\"providerId\":\"" + id + "\",\"model\":\"fake\"}").statusCode()).isEqualTo(200);
@@ -436,10 +461,18 @@ class MockriftAgentTests {
     JsonNode turn = json(say(m, conv, "reset"));
     String action = turn.get("pending").get(0).get("id").asText();
     jdbc.update("UPDATE agent_pending_actions SET expires_at = now() - interval '1 minute' WHERE id = ?::uuid", action);
-
     HttpResponse<String> r = decide(action, true);
     assertThat(r.statusCode()).isEqualTo(409);
     assertThat(json(r).at("/error/code").asText()).isEqualTo("APPROVAL_EXPIRED");
+    assertThat(requests).as("an expired decision never reaches the model").hasSize(1);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM activity WHERE action = 'agent.reset_session' AND sandbox_id = ?::uuid", Long.class, m.id()))
+        .as("an expired action never runs").isZero();
+    // Reading twice reports the expiry to the model once, and the composer is free again.
+    mgmt("GET", "/api/v1/mocks/" + m.id() + "/agent/conversations/" + conv, null);
+    mgmt("GET", "/api/v1/mocks/" + m.id() + "/agent/conversations/" + conv, null);
+    assertThat(toolResults(conv, "not run: the approval expired")).isEqualTo(1);
+    replies.add(answer("ok"));
+    assertThat(say(m, conv, "again").statusCode()).isEqualTo(200);
   }
 
   @Test
@@ -460,6 +493,329 @@ class MockriftAgentTests {
     Mock b = mock("crud-resource", "Agent b");
     String conv = conversation(a);
     assertThat(mgmt("GET", "/api/v1/mocks/" + b.id() + "/agent/conversations/" + conv, null).statusCode()).isEqualTo(404);
-    assertThat(mgmt("GET", "/api/v1/ai/config", null).body()).doesNotContain("sk-test-agent-9999");
+    assertThat(mgmt("GET", "/api/v1/ai/config", null).body()).doesNotContain(KEY);
+  }
+
+  // --- end to end: one conversation from first message to follow-up ---
+
+  private long toolResults(String conv, String startsWith) {
+    return jdbc.queryForObject("SELECT count(*) FROM agent_messages WHERE conversation_id = ?::uuid AND role = 'tool' AND text LIKE ?",
+        Long.class, conv, startsWith + "%");
+  }
+
+  private long userMessages(String conv) {
+    return jdbc.queryForObject("SELECT count(*) FROM agent_messages WHERE conversation_id = ?::uuid AND role = 'user'", Long.class, conv);
+  }
+
+  private long activity(Mock m, String action) {
+    return jdbc.queryForObject("SELECT count(*) FROM activity WHERE action = ? AND sandbox_id = ?::uuid", Long.class, action, m.id());
+  }
+
+  /** The OpenAI messages of the n-th provider request. */
+  private JsonNode sentMessages(int n) throws Exception {
+    return MAPPER.readTree(requests.get(n)).get("messages");
+  }
+
+  /** Every tool message answers a call of the assistant message before it, and no call id repeats. */
+  private void assertWellFormed(JsonNode messages) {
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    java.util.Set<String> open = new java.util.HashSet<>();
+    for (JsonNode msg : messages) {
+      String role = msg.get("role").asText();
+      if ("assistant".equals(role)) {
+        open.clear();
+        for (JsonNode c : msg.path("tool_calls")) {
+          assertThat(seen.add(c.get("id").asText())).as("call id %s is unique", c.get("id").asText()).isTrue();
+          assertThat(c.at("/function/arguments").asText()).as("replayed arguments are a JSON object").startsWith("{");
+          open.add(c.get("id").asText());
+        }
+      } else if ("tool".equals(role)) {
+        assertThat(open.remove(msg.get("tool_call_id").asText())).as("result %s answers an open call", msg.get("tool_call_id")).isTrue();
+      } else {
+        assertThat(open).as("every call was answered before the next message").isEmpty();
+      }
+    }
+  }
+
+  @Test
+  void aScopedConversationReadsProposesAsksActsAndContinues() throws Exception {
+    Mock m = mock("crud-resource", "Agent e2e");
+    fillSession(m, "t1");
+    fillSession(m, "t2");
+    int before = revision(m);
+    String conv = conversation(m);
+
+    replies.add(call("Let me look.", "read_mock", "{}"));
+    replies.add(call("", "propose_items", "{\"items\":[{\"kind\":\"endpoint\",\"item\":{\"name\":\"Ping\",\"method\":\"GET\",\"path\":\"/ping\","
+        + "\"responses\":[{\"status\":200,\"body\":{\"ok\":true}}]}}]}"));
+    replies.add(call("I need to reset t1 first.", "reset_session", "{\"session\":\"t1\"}"));
+    JsonNode turn = json(say(m, conv, "add a ping endpoint and clean t1"));
+    assertThat(turn.get("stopped").asText()).isEqualTo("approval_required");
+    assertThat(turn.get("proposals")).hasSize(1);
+    assertThat(revision(m)).as("a proposal saves nothing").isEqualTo(before);
+    assertThat(records(m, "t1")).as("nothing ran before the decision").isEqualTo(3);
+    assertThat(sentMessages(1).toString()).contains("<data>").contains("Agent e2e");
+
+    replies.add(answer("t1 is clean and the ping endpoint is open as a tab."));
+    JsonNode after = json(decide(turn.get("pending").get(0).get("id").asText(), true));
+    assertThat(after.get("stopped").asText()).isEqualTo("done");
+    assertThat(after.get("pending").get(0).get("status").asText()).isEqualTo("done");
+    assertThat(records(m, "t1")).isZero();
+    assertThat(records(m, "t2")).as("only the named session was reset").isEqualTo(3);
+    assertThat(sentMessages(3).toString()).contains("Session t1 was reset");
+
+    replies.add(answer("You asked for ping and a reset."));
+    JsonNode follow = json(say(m, conv, "what did we do?"));
+    assertThat(follow.get("stopped").asText()).isEqualTo("done");
+    assertWellFormed(sentMessages(4));
+
+    JsonNode detail = json(mgmt("GET", "/api/v1/mocks/" + m.id() + "/agent/conversations/" + conv, null));
+    assertThat(detail.get("messages")).extracting(n -> n.get("role").asText())
+        .containsExactly("user", "assistant", "assistant", "assistant", "user", "assistant");
+    assertThat(detail.get("pending").get(0).get("status").asText()).isEqualTo("done");
+    assertThat(detail.get("proposals")).hasSize(1);
+    assertThat(revision(m)).isEqualTo(before);
+    assertThat(toolResults(conv, "Session t1 was reset")).as("each result is written once").isEqualTo(1);
+  }
+
+  @Test
+  void blankAndOversizedMessagesAreRefusedBeforeTheModel() throws Exception {
+    Mock m = mock("crud-resource", "Agent input");
+    String conv = conversation(m);
+    assertThat(say(m, conv, "   ").statusCode()).isEqualTo(400);
+    assertThat(say(m, conv, "x".repeat(8001)).statusCode()).isEqualTo(400);
+    assertThat(mgmt("POST", "/api/v1/mocks/" + m.id() + "/agent/conversations/" + conv + "/messages", "{}").statusCode()).isEqualTo(400);
+    assertThat(requests).isEmpty();
+    assertThat(userMessages(conv)).isZero();
+    replies.add(answer("ok"));
+    assertThat(say(m, conv, "x".repeat(8000)).statusCode()).as("the limit itself is allowed").isEqualTo(200);
+  }
+
+  @Test
+  void malformedUnknownAndInvalidCallsAreAnsweredAndNeverStored() throws Exception {
+    assertThat(mgmt("PUT", "/api/v1/ai/tool-settings/reset_session", "{\"mode\":\"allow\"}").statusCode()).isEqualTo(200);
+    Mock m = mock("crud-resource", "Agent malformed");
+    fillSession(m, "shared");
+    String conv = conversation(m);
+    List<String[]> bad = new java.util.ArrayList<>();
+    bad.add(new String[] {"call_t" + counter.incrementAndGet(), "reset_session", "{\"session\":"});
+    bad.add(new String[] {"call_m" + counter.incrementAndGet(), "reset_session", "{}"});
+    bad.add(new String[] {"call_i" + counter.incrementAndGet(), "reset_session", "{\"session\":\"no spaces allowed\"}"});
+    bad.add(new String[] {"call_n" + counter.incrementAndGet(), "reset_session", "{\"session\":5}"});
+    bad.add(new String[] {"call_p" + counter.incrementAndGet(), "send_test_call", "{\"method\":\"GET\",\"path\":\"items\"}"});
+    bad.add(new String[] {"call_u" + counter.incrementAndGet(), "drop_database", "{}"});
+    replies.add(completion("", bad));
+    replies.add(call("", "reset_session", "{\"session\":\"shared\"}"));
+
+    JsonNode turn = json(say(m, conv, "reset"));
+    assertThat(turn.get("stopped").asText()).as("an explicit shared reset still asks, even when reset is allowed").isEqualTo("approval_required");
+    assertThat(turn.get("pending")).as("only the valid call became an action").hasSize(1);
+    assertThat(turn.get("pending").get(0).get("summary").asText()).contains("shared data, used by everyone");
+    assertThat(records(m, "shared")).isEqualTo(3);
+    assertThat(activity(m, "session.reset")).isZero();
+    assertThat(toolResults(conv, "not run: invalid arguments")).isEqualTo(5);
+    assertThat(toolResults(conv, "not run: unknown tool drop_database")).isEqualTo(1);
+    JsonNode second = sentMessages(1);
+    assertWellFormed(second);
+    String sent = second.toString();
+    assertThat(sent).contains("the arguments were not a JSON object").contains("session is required")
+        .contains("session must be a session key").contains("session must be a string").contains("path must start with /");
+  }
+
+  @Test
+  void theActionLimitStopsTheTurnWithoutStoringActions() throws Exception {
+    Mock m = mock("crud-resource", "Agent act limit");
+    String conv = conversation(m);
+    List<String[]> many = new java.util.ArrayList<>();
+    for (int i = 0; i < 5; i++) {
+      many.add(new String[] {"call_l" + counter.incrementAndGet(), "send_test_call", "{\"method\":\"GET\",\"path\":\"/items\"}"});
+    }
+    replies.add(completion("", many));
+    JsonNode turn = json(say(m, conv, "hammer it"));
+    assertThat(turn.get("stopped").asText()).isEqualTo("limit");
+    assertThat(turn.get("notice").asText()).contains("limit of 4 actions");
+    assertThat(turn.get("pending")).isEmpty();
+    assertThat(toolResults(conv, "not run: this conversation reached its limit")).isEqualTo(5);
+  }
+
+  @Test
+  void repeatedOrBlankCallIdsAreReplacedSoEveryResultMatchesItsCall() throws Exception {
+    Mock m = mock("crud-resource", "Agent ids");
+    String conv = conversation(m);
+    List<String[]> dup = new java.util.ArrayList<>();
+    dup.add(new String[] {"same", "read_mock", "{}"});
+    dup.add(new String[] {"same", "read_deliveries", "{}"});
+    dup.add(new String[] {"", "read_traffic", "{}"});
+    replies.add(completion("", dup));
+    List<String[]> again = new java.util.ArrayList<>();
+    again.add(new String[] {"same", "read_mock", "{}"});
+    replies.add(completion("", again));
+    replies.add(answer("done"));
+    json(say(m, conv, "look around"));
+    assertThat(requests).hasSize(3);
+    for (int i = 1; i < requests.size(); i++) {
+      assertWellFormed(sentMessages(i));
+    }
+    assertThat(sentMessages(2).toString()).doesNotContain("\"tool_call_id\":\"\"");
+  }
+
+  @Test
+  void anEmptyModelAnswerIsAProviderErrorNotAStoredNonAnswer() throws Exception {
+    Mock m = mock("crud-resource", "Agent empty");
+    String conv = conversation(m);
+    replies.add(answer(""));
+    HttpResponse<String> r = say(m, conv, "hello");
+    assertThat(r.statusCode()).isEqualTo(502);
+    assertThat(json(r).at("/error/code").asText()).isEqualTo("AI_PROVIDER_ERROR");
+    assertThat(r.body()).doesNotContain("(no answer)");
+    assertThat(userMessages(conv)).isZero();
+  }
+
+  // --- provider failures ---
+
+  @Test
+  void aFailedFirstCallLeavesNoMessageAndTheRetryIsNotDuplicated() throws Exception {
+    Mock m = mock("crud-resource", "Agent retry");
+    String conv = conversation(m);
+    replies.add(failing(401, "{\"error\":{\"message\":\"bad key " + KEY + "\"}}"));
+    HttpResponse<String> auth = say(m, conv, "hello");
+    assertThat(auth.statusCode()).isEqualTo(502);
+    assertThat(json(auth).at("/error/code").asText()).isEqualTo("AI_PROVIDER_AUTH");
+    assertThat(auth.body()).doesNotContain(KEY).doesNotContain("bad key");
+
+    replies.add(failing(429, "{}"));
+    assertThat(json(say(m, conv, "hello")).at("/error/code").asText()).isEqualTo("AI_PROVIDER_RATE_LIMITED");
+    replies.add(failing(200, "<html>gateway</html>"));
+    assertThat(json(say(m, conv, "hello")).at("/error/code").asText()).isEqualTo("AI_PROVIDER_ERROR");
+    assertThat(userMessages(conv)).isZero();
+
+    replies.add(answer("Hi."));
+    JsonNode ok = json(say(m, conv, "hello"));
+    assertThat(ok.get("messages")).extracting(n -> n.get("role").asText()).containsExactly("user", "assistant");
+    assertThat(userMessages(conv)).isEqualTo(1);
+    assertThat(sentMessages(3).toString().split("\"hello\"", -1)).as("the model saw the message once").hasSize(2);
+  }
+
+  @Test
+  void aFailureAfterAReadKeepsTheWorkAndTheUserCanContinue() throws Exception {
+    Mock m = mock("crud-resource", "Agent mid fail");
+    String conv = conversation(m);
+    replies.add(call("Reading.", "read_mock", "{}"));
+    replies.add(failing(500, "{\"error\":\"boom\"}"));
+    HttpResponse<String> r = say(m, conv, "what is here?");
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode turn = json(r);
+    assertThat(turn.get("stopped").asText()).isEqualTo("provider_error");
+    assertThat(turn.get("notice").asText()).isEqualTo("The model stopped after work was recorded. Send a message to continue.");
+    assertThat(turn.get("messages")).extracting(n -> n.get("text").asText()).containsExactly("what is here?", "Reading.");
+
+    replies.add(answer("It has items."));
+    JsonNode next = json(say(m, conv, "continue"));
+    assertThat(next.get("stopped").asText()).isEqualTo("done");
+    assertWellFormed(sentMessages(2));
+  }
+
+  @Test
+  void aFailureAfterAnApprovedActionNeverRunsItAgain() throws Exception {
+    Mock m = mock("crud-resource", "Agent post fail");
+    fillSession(m, "t1");
+    String conv = conversation(m);
+    replies.add(call("", "reset_session", "{\"session\":\"t1\"}"));
+    String action = json(say(m, conv, "reset t1")).get("pending").get(0).get("id").asText();
+
+    replies.add(failing(503, ""));
+    HttpResponse<String> r = decide(action, true);
+    assertThat(r.statusCode()).isEqualTo(200);
+    JsonNode turn = json(r);
+    assertThat(turn.get("stopped").asText()).isEqualTo("provider_error");
+    assertThat(turn.get("pending").get(0).get("status").asText()).as("the settled action is in the response").isEqualTo("done");
+    assertThat(records(m, "t1")).isZero();
+
+    fillSession(m, "t1");
+    replies.add(answer("It was reset."));
+    assertThat(json(say(m, conv, "did it work?")).get("stopped").asText()).isEqualTo("done");
+    assertThat(records(m, "t1")).as("continuing does not run the action again").isEqualTo(3);
+    assertThat(activity(m, "agent.reset_session")).isEqualTo(1);
+    assertThat(toolResults(conv, "Session t1 was reset")).isEqualTo(1);
+  }
+
+  // --- one writer per conversation ---
+
+  private List<HttpResponse<String>> together(java.util.concurrent.Callable<HttpResponse<String>> a,
+      java.util.concurrent.Callable<HttpResponse<String>> b) throws Exception {
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+      var fa = pool.submit(() -> { go.await(); return a.call(); });
+      var fb = pool.submit(() -> { go.await(); return b.call(); });
+      go.countDown();
+      return List.of(fa.get(), fb.get());
+    }
+  }
+
+  @Test
+  void twoSimultaneousSendsMakeOneTurnAndOneBusyAnswer() throws Exception {
+    Mock m = mock("crud-resource", "Agent busy send");
+    String conv = conversation(m);
+    replies.add(answer("slow answer").after(1500));
+    List<HttpResponse<String>> both = together(() -> say(m, conv, "one"), () -> say(m, conv, "two"));
+    assertThat(both).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+    HttpResponse<String> busy = both.stream().filter(x -> x.statusCode() == 409).findFirst().orElseThrow();
+    assertThat(json(busy).at("/error/code").asText()).isEqualTo("CONVERSATION_BUSY");
+    assertThat(userMessages(conv)).as("the busy message was not stored").isEqualTo(1);
+    assertThat(requests).hasSize(1);
+  }
+
+  @Test
+  void aDecisionDuringARunningTurnIsBusyAndReadingIsNotBlocked() throws Exception {
+    Mock m = mock("crud-resource", "Agent busy decide");
+    fillSession(m, "t1");
+    String conv = conversation(m);
+    replies.add(call("", "reset_session", "{\"session\":\"t1\"}"));
+    String action = json(say(m, conv, "reset t1")).get("pending").get(0).get("id").asText();
+
+    replies.add(answer("done").after(1500));
+    List<HttpResponse<String>> both = together(() -> decide(action, true), () -> decide(action, true));
+    assertThat(both).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+    assertThat(activity(m, "agent.reset_session")).as("the action ran once").isEqualTo(1);
+
+    // While a turn is running a read answers at once and a decision is refused as busy.
+    replies.add(call("", "read_mock", "{}").after(2000));
+    replies.add(answer("ok"));
+    var running = Executors.newSingleThreadExecutor().submit(() -> say(m, conv, "look"));
+    long deadline = System.currentTimeMillis() + 5000;
+    while (requests.size() < 3 && System.currentTimeMillis() < deadline) {
+      Thread.sleep(20);
+    }
+    long t0 = System.nanoTime();
+    HttpResponse<String> read = mgmt("GET", "/api/v1/mocks/" + m.id() + "/agent/conversations/" + conv, null);
+    assertThat(read.statusCode()).isEqualTo(200);
+    assertThat((System.nanoTime() - t0) / 1_000_000).as("reading does not wait for the turn").isLessThan(1500);
+    HttpResponse<String> late = decide(action, true);
+    assertThat(late.statusCode()).isEqualTo(409);
+    assertThat(json(late).at("/error/code").asText()).isEqualTo("CONVERSATION_BUSY");
+    assertThat(running.get().statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void anActionInterruptedByAStopIsReportedAsUnknownAndNeverRerun() throws Exception {
+    Mock m = mock("crud-resource", "Agent crash");
+    fillSession(m, "t1");
+    String conv = conversation(m);
+    replies.add(call("", "reset_session", "{\"session\":\"t1\"}"));
+    String action = json(say(m, conv, "reset t1")).get("pending").get(0).get("id").asText();
+    // The state a server leaves when it dies between claiming an action and recording its outcome.
+    jdbc.update("UPDATE agent_pending_actions SET status = 'allowed', decided_by = 'someone' WHERE id = ?::uuid", action);
+
+    JsonNode detail = json(mgmt("GET", "/api/v1/mocks/" + m.id() + "/agent/conversations/" + conv, null));
+    assertThat(detail.get("pending").get(0).get("status").asText()).isEqualTo("failed");
+    assertThat(detail.get("pending").get(0).get("result").asText()).isEqualTo("Outcome unknown: the server stopped while running this action.");
+    assertThat(decide(action, true).statusCode()).isEqualTo(409);
+    assertThat(records(m, "t1")).as("never run again").isEqualTo(3);
+
+    replies.add(answer("I could not confirm the reset."));
+    json(say(m, conv, "did it happen?"));
+    assertThat(sentMessages(1).toString()).contains("Outcome unknown");
+    assertWellFormed(sentMessages(1));
+    assertThat(toolResults(conv, "Outcome unknown")).isEqualTo(1);
   }
 }

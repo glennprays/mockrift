@@ -28,14 +28,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The multi-turn agent (ADR-0014, ADR-0016). Safety properties, each enforced here and asserted by tests:
@@ -44,11 +47,15 @@ import org.springframework.stereotype.Service;
  *       id comes from the conversation row.
  *   <li>The agent never writes a definition. {@code propose_items} validates and returns unsaved items that the client
  *       opens as tabs; saving is the person's own Save.
- *   <li>A runtime tool call from the model is never executed by the model's request. It becomes a pending action and
- *       the turn stops, unless that tool is set to allow. Execution happens only through {@link #decide}, with the
- *       same service methods the UI calls. Resetting shared data always asks.
+ *   <li>A runtime tool call from the model is never executed by the model's request. Its arguments are checked first
+ *       (a malformed call is answered "not run: invalid arguments" and stores nothing); a valid one becomes a pending
+ *       action and the turn stops, unless that tool is set to allow. Execution happens only through {@link #decide},
+ *       with the same service methods the UI calls. Resetting shared data always asks.
  *   <li>Data read from traffic, records and deliveries goes back to the model delimited as data and cannot satisfy an
  *       approval: an approval is a decision call from a signed-in person, not model output.
+ *   <li>One writer per conversation (ADR-0018): a turn and a decision hold the conversation's lock; a second one
+ *       answers 409 CONVERSATION_BUSY. An action claimed but never finished (the server stopped) is reported as
+ *       outcome unknown and never run again.
  * </ul>
  */
 @Service
@@ -76,10 +83,17 @@ public class AgentService {
   private static final String STOP_DONE = "done";
   private static final String STOP_APPROVAL = "approval_required";
   private static final String STOP_LIMIT = "limit";
+  private static final String STOP_PROVIDER_ERROR = "provider_error";
+  static final String NOTICE_PROVIDER_ERROR = "The model stopped after work was recorded. Send a message to continue.";
+  static final String OUTCOME_UNKNOWN = "Outcome unknown: the server stopped while running this action.";
+  private static final String EVENT_NAME = "^[A-Za-z0-9._-]{1,64}$";
+  private static final int MAX_CALL_ID = 128;
   private static final int MAX_PROPOSED_ITEMS = 20;
   private static final int MAX_MINUTES = 31 * 24 * 60;
 
   private final JdbcTemplate jdbc;
+  private final TransactionTemplate tx;
+  private final ConversationLocks locks;
   private final Clock clock;
   private final AiProviders providers;
   private final AgentTools tools;
@@ -103,7 +117,8 @@ public class AgentService {
   private final int maxMessageChars;
   private final java.time.Duration pendingTtl;
 
-  public AgentService(JdbcTemplate jdbc, Clock clock, AiProviders providers, AgentTools tools, MockService mocks,
+  public AgentService(JdbcTemplate jdbc, TransactionTemplate tx, ConversationLocks locks, Clock clock, AiProviders providers,
+      AgentTools tools, MockService mocks,
       MockSnapshots snapshots, MockSessions sessions, Activations activations, PreviewService preview, StateMachine machine,
       RecordStore records, Traffic traffic, CallLog calls, Deliveries deliveries, ItemValidator validator,
       ActivityService activity,
@@ -113,6 +128,8 @@ public class AgentService {
       @Value("${mockrift.agent.max-message-chars:8000}") int maxMessageChars,
       @Value("${mockrift.agent.pending-ttl:10m}") java.time.Duration pendingTtl) {
     this.jdbc = jdbc;
+    this.tx = tx;
+    this.locks = locks;
     this.clock = clock;
     this.providers = providers;
     this.tools = tools;
@@ -169,104 +186,140 @@ public class AgentService {
         .stream().findFirst().orElseThrow(() -> ApiException.notFound("This conversation does not belong to this mock."));
   }
 
+  /** Reading never waits for a running turn: reconciliation is skipped while someone else holds the conversation. */
   public Detail detail(UUID mockId, UUID id) {
     Conversation c = conversation(mockId, id);
-    expireStale(id);
+    locks.tryWithLock(id, () -> {
+      reconcile(c);
+      return Boolean.TRUE;
+    });
     return new Detail(c, visibleMessages(id), pending(id), proposals(id));
   }
 
   // ---- a turn ----
 
-  /** Adds the user's message and runs the model until it answers, hits a limit or needs an approval. */
+  /**
+   * Adds the user's message and runs the model until it answers, hits a limit or needs an approval. If the very first
+   * model call fails, the message is removed again and the typed 502 is returned, so a retry does not duplicate it.
+   */
   public Turn send(UUID mockId, UUID conversationId, String text) {
     Conversation c = conversation(mockId, conversationId);
     if (text == null || text.isBlank() || text.length() > maxMessageChars) {
       throw ApiException.badRequest("BAD_REQUEST", "Write between 1 and " + maxMessageChars + " characters.");
     }
-    expireStale(conversationId);
-    if (pending(conversationId).stream().anyMatch(p -> "pending".equals(p.status()))) {
-      throw ApiException.conflict("DECISION_PENDING", "Decide the waiting action before sending another message.");
-    }
-    append(conversationId, "user", text, null);
-    return run(c);
+    return locks.withLock(conversationId, () -> {
+      reconcile(c);
+      if (pending(conversationId).stream().anyMatch(p -> "pending".equals(p.status()))) {
+        throw ApiException.conflict("DECISION_PENDING", "Decide the waiting action before sending another message.");
+      }
+      Selection sel = selection(c);
+      int seq = append(conversationId, "user", text, null);
+      return run(c, sel, seq);
+    });
   }
 
   /** Records an allow or deny. Once every action of the step is decided the turn continues. */
   public Turn decide(UUID actionId, boolean allow, String decidedBy) {
-    Map<String, Object> row = jdbc.query("SELECT a.conversation_id, a.status, a.expires_at, c.mock_id FROM agent_pending_actions a "
+    Map<String, Object> row = jdbc.query("SELECT a.conversation_id, c.mock_id FROM agent_pending_actions a "
             + "JOIN agent_conversations c ON c.id = a.conversation_id WHERE a.id = ?", rs -> {
       if (!rs.next()) {
         return null;
       }
       Map<String, Object> m = new LinkedHashMap<>();
       m.put("conversation", rs.getObject(1, UUID.class));
-      m.put("status", rs.getString(2));
-      m.put("expires", rs.getObject(3, OffsetDateTime.class));
-      m.put("mock", rs.getObject(4, UUID.class));
+      m.put("mock", rs.getObject(2, UUID.class));
       return m;
     }, actionId);
     if (row == null) {
       throw ApiException.notFound("No such action.");
     }
     UUID conversationId = (UUID) row.get("conversation");
-    UUID mockId = (UUID) row.get("mock");
-    if (((OffsetDateTime) row.get("expires")).isBefore(OffsetDateTime.now(clock)) && "pending".equals(row.get("status"))) {
-      expireStale(conversationId);
-      throw ApiException.conflict("APPROVAL_EXPIRED", "This request expired after 10 minutes. Ask the agent again.");
-    }
-    if (!"pending".equals(row.get("status"))) {
-      if ("expired".equals(row.get("status"))) {
-        throw ApiException.conflict("APPROVAL_EXPIRED", "This request expired after 10 minutes. Ask the agent again.");
+    Conversation c = conversation((UUID) row.get("mock"), conversationId);
+    return locks.withLock(conversationId, () -> {
+      reconcile(c);
+      String status = jdbc.queryForObject("SELECT status FROM agent_pending_actions WHERE id = ?", String.class, actionId);
+      if ("expired".equals(status)) {
+        throw expired();
       }
-      throw ApiException.conflict("ALREADY_DECIDED", "This action was already decided.");
-    }
-    // Claim the decision atomically so two clicks cannot run the action twice.
-    int claimed = jdbc.update("UPDATE agent_pending_actions SET status = ?, decided_by = ? WHERE id = ? AND status = 'pending'",
-        allow ? "allowed" : "denied", decidedBy, actionId);
-    if (claimed == 0) {
-      throw ApiException.conflict("ALREADY_DECIDED", "This action was already decided.");
-    }
-    Conversation c = conversation(mockId, conversationId);
-    if (allow) {
-      execute(c, actionId, decidedBy);
-    } else {
-      jdbc.update("UPDATE agent_pending_actions SET result = 'denied by user' WHERE id = ?", actionId);
-    }
-    int stillPending = jdbc.queryForObject("SELECT count(*) FROM agent_pending_actions WHERE conversation_id = ? AND status = 'pending'",
-        Integer.class, conversationId);
-    if (stillPending > 0) {
-      return turn(c, STOP_APPROVAL, null);
-    }
-    resolveStep(c);
-    return run(c);
+      if (!"pending".equals(status)) {
+        throw ApiException.conflict("ALREADY_DECIDED", "This action was already decided.");
+      }
+      // The claim names the expiry too: an action whose time ran out since the check above never runs.
+      int claimed = jdbc.update("UPDATE agent_pending_actions SET status = ?, decided_by = ? WHERE id = ? AND status = 'pending' "
+          + "AND expires_at > ?", allow ? "allowed" : "denied", decidedBy, actionId, OffsetDateTime.now(clock));
+      if (claimed == 0) {
+        reconcile(c);
+        throw expired();
+      }
+      if (allow) {
+        execute(c, actionId, decidedBy);
+      } else {
+        jdbc.update("UPDATE agent_pending_actions SET result = 'denied by user' WHERE id = ?", actionId);
+      }
+      int stillPending = jdbc.queryForObject("SELECT count(*) FROM agent_pending_actions WHERE conversation_id = ? AND status = 'pending'",
+          Integer.class, conversationId);
+      if (stillPending > 0) {
+        return turn(c, STOP_APPROVAL, null);
+      }
+      resolveStep(c);
+      return run(c, null, null);
+    });
   }
 
-  private Turn run(Conversation c) {
-    Selection sel = selection(c);
+  private ApiException expired() {
+    return ApiException.conflict("APPROVAL_EXPIRED", "This request expired after 10 minutes. Ask the agent again.");
+  }
+
+  /**
+   * The model loop. {@code userSeq} is the message this turn added: when the first model call fails before anything
+   * was recorded it is removed and the error goes to the caller. A failure after recorded work (a reply, a tool
+   * result, a decision) keeps that work and ends the turn with {@code provider_error}; nothing is retried.
+   */
+  private Turn run(Conversation c, Selection sel, Integer userSeq) {
     String notice = null;
     String stopped = STOP_DONE;
+    boolean recorded = userSeq == null;
     for (int step = 0; ; step++) {
       if (step >= maxSteps) {
         stopped = STOP_LIMIT;
         notice = "I stopped after " + maxSteps + " steps in one turn. Ask again to continue.";
         break;
       }
-      ProviderAdapter.Reply reply = sel.adapter.chat(sel.connection, c.model(), effort(c), systemPrompt(c), history(c.id()),
-          AgentTools.specs(), maxTokens);
-      if (reply.calls().isEmpty()) {
-        append(c.id(), "assistant", reply.text().isBlank() ? "(no answer)" : reply.text(), null);
+      ProviderAdapter.Reply reply;
+      try {
+        if (sel == null) {
+          sel = selection(c);
+        }
+        reply = sel.adapter.chat(sel.connection, c.model(), effort(c), systemPrompt(c), history(c.id()), AgentTools.specs(), maxTokens);
+      } catch (AiProviderException | ApiException e) {
+        // ApiException: the provider was removed or its key or address became unusable since the turn began.
+        if (!recorded) {
+          jdbc.update("DELETE FROM agent_messages WHERE conversation_id = ? AND seq = ? AND role = 'user'", c.id(), userSeq);
+          throw e;
+        }
+        log.warn("agent model call failed after recorded work in conversation {}: {}", c.id(),
+            e instanceof AiProviderException p ? p.code() : ((ApiException) e).code());
+        return turn(c, STOP_PROVIDER_ERROR, NOTICE_PROVIDER_ERROR);
+      }
+      recorded = true;
+      List<ProviderAdapter.ToolCall> replyCalls = freshCallIds(c.id(), reply.calls());
+      if (replyCalls.isEmpty()) {
+        append(c.id(), "assistant", reply.text(), reply.providerContent() == null ? null : callsJson(replyCalls, reply.providerContent()));
         break;
       }
-      append(c.id(), "assistant", reply.text(), callsJson(reply.calls()));
+      append(c.id(), "assistant", reply.text(), callsJson(replyCalls, reply.providerContent()));
       List<ProviderAdapter.ToolCall> acts = new ArrayList<>();
-      for (ProviderAdapter.ToolCall call : reply.calls()) {
+      for (ProviderAdapter.ToolCall call : replyCalls) {
         Optional<AgentTools.Def> def = AgentTools.find(call.name());
+        String problem = def.map(d -> argumentProblem(d, call.arguments())).orElse(null);
         if (def.isEmpty()) {
-          append(c.id(), "tool", "unknown tool " + call.name(), toolJson(call.id(), call.name()));
+          toolResult(c, call, "not run: unknown tool " + truncate(call.name(), 64));
+        } else if (problem != null) {
+          toolResult(c, call, "not run: invalid arguments: " + problem + ". Correct them and call the tool again.");
         } else if (!def.get().act()) {
-          append(c.id(), "tool", readTool(c, call), toolJson(call.id(), call.name()));
+          toolResult(c, call, readTool(c, call));
         } else if (c.mockId() == null) {
-          append(c.id(), "tool", "not run: there is no mock open, so there is nothing to act on", toolJson(call.id(), call.name()));
+          toolResult(c, call, "not run: there is no mock open, so there is nothing to act on");
         } else {
           acts.add(call);
         }
@@ -277,7 +330,7 @@ public class AgentService {
       int used = jdbc.queryForObject("SELECT act_calls FROM agent_conversations WHERE id = ?", Integer.class, c.id());
       if (used + acts.size() > maxActCalls) {
         for (ProviderAdapter.ToolCall call : acts) {
-          append(c.id(), "tool", "not run: this conversation reached its limit of actions", toolJson(call.id(), call.name()));
+          toolResult(c, call, "not run: this conversation reached its limit of actions");
         }
         stopped = STOP_LIMIT;
         notice = "This conversation reached its limit of " + maxActCalls + " actions. Start a new one to continue.";
@@ -288,8 +341,8 @@ public class AgentService {
       int stepNo = nextStep(c.id());
       for (ProviderAdapter.ToolCall call : acts) {
         UUID actionId = store(c, stepNo, call);
-        if (tools.allowedWithoutAsking(call.name()) && !alwaysAsks(c, call)) {
-          jdbc.update("UPDATE agent_pending_actions SET status = 'allowed', decided_by = 'setting' WHERE id = ?", actionId);
+        if (tools.allowedWithoutAsking(call.name()) && !alwaysAsks(call)) {
+          jdbc.update("UPDATE agent_pending_actions SET status = 'allowed', decided_by = 'setting' WHERE id = ? AND status = 'pending'", actionId);
           execute(c, actionId, "setting");
         } else {
           waiting = true;
@@ -302,6 +355,61 @@ public class AgentService {
       resolveStep(c);
     }
     return turn(c, stopped, notice);
+  }
+
+  /**
+   * Blank, over-long, repeated-within-the-reply and previously used call ids become fresh ids before the assistant
+   * message is stored, so every call and its result agree and a result can never be attributed to an older call.
+   */
+  private List<ProviderAdapter.ToolCall> freshCallIds(UUID conversationId, List<ProviderAdapter.ToolCall> calls) {
+    if (calls.isEmpty()) {
+      return calls;
+    }
+    Set<String> used = new HashSet<>(jdbc.queryForList("SELECT call_id FROM agent_pending_actions WHERE conversation_id = ?",
+        String.class, conversationId));
+    jdbc.query("SELECT tool_json FROM agent_messages WHERE conversation_id = ? AND role = 'assistant' AND tool_json IS NOT NULL", rs -> {
+      for (JsonNode n : parseJson(rs.getString(1)).path("calls")) {
+        used.add(n.path("id").asText());
+      }
+    }, conversationId);
+    List<ProviderAdapter.ToolCall> out = new ArrayList<>(calls.size());
+    for (ProviderAdapter.ToolCall call : calls) {
+      String id = call.id();
+      if (id == null || id.isBlank() || id.length() > MAX_CALL_ID || !used.add(id)) {
+        id = "call_" + UUID.randomUUID();
+        used.add(id);
+      }
+      out.add(new ProviderAdapter.ToolCall(id, call.name(), call.arguments()));
+    }
+    return out;
+  }
+
+  /**
+   * Null when a call may proceed; otherwise what is wrong with its arguments. The schema of the tool decides required
+   * fields and types; the action's own rules (session keys, paths, event names) are the same ones {@link #act} enforces.
+   */
+  static String argumentProblem(AgentTools.Def d, JsonNode a) {
+    String problem = AgentTools.schemaProblem(d, a);
+    if (problem != null) {
+      return problem;
+    }
+    return switch (d.name()) {
+      case "reset_session" -> dev.mockrift.mocks.Evaluator.validSessionKey(a.path("session").asText())
+          ? null : "session must be a session key (letters, digits, . _ : -, at most 128)";
+      case "send_test_call" -> !a.path("method").asText().matches("^[A-Za-z]{1,16}$") ? "method must be an HTTP method such as GET"
+          : !a.path("path").asText().startsWith("/") ? "path must start with /"
+          : sessionProblem(a);
+      case "send_test_webhook" -> !a.path("event").asText().matches(EVENT_NAME)
+          ? "event uses letters, digits, dots, dashes and underscores (at most 64)" : sessionProblem(a);
+      default -> null;
+    };
+  }
+
+  /** An optional session argument: absent or blank uses the tool's default, anything else must be a valid key. */
+  private static String sessionProblem(JsonNode a) {
+    String s = a.path("session").asText("");
+    return s.isBlank() || dev.mockrift.mocks.Evaluator.validSessionKey(s) ? null
+        : "session must be a session key (letters, digits, . _ : -, at most 128)";
   }
 
   private Turn turn(Conversation c, String stopped, String notice) {
@@ -317,8 +425,8 @@ public class AgentService {
   }
 
   /** Resetting shared data asks even when reset_session is set to allow; the model cannot make that call silent. */
-  private boolean alwaysAsks(Conversation c, ProviderAdapter.ToolCall call) {
-    return "reset_session".equals(call.name()) && SessionRegistry.SHARED.equals(call.arguments().path("session").asText(SessionRegistry.SHARED));
+  private static boolean alwaysAsks(ProviderAdapter.ToolCall call) {
+    return "reset_session".equals(call.name()) && SessionRegistry.SHARED.equals(call.arguments().path("session").asText());
   }
 
   // ---- pending actions ----
@@ -342,12 +450,12 @@ public class AgentService {
             ? "Turn the scenario " + name + " on for everyone" + (a.path("minutes").isInt() ? " for " + a.path("minutes").asInt() + " minutes" : " until it is turned off")
             : "Turn the scenario " + name + " off for everyone";
       }
-      case "reset_session" -> "Reset the data of the session " + a.path("session").asText(SessionRegistry.SHARED)
-          + (SessionRegistry.SHARED.equals(a.path("session").asText(SessionRegistry.SHARED)) ? " (shared data, used by everyone)" : "");
+      case "reset_session" -> "Reset the data of the session " + a.path("session").asText()
+          + (SessionRegistry.SHARED.equals(a.path("session").asText()) ? " (shared data, used by everyone)" : "");
       case "send_test_call" -> "Send " + a.path("method").asText("GET") + " " + a.path("path").asText("/") + " to this mock in the session "
           + testSession(a);
       case "send_test_webhook" -> "Send the webhook " + a.path("event").asText() + " for " + a.path("resource").asText() + " "
-          + a.path("record").asText() + " to this mock's receivers";
+          + a.path("record").asText() + " to this mock's receivers" + (webhookSession(a).equals(SessionRegistry.SHARED) ? "" : " (session " + webhookSession(a) + ")");
       default -> call.name();
     };
   }
@@ -377,6 +485,11 @@ public class AgentService {
 
   private String act(Conversation c, String tool, JsonNode a) {
     UUID mock = c.mockId(); // never taken from the model's arguments
+    AgentTools.Def def = AgentTools.find(tool).orElseThrow(() -> ApiException.badRequest("BAD_REQUEST", "unknown tool"));
+    String problem = argumentProblem(def, a);
+    if (problem != null) {
+      throw ApiException.badRequest("BAD_REQUEST", "Invalid arguments: " + problem + ".");
+    }
     switch (tool) {
       case "set_scenario_for_everyone" -> {
         String id = scenarioId(mock, a.path("scenario").asText());
@@ -390,19 +503,13 @@ public class AgentService {
         return "The scenario " + on.scenarioName() + " is on for everyone" + (until == null ? " until turned off." : " until " + until + ".");
       }
       case "reset_session" -> {
-        String session = a.path("session").asText(SessionRegistry.SHARED);
-        if (!dev.mockrift.mocks.Evaluator.validSessionKey(session)) {
-          throw ApiException.badRequest("BAD_REQUEST", "That is not a valid session key.");
-        }
+        String session = a.path("session").asText();
         Map<String, Object> out = sessions.reset(mock, session, true);
         return "Session " + session + " was reset: " + out.get("records") + " records and " + out.get("pending") + " pending changes removed.";
       }
       case "send_test_call" -> {
-        String path = a.path("path").asText("/");
-        if (!path.startsWith("/")) {
-          throw ApiException.badRequest("BAD_REQUEST", "The path must start with /.");
-        }
-        CallRequest request = new CallRequest(a.path("method").asText("GET").toUpperCase(java.util.Locale.ROOT), path, Map.of(), Map.of(),
+        String path = a.path("path").asText();
+        CallRequest request = new CallRequest(a.path("method").asText().toUpperCase(java.util.Locale.ROOT), path, Map.of(), Map.of(),
             a.path("body").isTextual() ? a.path("body").asText().getBytes(StandardCharsets.UTF_8) : new byte[0]);
         CompiledMock compiled = snapshots.current(snapshots.head(mock).orElseThrow(() -> ApiException.notFound("No such mock.")));
         String session = testSession(a);
@@ -413,11 +520,8 @@ public class AgentService {
         CompiledMock compiled = snapshots.current(snapshots.head(mock).orElseThrow(() -> ApiException.notFound("No such mock.")));
         JsonNode resource = compiled.resources().values().stream().filter(r -> r.path("name").asText().equalsIgnoreCase(a.path("resource").asText()))
             .findFirst().orElseThrow(() -> ApiException.notFound("This mock has no resource called " + a.path("resource").asText() + "."));
-        String session = a.path("session").asText(SessionRegistry.SHARED);
+        String session = webhookSession(a);
         String event = a.path("event").asText();
-        if (!event.matches("^[A-Za-z0-9._-]{1,64}$")) {
-          throw ApiException.badRequest("BAD_REQUEST", "Event names use letters, digits, dots, dashes and underscores.");
-        }
         if (records.find(mock, session, resource.path("id").asText(), a.path("record").asText(), false).isEmpty()) {
           throw ApiException.notFound("That record does not exist in the session " + session + ".");
         }
@@ -431,6 +535,11 @@ public class AgentService {
   private static String testSession(JsonNode a) {
     String s = a.path("session").asText("");
     return s.isBlank() ? "preview-agent" : s;
+  }
+
+  private static String webhookSession(JsonNode a) {
+    String s = a.path("session").asText("");
+    return s.isBlank() ? SessionRegistry.SHARED : s;
   }
 
   private String scenarioId(UUID mock, String ref) {
@@ -455,11 +564,13 @@ public class AgentService {
     }
   }
 
-  /** Writes the result of every action of the finished step back into the transcript for the model. */
+  /**
+   * Writes the result of every settled action that has not been reported yet back into the transcript, exactly once
+   * per action id. Called only when no action of the conversation still waits, so results follow their step.
+   */
   private void resolveStep(Conversation c) {
     List<Map<String, Object>> rows = jdbc.queryForList("SELECT id, call_id, tool, status, result FROM agent_pending_actions "
-        + "WHERE conversation_id = ? AND call_id NOT IN (SELECT coalesce(tool_json::json->>'callId', '') FROM agent_messages "
-        + "WHERE conversation_id = ? AND role = 'tool') ORDER BY created_at", c.id(), c.id());
+        + "WHERE conversation_id = ? AND NOT reported AND status IN ('done', 'failed', 'denied', 'expired') ORDER BY step, created_at, id", c.id());
     for (Map<String, Object> r : rows) {
       String status = (String) r.get("status");
       String text = switch (status) {
@@ -467,18 +578,29 @@ public class AgentService {
         case "expired" -> "not run: the approval expired";
         default -> String.valueOf(r.get("result"));
       };
-      append(c.id(), "tool", text, toolJson((String) r.get("call_id"), (String) r.get("tool")));
+      tx.executeWithoutResult(s -> {
+        if (jdbc.update("UPDATE agent_pending_actions SET reported = true WHERE id = ? AND NOT reported", r.get("id")) == 1) {
+          append(c.id(), "tool", text, toolJson((String) r.get("call_id"), (String) r.get("tool")));
+        }
+      });
     }
   }
 
-  private void expireStale(UUID conversationId) {
-    int n = jdbc.update("UPDATE agent_pending_actions SET status = 'expired', result = 'expired' WHERE conversation_id = ? "
-        + "AND status = 'pending' AND expires_at < ?", conversationId, OffsetDateTime.now(clock));
-    if (n > 0 && jdbc.queryForObject("SELECT count(*) FROM agent_pending_actions WHERE conversation_id = ? AND status = 'pending'",
-        Integer.class, conversationId) == 0) {
-      Conversation c = jdbc.query("SELECT id, mock_id, provider_id, model, effort, created_at FROM agent_conversations WHERE id = ?",
-          (rs, i) -> new Conversation(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class),
-              rs.getString(4), rs.getString(5), rs.getObject(6, OffsetDateTime.class)), conversationId).get(0);
+  /**
+   * Brings a conversation up to date; only ever called while holding its lock. Pending actions past their time expire.
+   * An action still marked allowed was claimed by a run that never finished (the server stopped): it may or may not
+   * have taken effect, so it is never run again and is reported as outcome unknown.
+   */
+  private void reconcile(Conversation c) {
+    jdbc.update("UPDATE agent_pending_actions SET status = 'expired', result = 'expired' WHERE conversation_id = ? "
+        + "AND status = 'pending' AND expires_at <= ?", c.id(), OffsetDateTime.now(clock));
+    int orphans = jdbc.update("UPDATE agent_pending_actions SET status = 'failed', result = ? WHERE conversation_id = ? AND status = 'allowed'",
+        OUTCOME_UNKNOWN, c.id());
+    if (orphans > 0) {
+      log.warn("{} agent action(s) of conversation {} were interrupted; reported as outcome unknown", orphans, c.id());
+    }
+    if (jdbc.queryForObject("SELECT count(*) FROM agent_pending_actions WHERE conversation_id = ? AND status = 'pending'",
+        Integer.class, c.id()) == 0) {
       resolveStep(c);
     }
   }
@@ -656,12 +778,17 @@ public class AgentService {
         Integer.class, conversationId);
   }
 
-  private void append(UUID conversationId, String role, String text, String toolJson) {
-    jdbc.update("INSERT INTO agent_messages (conversation_id, seq, role, text, tool_json, created_at) VALUES (?, "
-        + "(SELECT coalesce(max(seq), 0) + 1 FROM agent_messages WHERE conversation_id = ?), ?, ?, ?, ?)",
+  private int append(UUID conversationId, String role, String text, String toolJson) {
+    return jdbc.queryForObject("INSERT INTO agent_messages (conversation_id, seq, role, text, tool_json, created_at) VALUES (?, "
+        + "(SELECT coalesce(max(seq), 0) + 1 FROM agent_messages WHERE conversation_id = ?), ?, ?, ?, ?) RETURNING seq", Integer.class,
         conversationId, conversationId, role, truncate(text, 60_000), toolJson, OffsetDateTime.now(clock));
   }
 
+  private void toolResult(Conversation c, ProviderAdapter.ToolCall call, String text) {
+    append(c.id(), "tool", text, toolJson(call.id(), call.name()));
+  }
+
+  /** The transcript for the model. The results that follow an assistant message are put in the order of its calls. */
   private List<ProviderAdapter.Message> history(UUID conversationId) {
     List<ProviderAdapter.Message> out = new ArrayList<>();
     jdbc.query("SELECT role, text, tool_json FROM agent_messages WHERE conversation_id = ? ORDER BY seq", rs -> {
@@ -669,13 +796,28 @@ public class AgentService {
       String text = rs.getString(2);
       JsonNode tj = rs.getString(3) == null ? null : parseJson(rs.getString(3));
       switch (role) {
-        case "assistant" -> out.add(ProviderAdapter.Message.assistant(text, tj == null ? List.of() : callsFrom(tj)));
+        case "assistant" -> out.add(ProviderAdapter.Message.assistant(text, tj == null ? List.of() : callsFrom(tj),
+            tj == null ? null : tj.get("provider")));
         case "tool" -> out.add(ProviderAdapter.Message.tool(tj == null ? "" : tj.path("callId").asText(),
             tj == null ? "" : tj.path("tool").asText(), text));
         case "user" -> out.add(ProviderAdapter.Message.user(text));
         default -> { }
       }
     }, conversationId);
+    for (int i = 0; i < out.size(); i++) {
+      if (!"assistant".equals(out.get(i).role()) || out.get(i).calls().isEmpty()) {
+        continue;
+      }
+      List<String> order = out.get(i).calls().stream().map(ProviderAdapter.ToolCall::id).toList();
+      int end = i + 1;
+      while (end < out.size() && "tool".equals(out.get(end).role())) {
+        end++;
+      }
+      out.subList(i + 1, end).sort(java.util.Comparator.comparingInt(m -> {
+        int at = order.indexOf(m.callId());
+        return at < 0 ? Integer.MAX_VALUE : at;
+      }));
+    }
     return out;
   }
 
@@ -709,10 +851,15 @@ public class AgentService {
         }, conversationId);
   }
 
-  private static String callsJson(List<ProviderAdapter.ToolCall> calls) {
-    ArrayNode arr = HttpJsonHolder.MAPPER.createArrayNode();
+  /** Calls as stored: arguments exactly as the model sent them (possibly malformed), plus opaque vendor content. */
+  private static String callsJson(List<ProviderAdapter.ToolCall> calls, JsonNode providerContent) {
+    ObjectNode root = HttpJsonHolder.MAPPER.createObjectNode();
+    ArrayNode arr = root.putArray("calls");
     calls.forEach(call -> arr.addObject().put("id", call.id()).put("name", call.name()).set("arguments", call.arguments()));
-    return HttpJsonHolder.MAPPER.createObjectNode().set("calls", arr).toString();
+    if (providerContent != null) {
+      root.set("provider", providerContent);
+    }
+    return root.toString();
   }
 
   private static List<ProviderAdapter.ToolCall> callsFrom(JsonNode tj) {

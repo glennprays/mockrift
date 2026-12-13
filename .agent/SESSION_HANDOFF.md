@@ -3,10 +3,13 @@
 Earlier session logs are in git history of this file; durable facts live in `CURRENT_STATE.md` and the ADRs.
 
 ## Session
-Date: 2026-12-12. Workbench v2 reached `dev` in PR #39. After the docs update in PR #40, [PR #41](https://github.com/glennprays/mockrift/pull/41) promoted `dev` (`8365cf7`) to `main` (`5b0504a`). V2-12 is complete. The promotion did not deploy, tag or publish an image.
+Date: 2026-12-12 (later). AG-01 on branch `feat/agent-e2e-hardening` from `dev` (`8ea77e4`): agent end-to-end tests and AI error handling (ADR-0018, migration V19). Not pushed; no PR yet.
 
-## Verification
-- `gh pr view 41` confirmed the merge. `gh pr checks 41` and `gh run view 49009848913` showed `server`, `web` and `secrets` passing. No local application tests were run for this docs-only correction.
+## Verification (AG-01)
+- `./mvnw -q verify` in `apps/server`, with `MOCKRIFT_*` and `POSTGRES_PASSWORD` unset: 25 classes, 165 tests, 0 failures, 1 skipped (`MockriftAgentLiveTests`, no credentials). Counted from fresh surefire reports only. `MockriftAgentTests` 24/24, `HttpJsonTests` 7/7, `ProviderAdapterTests` 10/10. The "APPLICATION FAILED TO START" text in the output comes from `SecretStartupTests`, which expects startup to fail.
+- V19 backfill was checked against synthetic legacy rows in a throwaway `postgres:18-alpine`: an old step that already had its result stays reported; a last step whose result was never written (call id reused) is marked owed; pending rows are untouched.
+- Web: `bun run check:api` clean, `bun run typecheck` clean, `bun run lint` 0 errors (13 warnings, unchanged), `bun run test -- tests/unit/agent-panel.test.tsx` 15/15. The full web suite and build were not rerun.
+- `make agent-live` was run without credentials: skipped. **No live model run.** The key pasted earlier in tool history is exposed; rotate it, then export `MOCKRIFT_AGENT_LIVE_BASE_URL`, `MOCKRIFT_AGENT_LIVE_API_KEY`, `MOCKRIFT_AGENT_LIVE_MODEL` and run `make agent-live`.
 
 ## Workbench v2 verification before promotion
 - Server: full `./mvnw -q verify` EXIT 0 on the final branch. The 22 test classes in the source tree ran 145 tests with 0 failures (one opt-in test class from before was removed with the AI evaluation path); old surefire report files for deleted classes were ignored when counting.
@@ -15,6 +18,7 @@ Date: 2026-12-12. Workbench v2 reached `dev` in PR #39. After the docs update in
 - CI now also runs `check:contrast`.
 
 ## Next action
+0. AG-01: rotate the provider key, run `make agent-live`, push the branch and open a PR into `dev` with the evidence above. V19 adds a column with a backfill; it is not destructive.
 1. Before deploying v2, verify that the database backup and matching master key (generated at `/data/secret.key` unless configured separately) are available for rollback. The owner confirmed the database backup before PR #41. V18 was tested on synthetic legacy data only. If rollback is needed, restore the backup and run the previous image.
 2. Checks the tests cannot give: the agent against a live model, and the Anthropic and Google adapters against the real services (written from public REST docs, never run). Needs a provider key.
 3. Activity at 390px stacks rows where the preview squeezes columns; decide whether to match the preview.

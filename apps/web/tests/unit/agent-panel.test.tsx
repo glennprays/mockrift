@@ -294,4 +294,70 @@ describe("Agent panel", () => {
     await ask();
     expect(await screen.findByRole("alert")).toHaveTextContent("The model provider could not be reached.");
   });
+
+  it("after a first-call 502 keeps the message in the composer and the retry sends it once", async () => {
+    let attempt = 0;
+    const api = base({
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () =>
+        ++attempt === 1
+          ? errorBody("AI_PROVIDER_RATE_LIMITED", "The provider is limiting requests. Wait a moment and try again.", 502)
+          : jsonResponse(turn([], "done")),
+    });
+    vi.stubGlobal("fetch", vi.fn(api.impl));
+    renderWith(<AgentPanel mockId={MOCK} />);
+    await ask();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wait a moment and try again.");
+    const box = screen.getByLabelText("Message to the agent");
+    expect(box).toHaveValue("Make transfers time out");
+    expect(box).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("I can do that.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(box).toHaveValue("");
+    const sends = api.calls.filter((c) => c.path.endsWith("/messages"));
+    expect(sends.map((c) => c.body)).toEqual([{ text: "Make transfers time out" }, { text: "Make transfers time out" }]);
+    expect(api.calls.filter((c) => c.method === "POST" && c.path.endsWith("/agent/conversations"))).toHaveLength(1);
+  });
+
+  it("after an approved action, shows it as done from the reply and the provider_error notice, and lets the user continue", async () => {
+    const notice = "The model stopped after work was recorded. Send a message to continue.";
+    const api = base({
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
+      [`POST /agent/actions/${A1}/decision`]: () =>
+        jsonResponse(turn([action(A1, { status: "done", result: "The scenario Provider timeout is on for everyone." })], "provider_error", { notice })),
+    });
+    vi.stubGlobal("fetch", vi.fn(api.impl));
+    const { queryClient } = renderWith(<AgentPanel mockId={MOCK} />);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    await ask();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    expect(await screen.findByTestId("action-status-done")).toHaveTextContent("The scenario Provider timeout is on for everyone.");
+    const shown = screen.getByTestId("agent-notice");
+    expect(shown).toHaveTextContent(notice);
+    expect(shown).toHaveAttribute("data-stopped", "provider_error");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(screen.getByLabelText("Message to the agent")).toBeEnabled();
+    expect(invalidate.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey))).toContain(JSON.stringify(["v2"]));
+  });
+
+  it("a busy conversation says so and reloads what the server has", async () => {
+    let reads = 0;
+    const api = base({
+      [`POST /mocks/${MOCK}/agent/conversations/${CID}/messages`]: () => jsonResponse(turn([action(A1)], "approval_required")),
+      [`POST /agent/actions/${A1}/decision`]: () =>
+        errorBody("CONVERSATION_BUSY", "The agent is still working on this conversation. Wait for it to finish, then try again.", 409),
+      [`GET /mocks/${MOCK}/agent/conversations/${CID}`]: () => {
+        reads++;
+        return jsonResponse({ ...turn([action(A1, { status: "done", result: "Ran elsewhere" })], "done"), stopped: undefined });
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(api.impl));
+    renderWith(<AgentPanel mockId={MOCK} />);
+    await ask();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("still working on this conversation");
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    expect(await screen.findByTestId("action-status-done")).toHaveTextContent("Ran elsewhere");
+  });
 });
