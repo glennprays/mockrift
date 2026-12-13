@@ -7,8 +7,12 @@ Date: 2026-12-13. Public launch preparation on branch `chore/public-launch-prep`
 tidy, brand assets, README, release/GHCR/Pages workflows (ADR-0019) and the `site/` generator. The repository stays
 private and no tag was created.
 
-## Verification
-Recorded in the PR description for this branch.
+## Verification (2026-12-13, branch head)
+- Server: `./mvnw -q verify` EXIT 0; 28 test classes, 190 tests, 0 failures, 25 skipped (live agent tests without credentials).
+- Web: `check:api`, `check:contrast` (52 pairs), lint (0 errors, 13 warnings), typecheck, 101 tests in 17 files, build.
+- Site: `bun test` 11 pass; `bun run build` 10 pages, internal links ok. Browser checks at 1440 and 390 in both themes.
+- Workflows: actionlint clean; release version logic exercised on a scratch repository.
+- Screenshots from a throwaway stack (`mockrift-shots`, ports 28080/28081), removed with its volumes and image.
 
 ## Next action
 1. Confirm D-010 (naming) before the repository goes public.
