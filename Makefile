@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 
-.PHONY: up down logs ps test-server test-web golden agent-live
+.PHONY: up down logs ps test-server test-web golden agent-live site-build site-test site-serve
 
 up:
 	$(COMPOSE) up -d --build
@@ -23,6 +23,16 @@ test-web:
 
 golden:
 	./scripts/golden.sh
+
+# Website and docs (site/): build into _site/, test the generator, preview on http://localhost:4000
+site-build:
+	cd site && bun install --frozen-lockfile && bun run build
+
+site-test:
+	cd site && bun install --frozen-lockfile && bun test && bun run build
+
+site-serve:
+	cd site && bun install --frozen-lockfile && bun run serve
 
 # Manual, not CI: the agent against a real OpenAI-compatible provider. Needs Docker and
 # MOCKRIFT_AGENT_LIVE_BASE_URL, MOCKRIFT_AGENT_LIVE_API_KEY and MOCKRIFT_AGENT_LIVE_MODELS (comma-separated, first is

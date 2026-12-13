@@ -1,0 +1,101 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { build, loadDocs } from "./build";
+import { compileDoc, frontMatter } from "./src/docs";
+import { highlight, slugify } from "./src/html";
+import { checkLinks } from "./src/links";
+import { tokensCss } from "./src/tokens";
+import { pickTag } from "./src/version";
+
+const out = mkdtempSync(join(tmpdir(), "mockrift-site-"));
+afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+describe("build", () => {
+  const { pages } = build(out);
+
+  test("writes the landing page, every guide, the docs index, 404 and the search index", () => {
+    const docs = loadDocs();
+    expect(docs.map((d) => d.slug)).toEqual([
+      "introduction", "quick-start", "mocks-and-state", "scenarios-and-sessions", "webhooks", "ci-and-import", "agent-and-security",
+    ]);
+    for (const p of ["index.html", "404.html", "docs/index.html", ".nojekyll", "styles/tokens.css", "assets/img/og-image.png", "favicon.ico"]) {
+      expect(existsSync(join(out, p))).toBe(true);
+    }
+    for (const d of docs) expect(existsSync(join(out, "docs", d.slug, "index.html"))).toBe(true);
+    const index = JSON.parse(readFileSync(join(out, "assets/search-index.json"), "utf8"));
+    expect(index).toHaveLength(docs.length);
+    expect(index[0].text.length).toBeGreaterThan(200);
+    expect(pages).toContain("/docs/webhooks/");
+  });
+
+  test("self-hosts the fonts it references", () => {
+    const css = readFileSync(join(out, "styles/base.css"), "utf8");
+    for (const m of css.matchAll(/url\("\.\.\/(assets\/fonts\/[^"]+)"\)/g)) expect(existsSync(join(out, m[1]))).toBe(true);
+    expect(existsSync(join(out, "assets/fonts/OFL-IBM-Plex.txt"))).toBe(true);
+  });
+
+  test("uses the app's palette for both themes", () => {
+    const css = readFileSync(join(out, "styles/tokens.css"), "utf8");
+    expect(css).toContain("--mr-bg: #1c1c1c;");
+    expect(css).toContain("--mr-accent: #e8b84a;");
+    expect(css).toMatch(/\[data-theme="light"\][^}]*--mr-bg: #ffffff;/);
+  });
+
+  test("shows a dev version when there is no release tag, and the tag when there is one", () => {
+    expect(pickTag("")).toBeNull();
+    expect(pickTag("v0.2.0\nv0.1.0\n")).toBe("v0.2.0");
+    expect(pickTag("v1.0.0-rc.1\nv0.9.1\n")).toBe("v0.9.1");
+    const html = readFileSync(join(out, "index.html"), "utf8");
+    expect(html).toMatch(/v\d+\.\d+\.\d+(-dev)?/);
+  });
+
+  test("has no em dash in the published wording", () => {
+    for (const p of ["index.html", ...loadDocs().map((d) => `docs/${d.slug}/index.html`)]) {
+      expect(readFileSync(join(out, p), "utf8")).not.toContain("\u2014");
+    }
+  });
+});
+
+describe("link checker", () => {
+  test("reports a missing page and a missing fragment, and accepts good links", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mockrift-links-"));
+    try {
+      mkdirSync(join(dir, "docs/a"), { recursive: true });
+      writeFileSync(join(dir, "index.html"), '<a href="docs/a/">a</a><a href="docs/a/#here">h</a><a href="docs/b/">b</a><a href="#nope">n</a><a href="https://x.test/">x</a>');
+      writeFileSync(join(dir, "docs/a/index.html"), '<h2 id="here">x</h2><a href="../../">home</a>');
+      const broken = checkLinks(dir, ["/", "/docs/a/"]);
+      expect(broken.map((b) => `${b.page} ${b.href} ${b.reason}`)).toEqual(["/ docs/b/ target missing", '/ #nope no id "nope"']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("markdown", () => {
+  test("gives headings unique ids and collects h2/h3 for the table of contents", () => {
+    const doc = compileDoc("x", "---\ntitle: X\norder: 3\n---\n## Setup\n### Setup\n#### Deep\n");
+    expect(doc.headings).toEqual([{ depth: 2, text: "Setup", id: "setup" }, { depth: 3, text: "Setup", id: "setup-2" }]);
+    expect(doc.order).toBe(3);
+  });
+
+  test("refuses a page without a title", () => {
+    expect(() => compileDoc("x", "# no front matter")).toThrow("front matter needs a title");
+  });
+
+  test("reads front matter values that contain colons", () => {
+    expect(frontMatter("---\ndescription: a: b\n---\nbody").data.description).toBe("a: b");
+  });
+
+  test("escapes code, including inside highlighted tokens", () => {
+    expect(highlight('{"a": "<b>"}', "json")).toBe('{<span class="tk-k">&quot;a&quot;</span>: <span class="tk-s">&quot;&lt;b&gt;&quot;</span>}');
+    expect(highlight("<script>", "unknown")).toBe("&lt;script&gt;");
+    expect(slugify("Verify the `signature`!")).toBe("verify-the-signature");
+  });
+
+  test("generates light values for every color", () => {
+    const css = tokensCss({ color: { bg: { $value: "#000", $extensions: { mode: { light: "#fff" } } }, ink: { $value: "#eee" } }, font: {}, radius: {} });
+    expect(css).toContain(':root[data-theme="light"] {\n  color-scheme: light;\n  --mr-bg: #fff;\n  --mr-ink: #eee;');
+  });
+});
