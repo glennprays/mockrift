@@ -37,6 +37,8 @@ process across the three keeps maintenance small. The workflows need permissions
   tests and build as a `site` job.
 - **Dependencies.** Dependabot opens weekly grouped updates against `dev` for Maven, both npm projects, the Dockerfile
   and GitHub Actions.
+- **Pinned actions.** Every third-party action is pinned to a full commit SHA with its version as a comment, so a
+  moved or compromised tag cannot change what runs with write permissions. Dependabot updates the SHA and the comment.
 
 ## Alternatives considered
 
