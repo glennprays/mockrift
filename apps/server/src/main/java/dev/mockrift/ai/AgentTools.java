@@ -45,7 +45,8 @@ public class AgentTools {
               + "\"required\":[\"kind\",\"item\"],\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"endpoint\",\"resource\",\"scenario\"]},"
               + "\"id\":{\"type\":\"string\"},\"item\":{\"type\":\"object\"}}}}}}"),
       new Def("set_scenario_for_everyone", "Turn a scenario on or off for everyone", true, true,
-          "Turn a scenario of this mock on for everyone until a time, or off. Takes the scenario id or header value.",
+          "Turn a scenario of this mock on for everyone for some minutes (or until turned off), or off. scenario is its id, "
+              + "its slug (the header value, e.g. server-error) or its exact name.",
           "{\"type\":\"object\",\"required\":[\"scenario\",\"on\"],\"properties\":{\"scenario\":{\"type\":\"string\"},"
               + "\"on\":{\"type\":\"boolean\"},\"minutes\":{\"type\":\"integer\"}}}"),
       new Def("reset_session", "Reset a session's data", true, true,

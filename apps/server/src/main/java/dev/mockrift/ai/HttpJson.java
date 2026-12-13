@@ -44,6 +44,10 @@ final class HttpJson {
     if (status >= 300 && status < 400) {
       return new AiProviderException(ERROR, "The provider answered with a redirect, which Mockrift does not follow. Check its address.");
     }
+    if (status == 502 || status == 503) {
+      // Gateways answer 502/503 when the model behind them is overloaded or rate-limited upstream.
+      return new AiProviderException(ERROR, "The provider is unavailable or overloaded right now (HTTP " + status + "). Wait a moment and try again.");
+    }
     return new AiProviderException(ERROR, "The provider answered with an error (HTTP " + status + ").");
   }
 

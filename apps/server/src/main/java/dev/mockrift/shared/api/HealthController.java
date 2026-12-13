@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Liveness probe per docs/architecture/03-api-contracts.md:
+ * Public liveness probe (listed in contracts/management-openapi.yaml):
  * GET /api/v1/health -> 200 {"status":"UP"}
  */
 @RestController

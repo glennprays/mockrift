@@ -3,32 +3,33 @@
 Earlier session logs are in git history of this file; durable facts live in `CURRENT_STATE.md` and the ADRs.
 
 ## Session
-Date: 2026-12-13. AG-01 (agent end-to-end tests and AI error handling, ADR-0018, migration V19) merged into `dev` through [PR #44](https://github.com/glennprays/mockrift/pull/44) as `99c07b6`. `server`, `web` and `secrets` passed on the PR head and on the `dev` push ([run 49056772643](https://github.com/glennprays/mockrift/actions/runs/49056772643)). The branch `feat/agent-e2e-hardening` was deleted. Not promoted to `main`.
+Date: 2026-12-13. Public launch preparation on branch `chore/public-launch-prep` from `dev` (`dd8af24`): repository
+tidy, brand assets, README, release/GHCR/Pages workflows (ADR-0019) and the `site/` generator. The repository stays
+private and no tag was created.
 
-## Verification (AG-01)
-- `./mvnw -q verify` in `apps/server`, with `MOCKRIFT_*` and `POSTGRES_PASSWORD` unset: 25 classes, 165 tests, 0 failures, 1 skipped (`MockriftAgentLiveTests`, no credentials). Counted from fresh surefire reports only. `MockriftAgentTests` 24/24, `HttpJsonTests` 7/7, `ProviderAdapterTests` 10/10. The "APPLICATION FAILED TO START" text in the output comes from `SecretStartupTests`, which expects startup to fail.
-- V19 backfill was checked against synthetic legacy rows in a throwaway `postgres:18-alpine`: an old step that already had its result stays reported; a last step whose result was never written (call id reused) is marked owed; pending rows are untouched.
-- Web: `bun run check:api` clean, `bun run typecheck` clean, `bun run lint` 0 errors (13 warnings, unchanged), `bun run test -- tests/unit/agent-panel.test.tsx` 15/15. The full web suite and build were not rerun.
-- `make agent-live` was run without credentials: skipped. **No live model run.** The key pasted earlier in tool history is exposed; rotate it, then export `MOCKRIFT_AGENT_LIVE_BASE_URL`, `MOCKRIFT_AGENT_LIVE_API_KEY`, `MOCKRIFT_AGENT_LIVE_MODEL` and run `make agent-live`.
-
-## Workbench v2 verification before promotion
-- Server: full `./mvnw -q verify` EXIT 0 on the final branch. The 22 test classes in the source tree ran 145 tests with 0 failures (one opt-in test class from before was removed with the AI evaluation path); old surefire report files for deleted classes were ignored when counting.
-- Web: typecheck, lint (0 errors, 13 warnings), `check:api`, `check:contrast` (52 pairs), 98 tests in 17 files, production build: all pass (last run after the third visual pass).
-- `./scripts/golden.sh` (rewritten for v2) printed GOLDEN FLOW PASSED on a fresh Docker stack: template mock, 201 next to 402 by scenario, idempotent replay, signed webhook, restart while a change was due, CI API calls and session reset, no secret in logs.
-- CI now also runs `check:contrast`.
+## Verification (2026-12-13, branch head)
+- Server: `./mvnw -q verify` EXIT 0; 28 test classes, 190 tests, 0 failures, 25 skipped (live agent tests without credentials).
+- Web: `check:api`, `check:contrast` (52 pairs), lint (0 errors, 13 warnings), typecheck, 101 tests in 17 files, build.
+- Site: `bun test` 11 pass; `bun run build` 10 pages, internal links ok. Browser checks at 1440 and 390 in both themes.
+- Workflows: actionlint clean; release version logic exercised on a scratch repository.
+- Screenshots from a throwaway stack (`mockrift-shots`, ports 28080/28081), removed with its volumes and image.
 
 ## Next action
-0. AG-01: rotate the provider key that was pasted into tool history, then export `MOCKRIFT_AGENT_LIVE_BASE_URL`, `MOCKRIFT_AGENT_LIVE_API_KEY`, `MOCKRIFT_AGENT_LIVE_MODEL` and run `make agent-live`; record pass, fail or skipped and mark AG-01 DONE on a pass. V19 adds a column with a backfill; it is not destructive.
-1. Before deploying v2, verify that the database backup and matching master key (generated at `/data/secret.key` unless configured separately) are available for rollback. The owner confirmed the database backup before PR #41. V18 was tested on synthetic legacy data only. If rollback is needed, restore the backup and run the previous image.
-2. Checks the tests cannot give: the agent against a live model, and the Anthropic and Google adapters against the real services (written from public REST docs, never run). Needs a provider key.
-3. Activity at 390px stacks rows where the preview squeezes columns; decide whether to match the preview.
+1. D-010 closed by ADR-0020 (owner accepted the name after an informal check).
+2. Before deploying a new `main`, confirm a database backup and the matching master key (`/data/secret.key` unless
+   `MOCKRIFT_SECRET_KEY` is set). V18 is destructive; V19 adds one column and a backfill.
+3. Checks the tests cannot give: the Google adapter's native API against the real service (needs a Google key).
+4. Activity at 390px stacks rows where the design reference squeezes columns; decide whether to match it.
 "X is editing" presence is out of scope by owner decision (ADR-0015).
 
 ## Environment
-Homelab: Java 25 in `~/.local/jdk`, Bun in `~/.bun`; `export PATH=~/.local/jdk/bin:~/.bun/bin:$PATH`. Docker is needed for server tests and `make golden`. Run `./mvnw verify` alone: a second Maven run compiling into `target/` under a running suite causes false failures. `apps/server/src/main/resources/static` appears when the web build is copied in; delete it before committing.
+Needs JDK 25, Bun 1.4.2 and Docker (server tests use Testcontainers; `make golden` and screenshots use Compose). Run
+`./mvnw verify` alone: a second Maven run compiling into `target/` under a running suite causes false failures. Unset
+`MOCKRIFT_*` and `POSTGRES_PASSWORD` before running server tests. `apps/server/src/main/resources/static` appears when
+the web build is copied in; it is gitignored.
 
 ## Risks
 - V18 is destructive and irreversible.
 - A pending agent action expires when its conversation is read or decided, not by a background job; a turn is synchronous.
 - Webhook delivery is at-least-once; receivers must deduplicate on `Mockrift-Event-Id`.
-- V18 was exercised on a database with legacy data (see CURRENT_STATE); the old API token's secret was not captured, so its use on the new CI API was not tried.
+- The release and container workflows have not run yet (no `v*` tag); the first `release:minor` promotion exercises them.

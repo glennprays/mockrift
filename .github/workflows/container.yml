@@ -1,0 +1,198 @@
+name: Publish Container Image
+
+# Builds and pushes ghcr.io/glennprays/mockrift for the release tag that "Release (Create Tag)" just created, then
+# attaches build provenance, an SPDX SBOM and a Trivy report. Manual runs take an existing tag. (ADR-0019)
+on:
+  workflow_run:
+    workflows: ["Release (Create Tag)"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to (re)publish, for example v0.1.0
+        required: true
+
+concurrency:
+  group: container-${{ github.event.inputs.tag || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/glennprays/mockrift
+
+jobs:
+  publish:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write        # upload the SBOM to the GitHub Release
+      packages: write        # push to GHCR
+      attestations: write    # build provenance attestation
+      id-token: write        # signing for the attestation
+      security-events: write # Trivy SARIF upload
+    steps:
+      - name: Resolve release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            # the tag the release run created points at the commit it ran on; no tag means no release was cut
+            TAG=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/tags" \
+              --jq ".[] | select(.commit.sha == \"$RUN_SHA\") | .name" \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V -r | head -n 1 || true)
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No release tag on this commit; nothing to publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Not a release tag: $TAG"; exit 1
+          fi
+          HIGHEST=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/tags" --jq '.[].name' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V -r | head -n 1)
+          # only the highest release moves :latest, so republishing an old tag never rolls it back
+          [ "$TAG" = "$HIGHEST" ] && echo "latest=true" >> "$GITHUB_OUTPUT" || echo "latest=false" >> "$GITHUB_OUTPUT"
+          MINOR="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          HIGHEST_IN_MINOR=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/tags" --jq '.[].name' \
+            | grep -E "^${MINOR//./\\.}\.[0-9]+$" | sort -V -r | head -n 1)
+          [ "$TAG" = "$HIGHEST_IN_MINOR" ] && echo "minor=$MINOR" >> "$GITHUB_OUTPUT" || echo "minor=" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        if: steps.tag.outputs.skip == 'false'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Ensure the tag is on main
+        if: steps.tag.outputs.skip == 'false'
+        id: rev
+        run: |
+          git fetch -q origin main
+          git merge-base --is-ancestor HEAD origin/main || { echo "Tag is not on main"; exit 1; }
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "short=$(git rev-parse --short=7 HEAD)"
+            echo "created=$(git log -1 --format=%cI HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        if: steps.tag.outputs.skip == 'false'
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+
+      - name: Set up Docker Buildx
+        if: steps.tag.outputs.skip == 'false'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GHCR
+        if: steps.tag.outputs.skip == 'false'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push (linux/amd64, linux/arm64)
+        if: steps.tag.outputs.skip == 'false'
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+            ${{ steps.tag.outputs.minor != '' && format('{0}:{1}', env.IMAGE, steps.tag.outputs.minor) || '' }}
+            ${{ steps.tag.outputs.latest == 'true' && format('{0}:latest', env.IMAGE) || '' }}
+            ${{ env.IMAGE }}:sha-${{ steps.rev.outputs.short }}
+          labels: |
+            org.opencontainers.image.title=Mockrift
+            org.opencontainers.image.description=Self-hosted API simulation workbench
+            org.opencontainers.image.url=https://mockrift.glennprays.com
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.tag.outputs.tag }}
+            org.opencontainers.image.revision=${{ steps.rev.outputs.sha }}
+            org.opencontainers.image.created=${{ steps.rev.outputs.created }}
+            org.opencontainers.image.licenses=Apache-2.0
+
+      - name: Attest build provenance
+        if: steps.tag.outputs.skip == 'false'
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Generate SPDX SBOM
+        if: steps.tag.outputs.skip == 'false'
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: mockrift-${{ steps.tag.outputs.tag }}.spdx.json
+          upload-artifact: true
+          upload-release-assets: false
+
+      - name: Attach SBOM to the GitHub Release
+        if: steps.tag.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: gh release upload "$TAG" "mockrift-$TAG.spdx.json" --clobber
+
+      # The image is already pushed under its release tag, so the scan reports rather than blocks (ADR-0019).
+      - name: Scan image with Trivy
+        if: steps.tag.outputs.skip == 'false'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: sarif
+          output: trivy.sarif
+          exit-code: '0'
+
+      # Code scanning needs a public repository (or GitHub Advanced Security); the table below always shows the result.
+      - name: Upload Trivy results to code scanning
+        if: steps.tag.outputs.skip == 'false'
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-image
+
+      - name: Keep the Trivy report
+        if: steps.tag.outputs.skip == 'false'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-${{ steps.tag.outputs.tag }}
+          path: trivy.sarif
+
+      - name: Trivy summary
+        if: steps.tag.outputs.skip == 'false'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: table
+          exit-code: '0'
+          skip-setup-trivy: true

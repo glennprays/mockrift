@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in Mockrift does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go to a private advisory, not here: https://github.com/glennprays/mockrift/security/advisories/new
+        Remove tokens, passwords, keys and real customer data from everything you paste.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag (for example `v0.1.0`) or commit SHA.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Docker Compose with the GHCR image
+        - Docker Compose built from source (make up)
+        - From source (spring-boot:run + bun dev)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the problem. curl commands or an exported mock help most.
+      placeholder: |
+        1. Create a mock from the Payment transfer template
+        2. curl -X POST http://localhost:8081/s/payments/transfers -H 'Mockrift-Session: t1' ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include the HTTP status, response body and relevant server log lines.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser (for UI bugs), Docker version, anything unusual in your .env (values removed).

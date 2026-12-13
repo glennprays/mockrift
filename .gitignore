@@ -23,3 +23,10 @@ Thumbs.db
 # Local data volume (generated master key)
 /data/
 apps/server/data/
+
+# Web build copied into the server jar (never commit)
+apps/server/src/main/resources/static/
+
+# Site build output
+_site/
+site/node_modules/

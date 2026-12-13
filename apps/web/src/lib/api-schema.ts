@@ -1624,7 +1624,7 @@ export interface components {
                 "application/json": components["schemas"]["ApiErrorBody"];
             };
         };
-        /** @description Sandbox or revision not found */
+        /** @description Mock, item or revision not found */
         NotFound: {
             headers: {
                 [name: string]: unknown;

@@ -16,6 +16,14 @@
   <version>0.1.0-SNAPSHOT</version>
   <name>mockrift-server</name>
   <description>Mockrift management API, UI host and embedded mock listener</description>
+  <url>https://mockrift.glennprays.com</url>
+
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+    </license>
+  </licenses>
 
   <properties>
     <java.version>25</java.version>
@@ -101,7 +109,7 @@
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>
-      <version>1.84</version>
+      <version>1.87</version>
     </dependency>
     <dependency>
       <groupId>org.postgresql</groupId>

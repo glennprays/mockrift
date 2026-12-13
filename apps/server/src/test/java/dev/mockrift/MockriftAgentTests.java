@@ -453,6 +453,27 @@ class MockriftAgentTests {
     assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_events WHERE mock_id = ?::uuid AND event_type = 'payout.test'", Long.class, payout.id())).isEqualTo(1);
   }
 
+  /** Found live: models name a scenario by its display name. That works; an unknown name never reaches an approval card. */
+  @Test
+  void aScenarioCanBeNamedByItsNameAndAnUnknownOneIsRefusedBeforeApproval() throws Exception {
+    Mock m = mock("crud-resource", "Agent scenario names");
+    String conv = conversation(m);
+    List<String[]> calls = new java.util.ArrayList<>();
+    calls.add(new String[] {"call_n" + counter.incrementAndGet(), "set_scenario_for_everyone", "{\"scenario\":\"server ERROR\",\"on\":true,\"minutes\":5}"});
+    calls.add(new String[] {"call_x" + counter.incrementAndGet(), "set_scenario_for_everyone", "{\"scenario\":\"Payment Outage\",\"on\":true}"});
+    replies.add(completion("", calls));
+    JsonNode turn = json(say(m, conv, "turn on the error scenario"));
+    assertThat(turn.get("pending")).as("only the scenario that exists becomes a card").hasSize(1);
+    assertThat(turn.get("pending").get(0).get("summary").asText()).contains("Server error").contains("for 5 minutes");
+    assertThat(toolResults(conv, "not run: this mock has no scenario called Payment Outage; use one of: server-error (Server error)")).isEqualTo(1);
+
+    replies.add(answer("It is on."));
+    assertThat(decide(turn.get("pending").get(0).get("id").asText(), true).statusCode()).isEqualTo(200);
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM mock_scenario_activations WHERE mock_id = ?::uuid AND ended_at IS NULL", Long.class, m.id()))
+        .as("the scenario named by its display name was turned on").isEqualTo(1);
+    assertThat(jdbc.queryForObject("SELECT status FROM agent_pending_actions WHERE conversation_id = ?::uuid", String.class, conv)).isEqualTo("done");
+  }
+
   @Test
   void anExpiredActionCannotBeDecided() throws Exception {
     Mock m = mock("crud-resource", "Agent expire");

@@ -1,88 +1,163 @@
-# Mockrift — AI-assisted API simulation and integration testing
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./img/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./img/logo-light.svg">
+    <img src="./img/logo-light.svg" alt="mockrift" width="240">
+  </picture>
+</p>
+<p align="center">Self-hosted API simulation workbench: stateful resources, header-scoped scenarios, signed webhooks, and an approval-gated agent.</p>
+<p align="center">
+  <a href="https://mockrift.glennprays.com/"><img src="https://img.shields.io/badge/website-mockrift.glennprays.com-1c1c1c?labelColor=e8b84a" alt="Website"></a>
+  <a href="https://mockrift.glennprays.com/docs/"><img src="https://img.shields.io/badge/docs-read-1c1c1c?labelColor=e8b84a" alt="Documentation"></a>
+  <a href="https://github.com/glennprays/mockrift/actions/workflows/ci.yml"><img src="https://github.com/glennprays/mockrift/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/glennprays/mockrift/releases/latest"><img src="https://img.shields.io/github/v/release/glennprays/mockrift?label=release&color=1c1c1c&labelColor=e8b84a" alt="Latest release"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1c1c1c?labelColor=e8b84a" alt="License: Apache-2.0"></a>
+</p>
+<p align="center">
+  <a href="https://mockrift.glennprays.com/">Website</a> ·
+  <a href="https://mockrift.glennprays.com/docs/">Documentation</a> ·
+  <a href="https://mockrift.glennprays.com/docs/quick-start/">Quick start</a> ·
+  <a href="https://github.com/glennprays/mockrift/pkgs/container/mockrift">Container image</a> ·
+  <a href="./contracts/management-openapi.yaml">OpenAPI contract</a>
+</p>
 
-**Product:** Mockrift — *Simulate the unexpected.*  
-**Status:** Workbench v2 (brief v2): open a tab, write what the provider answers, Send, Save, and it is live. Planning docs under `docs/`.  
-**Target:** Open-source, self-hosted, AI-assisted API simulation and integration testing platform.  
-**Stack:** Java 25 / Spring Boot 4.1.2 + embedded WireMock 3.13.2 + Spring AI 2.0.2, PostgreSQL; React/TypeScript/Vite + Bun; single application image + separate PostgreSQL.  
-**Delivery:** Modular monolith, monorepo, development-first Docker Compose.
+Mockrift stands in for the third-party APIs your backend depends on when their sandboxes are flaky, rate-limited, or
+cannot produce the failure you need to test. You write what the provider answers, press Save, and the mock is live:
+records move through states over time, signed webhooks go out, and one test can ask for a 402 without changing what
+any other test sees. It runs as one Docker image next to PostgreSQL, and each test keeps its own data through the
+`Mockrift-Session` header.
 
-## Getting started (one command)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./img/screenshot-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="./img/screenshot-light.png">
+  <img src="./img/screenshot-light.png" alt="The Mockrift workbench: the Create transfer endpoint of the Payments mock with its 201 and 402 responses, the result of a Send showing a PROCESSING transfer, and live traffic including a 402 from the insufficient-balance scenario.">
+</picture>
 
-Prerequisites: Docker, Make. Ports 8080 (app + UI) and 8081 (mock listener) must be free on loopback.
+## Features
 
-```bash
-cp .env.example .env          # then set POSTGRES_PASSWORD and MOCKRIFT_ADMIN_TOKEN (openssl rand -hex 32)
-make up                       # builds the image and starts postgres + mockrift
+- **Save is live.** There is no draft or publish step. Save validates the item, compiles a full snapshot of the mock
+  and stores it as a revision in one transaction. A save that does not compile changes nothing.
+- **Stateful resources.** Endpoints create, read, update and delete records. State changes fire after a delay, on a
+  call, or from a scenario, and survive restarts. Responses use `{{record.field}}`, `{{records}}` and request values.
+  Idempotency keys replay the first answer.
+- **Scenarios for one call or for everyone.** `Mockrift-Scenario: insufficient-balance` changes only that call.
+  Turning a scenario on for everyone changes every call for 15 minutes, an hour, or until someone turns it off.
+  Patterns such as "every 3rd call" are counted per session, so runs repeat.
+- **Signed webhooks, at least once.** Events are signed with HMAC-SHA256 and carry a stable `Mockrift-Event-Id`.
+  Failed deliveries retry with backoff. Hosts are default-deny and redirects are never followed.
+- **Isolated test sessions and a CI API.** Records belong to the `Mockrift-Session` value. Pipelines reset a session,
+  read records and calls, and wait for a webhook at `/api/v1/mocks/by-slug/{slug}/sessions/{key}/...`.
+- **Import and export.** OpenAPI 3 and Postman v2.1 in, both out. Four templates to start from: Payment transfer,
+  Payout with webhook, KYC check and CRUD resource.
+- **An agent that asks first (optional).** Connect an OpenAI-compatible, OpenAI, Anthropic or Google model. The agent
+  reads a mock and proposes changes as unsaved tabs; turning on a scenario, resetting a session or sending a test call
+  waits for your Allow. Everything else works without a model.
+
+## How it works
+
+```mermaid
+flowchart LR
+  client["Browser or CI"] --> control["Control plane :8080<br/>UI, /api/v1, sign-in, revisions, agent"]
+  app["Your app under test"] --> listener["Mock listener :8081<br/>/s/{slug}/... only, /__admin blocked"]
+  control --> db[("PostgreSQL<br/>snapshots, records, sessions, outbox")]
+  listener --> db
+  db --> worker["Webhook worker<br/>allowlisted hosts, signed, retried"]
+  worker --> receiver["Your webhook receiver"]
+  control -.-> ai["Model provider (optional)"]
 ```
 
-Then:
+The listener answers from the saved snapshot and the records in PostgreSQL. A call's state change, call log entry and
+webhook event commit together. No model is called while serving a mock.
 
-- UI: <http://localhost:8080> (sign in with the team password; with none set, the workbench opens directly)
-- App health: `curl http://localhost:8080/api/v1/health` → `{"status":"UP"}`
-- Deep health (includes DB): `curl http://localhost:8080/actuator/health` → contains `"db":{"status":"UP"}`
-- Mock listener: `curl http://localhost:8081/s/__health` → `{"listener":"mockrift"}` (unknown paths 404)
-- The mock listener serves only `/s/...`; WireMock's `/__admin` API is disabled (every `/__admin` route answers 401) and no request journal is kept.
-- Agent (optional): open **Settings** (<http://localhost:8080/settings>), add a provider (OpenAI-compatible, OpenAI, Anthropic or Google) with your own key and pick a model. Keys are encrypted with a server key that is generated on first start and kept in the data volume (ADR-0012); they are never shown again. The agent reads a mock and proposes changes as unsaved tabs; runtime actions wait for your approval (ADR-0016). Everything else works without a provider.
-- Teardown (keeps the data volume): `make down`
+## Quick start
 
-Ports bind to `127.0.0.1` only. The container binds `0.0.0.0` internally, so `MOCKRIFT_ADMIN_TOKEN` is **required** for `make up`: with it blank the server refuses to start. `curl` calls to `/api/v1/...` (except `/api/v1/health`) need `-H "Authorization: Bearer $MOCKRIFT_ADMIN_TOKEN"`. To expose ports beyond loopback (not recommended), edit the `ports:` mappings in `compose.yaml`; the app logs a WARN on non-loopback binds (ADR-0005).
-
-## Limits
-
-- Management access is a team password with a display name (httpOnly session cookie, CSRF protection), API tokens for CI (shown once, stored hashed) and an optional admin token (ADR-0011). A tokenless, passwordless start is allowed only on loopback. `GET /api/v1/health` and `GET /actuator/health` are public.
-- The mock listener (port 8081) is a separate data plane. A mock can require an access key (`Mockrift-Key`, off by default); network access is limited by whoever runs the server. WireMock's `/__admin` API is unconditionally rejected with 401.
-- Callback delivery is default-deny (`MOCKRIFT_CALLBACKS_ALLOWED_HOSTS`), at-least-once (receivers must deduplicate), does not follow redirects, and checks the address actually dialed.
-- AI base-URL validation is resolve-then-connect, leaving a DNS-rebinding window. Model listing, URL import and webhook delivery do not follow redirects.
-- Call-log headers are redacted (Authorization, Cookie, Idempotency-Key and the access key never reach the log) and bodies are capped at 16 KiB; calls and state changes older than `MOCKRIFT_REQUEST_LOG_RETENTION` (default 7d) are purged in bounded batches.
-- Management API requests are capped at 5 MiB (`MOCKRIFT_MAX_BODY_BYTES`; oversized bodies get 413 `PAYLOAD_TOO_LARGE`) and mock-listener requests with a declared Content-Length at 1 MiB (`MOCKRIFT_LISTENER_MAX_BODY_BYTES`); chunked mock-listener requests without a Content-Length are not pre-checked.
-- There is no publish step: Save is live. Every save is a revision with a full snapshot, compiled in the same transaction; a save that cannot compile changes nothing.
-- Public/hosted multi-tenant deployment is not supported.
-- `make golden` is a local-only smoke test (it uses a fixed non-secret token); it is not run in CI.
-- The CI API addresses a mock by its address: `/api/v1/mocks/by-slug/{slug}/sessions/{key}/{reset,records,calls,deliveries/wait}` and `/export?format=postman|openapi`. Send `Authorization: Bearer <token>`.
-
-## Local development without Docker
-
-Prerequisites: JDK 25, Bun 1.4, a local PostgreSQL on `localhost:5432` (or Docker for postgres only).
+You need Docker with Compose v2, and ports 8080 and 8081 free on `127.0.0.1`.
 
 ```bash
-# terminal 1 — UI dev server (proxies /api to :8080)
-cd apps/web && bun install && bun run dev
-
-# terminal 2 — server
-cd apps/server && ./mvnw spring-boot:run
+git clone https://github.com/glennprays/mockrift.git && cd mockrift
+cp .env.example .env
+# set POSTGRES_PASSWORD and MOCKRIFT_ADMIN_TOKEN (openssl rand -hex 32) in .env
+make up
+curl -s http://localhost:8080/api/v1/health    # {"status":"UP"}
+curl -s http://localhost:8081/s/__health       # {"listener":"mockrift"}
 ```
 
-## Verification
+`make up` builds the image from source. To run a published image, replace the `build:` block of the `mockrift` service
+in `compose.yaml` with `image: ghcr.io/glennprays/mockrift:<version>` and run `docker compose up -d`.
 
-`.github/workflows/ci.yml` runs the server, web and secret-scan gates on pull requests and on `dev`/`main` pushes. The equivalent local commands:
+Open <http://localhost:8080>, choose **Start from a template**, pick **Payment transfer**, then call it:
 
 ```bash
-make test-server   # server suite incl. Testcontainers PostgreSQL
-make test-web      # API contract check + contrast check + lint + typecheck + vitest + production build
+MOCK=http://localhost:8081/s/payments
+curl -s -X POST $MOCK/transfers -H 'Mockrift-Session: demo' -H 'Content-Type: application/json' -d '{"amount":"150000"}'
+# 201 {"status":"PROCESSING","transferId":"rec_..."}
+curl -s -X POST $MOCK/transfers -H 'Mockrift-Session: demo' -H 'Mockrift-Scenario: insufficient-balance' \
+  -H 'Content-Type: application/json' -d '{"amount":"150000"}'
+# 402 {"error":"insufficient_balance",...}
+sleep 10; curl -s $MOCK/transfers/<transferId> -H 'Mockrift-Session: demo'
+# 200 {"status":"SUCCESS",...}
 ```
 
-`make golden` (end-to-end Docker smoke) remains local-only and is not run in CI.
+The full walkthrough, including receiving the signed webhook, is in the
+[quick start](https://mockrift.glennprays.com/docs/quick-start/).
 
-## Start here (human or OMP agent)
-1. Read `AGENTS.md`, `.agent/PROJECT_MEMORY.md`, and `.agent/CURRENT_STATE.md` **before making any edits**.
-2. Read `docs/product/01-product-brief.md`, `docs/product/02-mvp-requirements.md`, `docs/architecture/01-system-design.md`, and `docs/delivery/01-phased-roadmap.md`.
-3. Read `docs/engineering/01-git-and-branching.md` and `docs/engineering/02-quality-and-coding.md`.
-4. Resolve blocking decisions in `docs/decisions/OPEN_DECISIONS.md`; do not quietly invent final product choices.
-5. Work on a small feature branch from `dev`; write tests; commit each coherent increment using Conventional Commits; open a PR into `dev`.
-6. Update `.agent/CURRENT_STATE.md`, `.agent/TASKS.md`, and `.agent/SESSION_HANDOFF.md` at the end of **every** session.
+## Security and known limits
 
-## Included documents (this repo)
-- Product: problem, audience, workflow, prioritized MVP, acceptance criteria, AI behavior — `docs/product/`.
-- Architecture: control/data planes, design boundaries, persistence and event model, API contracts, security, edge cases, observability, deployment — `docs/architecture/`.
-- Design: visual tokens, layout, interaction, accessibility and no-slop standards — `docs/design/`.
-- Delivery: phases, dependencies, gates, decision records, release checklist — `docs/delivery/`.
-- Decisions: ADRs and open decisions — `docs/decisions/`.
-- Contracts: management API OpenAPI and scenario schema — `contracts/`.
-- Agent memory: stable policy, context entry points, ADRs, handoff and task ledgers — `.agent/`, `AGENTS.md`, `docs/agents/`.
-- Git: Conventional Commits, incremental commits, main/dev promotion, PR workflows — `docs/engineering/`.
+- Compose publishes both ports on `127.0.0.1`. A server bound beyond loopback refuses to start without a team password
+  or an admin token.
+- Management access is a team password (httpOnly session cookie, CSRF protection, rate-limited sign-in), hashed API
+  tokens for CI, and an optional admin token. `GET /api/v1/health` and `/actuator/health` are public.
+- The mock listener serves only `/s/...`. WireMock's `/__admin` API answers 401. A mock can require an access key.
+- Webhook delivery is default-deny (`MOCKRIFT_CALLBACKS_ALLOWED_HOSTS`), at least once (receivers deduplicate on
+  `Mockrift-Event-Id`), never follows redirects, and checks the address actually dialed.
+- Provider keys and signing secrets are encrypted with a master key generated at `/data/secret.key`. Back it up with
+  the database.
+- AI base-URL validation is resolve-then-connect, which leaves a DNS-rebinding window.
+- Management requests are capped at 5 MiB, listener requests with a Content-Length at 1 MiB. Chunked listener requests
+  without a Content-Length are not pre-checked. Call-log headers are redacted and bodies capped at 16 KiB.
+- The Google adapter's native API has not been checked against the live service; Gemini models work through the
+  OpenAI-compatible path.
+- Mockrift is a self-hosted team tool. Public, multi-tenant hosting is not supported.
 
-## Scope guardrails
-Do **not** build a generic workflow automation engine, hosted multi-tenancy, a node-canvas editor, a custom LLM runtime, GraphQL/gRPC, or enterprise SSO during MVP. Do not claim exact-once delivery. Do not call an LLM in the HTTP mock serving path. Do not expose callback-to-arbitrary-URL behavior on a public deployment.
+Report vulnerabilities privately; see [SECURITY.md](./SECURITY.md).
 
-## Definition of an MVP demo
-Start from the **Payment transfer** template (or press New, type `POST /transfers`, write a response, Send, Save into a new mock); call it with `Mockrift-Session: my-test`; get a 201 PROCESSING record; watch it become SUCCESS after 10 seconds; receive a signed webhook with a stable event id; add `Mockrift-Scenario: insufficient-balance` to one call and get the 402 while an unmodified call gets 201; see everything in Traffic; reset the session from CI; survive a controlled restart with persisted state changes and webhooks. Tests prove the behavior (`make golden` runs it end to end).
+## Documentation
+
+- [Introduction](https://mockrift.glennprays.com/docs/introduction/): how a call flows and what is out of scope
+- [Quick start](https://mockrift.glennprays.com/docs/quick-start/)
+- [Mocks and state](https://mockrift.glennprays.com/docs/mocks-and-state/): endpoints, templates, resources, Save
+- [Scenarios and sessions](https://mockrift.glennprays.com/docs/scenarios-and-sessions/)
+- [Webhooks](https://mockrift.glennprays.com/docs/webhooks/): signatures, retries, the allowlist
+- [CI and import](https://mockrift.glennprays.com/docs/ci-and-import/): the CI API, tokens, OpenAPI and Postman
+- [Agent and security](https://mockrift.glennprays.com/docs/agent-and-security/): providers, approvals, backups
+
+The site is built from [`site/`](./site) and deployed by [`pages.yml`](./.github/workflows/pages.yml). Preview it with
+`make site-serve` (http://localhost:4000). Design and architecture records live in [`docs/`](./docs).
+
+## Build from source
+
+Requires JDK 25, Bun 1.4.2 and Docker (server tests start PostgreSQL 18 with Testcontainers).
+
+```bash
+make test-server   # ./mvnw -q verify
+make test-web      # contract check, contrast check, lint, typecheck, tests, production build
+make site-test     # site generator tests, build and link check
+make golden        # end-to-end flow on a throwaway Docker stack (local only)
+```
+
+For a development loop with hot reload, run `bun run dev` in `apps/web` and `./mvnw spring-boot:run` in `apps/server`;
+see [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup, checks and the pull request process, and
+[CHANGELOG.md](./CHANGELOG.md) for what changed in each release.
+
+## License
+
+Apache-2.0. See [LICENSE](./LICENSE).
+
+<sub>More tools by the same author: [whatsapp-gateway](https://github.com/glennprays/whatsapp-gateway)
+(<a href="https://waga.glennprays.com/">waga.glennprays.com</a>) ·
+[dbeasebackup](https://github.com/glennprays/dbeasebackup)
+(<a href="https://dbease.glennprays.com/">dbease.glennprays.com</a>)</sub>
