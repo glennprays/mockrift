@@ -3,7 +3,7 @@
 Earlier session logs are in git history of this file; durable facts live in `CURRENT_STATE.md` and the ADRs.
 
 ## Session
-Date: 2026-12-12 (later). AG-01 on branch `feat/agent-e2e-hardening` from `dev` (`8ea77e4`): agent end-to-end tests and AI error handling (ADR-0018, migration V19). Not pushed; no PR yet.
+Date: 2026-12-13. AG-01 (agent end-to-end tests and AI error handling, ADR-0018, migration V19) merged into `dev` through [PR #44](https://github.com/glennprays/mockrift/pull/44) as `99c07b6`. `server`, `web` and `secrets` passed on the PR head and on the `dev` push ([run 49056772643](https://github.com/glennprays/mockrift/actions/runs/49056772643)). The branch `feat/agent-e2e-hardening` was deleted. Not promoted to `main`.
 
 ## Verification (AG-01)
 - `./mvnw -q verify` in `apps/server`, with `MOCKRIFT_*` and `POSTGRES_PASSWORD` unset: 25 classes, 165 tests, 0 failures, 1 skipped (`MockriftAgentLiveTests`, no credentials). Counted from fresh surefire reports only. `MockriftAgentTests` 24/24, `HttpJsonTests` 7/7, `ProviderAdapterTests` 10/10. The "APPLICATION FAILED TO START" text in the output comes from `SecretStartupTests`, which expects startup to fail.
@@ -18,7 +18,7 @@ Date: 2026-12-12 (later). AG-01 on branch `feat/agent-e2e-hardening` from `dev` 
 - CI now also runs `check:contrast`.
 
 ## Next action
-0. AG-01: rotate the provider key, run `make agent-live`, push the branch and open a PR into `dev` with the evidence above. V19 adds a column with a backfill; it is not destructive.
+0. AG-01: rotate the provider key that was pasted into tool history, then export `MOCKRIFT_AGENT_LIVE_BASE_URL`, `MOCKRIFT_AGENT_LIVE_API_KEY`, `MOCKRIFT_AGENT_LIVE_MODEL` and run `make agent-live`; record pass, fail or skipped and mark AG-01 DONE on a pass. V19 adds a column with a backfill; it is not destructive.
 1. Before deploying v2, verify that the database backup and matching master key (generated at `/data/secret.key` unless configured separately) are available for rollback. The owner confirmed the database backup before PR #41. V18 was tested on synthetic legacy data only. If rollback is needed, restore the backup and run the previous image.
 2. Checks the tests cannot give: the agent against a live model, and the Anthropic and Google adapters against the real services (written from public REST docs, never run). Needs a provider key.
 3. Activity at 390px stacks rows where the preview squeezes columns; decide whether to match the preview.
