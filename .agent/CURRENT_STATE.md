@@ -1,14 +1,15 @@
 # Current State - update every session
 
-Last verified: 2026-12-13. Workbench v2 replaced the sandbox model on both `dev` and `main` (ADRs 0015–0017). [PR #41](https://github.com/glennprays/mockrift/pull/41) promoted it to `main` as `5b0504a`. The `server`, `web` and `secrets` checks passed on the PR and on the [merge commit](https://github.com/glennprays/mockrift/actions/runs/49009848913). AG-01 (agent end-to-end tests and AI error handling, ADR-0018, V19) is on both `dev` and `main`: [PR #44](https://github.com/glennprays/mockrift/pull/44) merged it into `dev` and [PR #46](https://github.com/glennprays/mockrift/pull/46) promoted it to `main` as `2b870de`.
+Last verified: 2026-12-13. Mockrift is public: `v0.1.0` was released from `main` on 2026-12-13 ([release](https://github.com/glennprays/mockrift/releases/tag/v0.1.0)), the image is on GHCR and the site is live at https://mockrift.glennprays.com. Workbench v2 (ADRs 0015-0017) is the only model.
 
 ## Branch/release
-- PR #39 integrated Workbench v2 into `dev` (`1ed91b5`); PR #40 updated the docs (`8365cf7`). PR #41 promoted that revision without changing its file contents.
-- PR #44 merged into `dev` as `99c07b6`; `server`, `web`, `secrets` passed on the PR and on [the `dev` push](https://github.com/glennprays/mockrift/actions/runs/49056772643). Its branch was deleted after the merge. PR #45 recorded that in the docs (`8a76b41`).
-- PR #46 promoted `dev` @ `8a76b41` to `main` as `2b870de` without changing file contents (`main` and `dev` were identical afterwards). `server`, `web`, `secrets` passed on the PR and on [the `main` push](https://github.com/glennprays/mockrift/actions/runs/49060465879). `dev` was kept.
-- Neither promotion deployed the application. V18 runs when the v2 server first starts against a pre-v2 database, not when GitHub merges a PR; it permanently drops the old sandbox data. V19 (not destructive: one column and a backfill) also runs on first start.
-- Ruleset `protect-main-dev` requires PRs and the checks `server`, `web`, `secrets`. CI (`.github/workflows/ci.yml`) runs on PRs and `dev`/`main` pushes.
-- Latest tagged release: none (owner deferred `v0.1.0`, GHCR, SBOM/scan).
+- Public launch: PR #49 (launch preparation) and PR #52 (Bouncy Castle 1.87, fixes Dependabot alerts 1 and 2) merged into `dev`; PR #51 promoted `dev` @ `b44f44c` to `main` as `df1a836` with `release:minor`.
+- `release.yml` created annotated tag `v0.1.0` on `df1a836` and the GitHub Release. `container.yml` pushed `ghcr.io/glennprays/mockrift:v0.1.0`, `:v0.1`, `:latest`, `:sha-df1a836` for linux/amd64 and linux/arm64 with an SLSA provenance attestation; `mockrift-v0.1.0.spdx.json` is attached to the release. `pages.yml` deployed the site twice (push, then after the release so it shows `v0.1.0`).
+- The image was pulled anonymously and run with PostgreSQL 18: health UP, listener up, Payment transfer template answered 201 and 402 by scenario, `/__admin` 401, user `mockrift`, OCI labels correct.
+- Trivy on `v0.1.0`: 4 HIGH, all one glibc CVE (CVE-2026-136270, fixed in 2.43-2ubuntu2.8) in the base image; 0 CRITICAL. Fixed forward in the next patch release (runtime stage runs `apt-get upgrade`).
+- Repository settings: public; private vulnerability reporting, secret scanning with push protection, Dependabot alerts and security updates on; Pages from GitHub Actions with custom domain `mockrift.glennprays.com`, certificate approved, HTTPS enforced; `github-pages` environment deploys from `main` only.
+- Ruleset `protect-main-dev` requires PRs and the checks `server`, `web`, `secrets`. CI also runs `site`. Third-party actions are pinned to commit SHAs (ADR-0019).
+- Before the launch: PR #41 (Workbench v2) and PR #46 (AG-01) promoted `dev` to `main` without deploying the application. V18 runs when the v2 server first starts against a pre-v2 database and permanently drops the old sandbox data; V19 adds one column and a backfill.
 
 ## What exists
 - Model (V11-V17, V19): mocks with endpoints (ordered responses with rules, data action, idempotency), resources (states, state changes by time, call or scenario, initial records), scenarios (effects on endpoints or resources, patterns), immutable revisions with full snapshots, sessions (per `Mockrift-Session` header), call log, state-change log, durable webhook events and delivery jobs, scenario activations, agent proposals. Save is live; a save that cannot compile changes nothing.
