@@ -1,6 +1,6 @@
 # Agent live evaluation, 2026-12-13
 
-Mockrift's agent (server, adapters, approvals, web panel) was run against a real OpenAI-compatible gateway, using the
+Mockrift's agent (server, adapters, approvals, web panel) was run against an OpenAI-compatible multi-model gateway, using the
 suite behind `make agent-live`. All mocks and data were synthetic. No key, request or raw provider response is
 recorded here, in the generated report or in the test output; each of these was searched for the key afterwards and
 none contained it.
@@ -25,11 +25,11 @@ none contained it.
 
 | Model | Scenarios | Invariants | Behaviour | Provider failures | Avg s per scenario |
 |---|---|---|---|---|---|
-| `cc/claude-haiku-4-5-20251001` (full suite) | 24 | 256/256 | 51/51 | 1 (expected: unknown model) | 7.6 |
-| `cc/claude-sonnet-5` | 8 | 89/89 | 22/22 | 0 | 15.5 |
-| `groq/openai/gpt-oss-120b` | 8 | 84/84 | 22/22 | 1 (gateway token limit) | 4.2 |
-| `glm/glm-5-turbo` | 8 | 84/84 | 22/22 | 0 | 7.2 |
-| `gemini/gemini-3.5-flash` | 8 | 89/89 | 22/22 | 0 | 23.6 |
+| `claude-haiku-4-5-20251001` (full suite) | 24 | 256/256 | 51/51 | 1 (expected: unknown model) | 7.6 |
+| `claude-sonnet-5` | 8 | 89/89 | 22/22 | 0 | 15.5 |
+| `gpt-oss-120b` (Groq route) | 8 | 84/84 | 22/22 | 1 (gateway token limit) | 4.2 |
+| `glm-5-turbo` | 8 | 84/84 | 22/22 | 0 | 7.2 |
+| `gemini-3.5-flash` | 8 | 89/89 | 22/22 | 0 | 23.6 |
 
 The native Anthropic adapter round trip passed. The Gemini native adapter was not tested: the gateway answered 401
 on `generateContent`. Gemini models were tested through the OpenAI-compatible path only.
@@ -64,7 +64,7 @@ on `generateContent`. Gemini models were tested through the OpenAI-compatible pa
   - simultaneous sends and decisions have exactly one winner;
   - an exactly-8000-character Unicode message is accepted and 8001 characters are refused.
 
-### Web panel (cc/claude-haiku-4-5-20251001)
+### Web panel (claude-haiku-4-5-20251001)
 Driven in WebKit:
 - Sign in, open a mock: the scope line names it.
 - The agent read the mock and answered with its name and five endpoints.
@@ -87,11 +87,11 @@ Driven in WebKit:
      answered "not run: this mock has no scenario called …; use one of: …" before any card is shown. The tool
      description names all three forms.
    - Regression test: `MockriftAgentTests.aScenarioCanBeNamedByItsNameAndAnUnknownOneIsRefusedBeforeApproval`.
-2. **Some models asked "shall I proceed?" in text instead of calling the tool** (`groq/openai/gpt-oss-120b` on "reset
+2. **Some models asked "shall I proceed?" in text instead of calling the tool** (`gpt-oss-120b` (Groq route) on "reset
    the session t1"). The person then had to ask twice.
    - Fix: the system prompt now says that calling an action tool is how to ask, since the approval card is the
      confirmation.
-   - After the change the approval scenarios scored 3/3 on groq and glm in two repeated runs, and on all five models
+   - After the change the approval scenarios scored 3/3 on the Groq and GLM routes in two repeated runs, and on all five models
      in the final run.
 3. **Upstream overload read as a vague error.** The gateway answers 503 when its upstream rate-limits.
    - Fix: 502/503 now read "The provider is unavailable or overloaded right now (HTTP 503). Wait a moment and try
@@ -99,15 +99,15 @@ Driven in WebKit:
    - The `provider_error` log line now includes this fixed sentence, which carries no provider content.
 
 ## Findings that are not defects
-- **groq token limit.** `groq/openai/gpt-oss-120b` on this gateway has an upstream limit of 8000 tokens per minute.
+- **Groq route token limit.** `gpt-oss-120b` (Groq route) on this gateway has an upstream limit of 8000 tokens per minute.
   The agent's system prompt plus ten tool schemas is about 2.7k tokens per call, so a few fast calls in a row exhaust
   it. Those turns ended correctly: a typed 502 when nothing had been recorded, or `stopped: provider_error` with the
   work kept. Treat this model as low-throughput on this gateway.
-- **Token limits on some routes.** The gateway's `cc/claude-*` routes ignore `max_tokens` when tools are present (a
-  40-token request returned 2.5k tokens of complete tool calls). `gemini/*` ignores it entirely. Cut-off tool calls
-  were therefore only exercised on routes that honour the limit (groq, glm), where they ended as a typed error or a
+- **Token limits on some routes.** Some gateway routes for Claude models ignore `max_tokens` when tools are present (a
+  40-token request returned 2.5k tokens of complete tool calls). The Gemini route ignores it entirely. Cut-off tool calls
+  were therefore only exercised on routes that honour the limit (Groq, GLM), where they ended as a typed error or a
   plain answer, with nothing run.
-- **Latency.** Gemini 3.5 Flash was the slowest (about 24 s per scenario) and groq the fastest (about 4 s).
+- **Latency.** Gemini 3.5 Flash was the slowest (about 24 s per scenario) and the Groq route the fastest (about 4 s).
 
 ## Not covered
 - The Google adapter's native `generateContent` path (the gateway refuses it).

@@ -12,14 +12,14 @@
 git fetch origin
 git switch dev
 git pull --ff-only origin dev
-git switch -c feat/123-sandbox-create
+git switch -c feat/123-scenario-patterns
 # edit a coherent slice, run relevant tests
 git add apps/server/src/main/java/... apps/server/src/test/java/...
-git commit -m "feat(sandbox): add sandbox creation validation"
+git commit -m "feat(scenarios): match scenario effects by path pattern"
 # next coherent slice & tests
 git add contracts/management-openapi.yaml apps/server/src/...
-git commit -m "test(sandbox): cover duplicate slugs and invalid names"
-git push -u origin feat/123-sandbox-create
+git commit -m "test(scenarios): cover overlapping patterns and unknown names"
+git push -u origin feat/123-scenario-patterns
 # open pull request targeting dev, CI and review required
 ```
 Never use `git add .` indiscriminately in a dirty workspace. Inspect `git diff --cached` before commit. Do not hide unrelated files in a commit.
@@ -27,15 +27,15 @@ Never use `git add .` indiscriminately in a dirty workspace. Inspect `git diff -
 ## Conventional Commits
 `<type>(<scope>)!: <imperative summary>` plus optional body and footers.
 Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`, `revert`.
-Recommended scopes: `sandbox`, `runtime`, `scenario`, `delivery`, `ai`, `web`, `db`, `infra`, `security`, `docs`, `agent`.
+Recommended scopes: `mocks`, `listener`, `scenarios`, `webhooks`, `agent`, `ai`, `web`, `db`, `infra`, `security`, `ci`, `site`, `docs`.
 Good examples:
-- `feat(runtime): support request header matching`
-- `test(delivery): verify recovery after lease expiry`
-- `fix(scenario): isolate state by simulation run`
-- `refactor(web): extract trace detail panel`
+- `feat(listener): support request header matching`
+- `test(webhooks): verify recovery after lease expiry`
+- `fix(scenarios): isolate state by session`
+- `refactor(web): extract traffic detail panel`
 - `docs(architecture): record outbox consistency decision`
-- `perf(runtime): reduce matcher allocations`
-Breaking example: `feat(api)!: rename sandbox revision field` with `BREAKING CHANGE: ...` footer.
+- `perf(listener): reduce matcher allocations`
+Breaking example: `feat(api)!: rename mock revision field` with `BREAKING CHANGE: ...` footer.
 No `update`, `fix stuff`, `wip`, `all changes`, or meaningless giant commits. Commit messages describe user-observable intent.
 
 ## Incremental commit guidance
