@@ -3,9 +3,9 @@
 Earlier session logs are in git history of this file; durable facts live in `CURRENT_STATE.md` and the ADRs.
 
 ## Session
-Date: 2026-12-13. Public launch preparation on branch `chore/public-launch-prep` from `dev` (`dd8af24`): repository
-tidy, brand assets, README, release/GHCR/Pages workflows (ADR-0019) and the `site/` generator. The repository stays
-private and no tag was created.
+Date: 2026-12-13. Public launch: PR #49 (launch preparation) and #52 (Bouncy Castle 1.87) into `dev`, PR #51 promoted to
+`main` with `release:minor`, which tagged `v0.1.0`, published the GHCR image and deployed the site. The repository is
+public. Old PR text with provider route names was neutralized before the visibility change.
 
 ## Verification (2026-12-13, branch head)
 - Server: `./mvnw -q verify` EXIT 0; 28 test classes, 190 tests, 0 failures, 25 skipped (live agent tests without credentials).
@@ -15,9 +15,8 @@ private and no tag was created.
 - Screenshots from a throwaway stack (`mockrift-shots`, ports 28080/28081), removed with its volumes and image.
 
 ## Next action
-1. D-010 closed by ADR-0020 (owner accepted the name after an informal check).
-2. Before deploying a new `main`, confirm a database backup and the matching master key (`/data/secret.key` unless
-   `MOCKRIFT_SECRET_KEY` is set). V18 is destructive; V19 adds one column and a backfill.
+1. Ship `v0.1.1` (promotion with `release:patch`) once the runtime `apt-get upgrade` change is on `dev`: clears the glibc HIGH findings Trivy reported on `v0.1.0`.
+2. Before deploying `main` over a pre-v2 database, take a backup with the matching master key (`/data/secret.key` unless `MOCKRIFT_SECRET_KEY` is set). V18 is destructive.
 3. Checks the tests cannot give: the Google adapter's native API against the real service (needs a Google key).
 4. Activity at 390px stacks rows where the design reference squeezes columns; decide whether to match it.
 "X is editing" presence is out of scope by owner decision (ADR-0015).
