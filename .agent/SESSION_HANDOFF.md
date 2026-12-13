@@ -4,7 +4,8 @@ Earlier session logs are in git history of this file; durable facts live in `CUR
 
 ## Session
 Date: 2026-12-13. Public launch: PR #49 (launch preparation) and #52 (Bouncy Castle 1.87) into `dev`, PR #51 promoted to
-`main` with `release:minor`, which tagged `v0.1.0`, published the GHCR image and deployed the site. The repository is
+`main` with `release:minor`, which tagged `v0.1.0`, published the GHCR image and deployed the site. PR #57 and #58
+shipped `v0.1.1` with the runtime OS upgrade (Trivy: 0 fixable CRITICAL/HIGH). The repository is
 public. Old PR text with provider route names was neutralized before the visibility change.
 
 ## Verification (2026-12-13, branch head)
@@ -15,7 +16,7 @@ public. Old PR text with provider route names was neutralized before the visibil
 - Screenshots from a throwaway stack (`mockrift-shots`, ports 28080/28081), removed with its volumes and image.
 
 ## Next action
-1. Ship `v0.1.1` (promotion with `release:patch`) once the runtime `apt-get upgrade` change is on `dev`: clears the glibc HIGH findings Trivy reported on `v0.1.0`.
+1. Review the Dependabot PRs #53 to #56. #53 moves the build image to Temurin 27 and #55 is a major json-schema-validator bump; both need an ADR-0003 check before merging.
 2. Before deploying `main` over a pre-v2 database, take a backup with the matching master key (`/data/secret.key` unless `MOCKRIFT_SECRET_KEY` is set). V18 is destructive.
 3. Checks the tests cannot give: the Google adapter's native API against the real service (needs a Google key).
 4. Activity at 390px stacks rows where the design reference squeezes columns; decide whether to match it.
