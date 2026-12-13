@@ -1,11 +1,12 @@
 # Current State - update every session
 
-Last verified: 2026-12-13. Workbench v2 replaced the sandbox model on both `dev` and `main` (ADRs 0015–0017). [PR #41](https://github.com/glennprays/mockrift/pull/41) promoted it to `main` as `5b0504a`. The `server`, `web` and `secrets` checks passed on the PR and on the [merge commit](https://github.com/glennprays/mockrift/actions/runs/49009848913). [PR #44](https://github.com/glennprays/mockrift/pull/44) (agent end-to-end tests and AI error handling, ADR-0018, V19) merged into `dev` as `99c07b6`; it is not on `main`.
+Last verified: 2026-12-13. Workbench v2 replaced the sandbox model on both `dev` and `main` (ADRs 0015–0017). [PR #41](https://github.com/glennprays/mockrift/pull/41) promoted it to `main` as `5b0504a`. The `server`, `web` and `secrets` checks passed on the PR and on the [merge commit](https://github.com/glennprays/mockrift/actions/runs/49009848913). AG-01 (agent end-to-end tests and AI error handling, ADR-0018, V19) is on both `dev` and `main`: [PR #44](https://github.com/glennprays/mockrift/pull/44) merged it into `dev` and [PR #46](https://github.com/glennprays/mockrift/pull/46) promoted it to `main` as `2b870de`.
 
 ## Branch/release
 - PR #39 integrated Workbench v2 into `dev` (`1ed91b5`); PR #40 updated the docs (`8365cf7`). PR #41 promoted that revision without changing its file contents.
-- PR #44 merged into `dev` as `99c07b6`; `server`, `web`, `secrets` passed on the PR and on [the `dev` push](https://github.com/glennprays/mockrift/actions/runs/49056772643). Its branch was deleted after the merge. `dev` is now ahead of `main` by AG-01.
-- The promotion did not deploy the application. V18 runs when the v2 server first starts against a pre-v2 database, not when GitHub merges a PR. It permanently drops the old sandbox data.
+- PR #44 merged into `dev` as `99c07b6`; `server`, `web`, `secrets` passed on the PR and on [the `dev` push](https://github.com/glennprays/mockrift/actions/runs/49056772643). Its branch was deleted after the merge. PR #45 recorded that in the docs (`8a76b41`).
+- PR #46 promoted `dev` @ `8a76b41` to `main` as `2b870de` without changing file contents (`main` and `dev` were identical afterwards). `server`, `web`, `secrets` passed on the PR and on [the `main` push](https://github.com/glennprays/mockrift/actions/runs/49060465879). `dev` was kept.
+- Neither promotion deployed the application. V18 runs when the v2 server first starts against a pre-v2 database, not when GitHub merges a PR; it permanently drops the old sandbox data. V19 (not destructive: one column and a backfill) also runs on first start.
 - Ruleset `protect-main-dev` requires PRs and the checks `server`, `web`, `secrets`. CI (`.github/workflows/ci.yml`) runs on PRs and `dev`/`main` pushes.
 - Latest tagged release: none (owner deferred `v0.1.0`, GHCR, SBOM/scan).
 
