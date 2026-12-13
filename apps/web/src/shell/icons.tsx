@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** 18px line icons from the preview: 1.4 stroke, no fill. */
+/** 18px line icons: 1.4 stroke, no fill. */
 function Icon({ children, size = 18 }: { children: ReactNode; size?: number }) {
   return (
     <svg
@@ -37,16 +37,28 @@ export const InfoIcon = () => (
   </Icon>
 );
 
-/** The only brand flourish: `mock` and `rift` joined by a short slanted amber stroke. */
+/** The Rift Slash mark (img/mark.svg). Fixed brand colors: it reads the same on both themes. */
+export function RiftMark({ size = 18 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" focusable="false" className="shrink-0">
+      <rect x="0.5" y="0.5" width="47" height="47" rx="8" fill="#262626" stroke="#353535" />
+      <polygon points="10,11 27.31,11 14.6,33 10,33" fill="#e6e6e6" />
+      <polygon points="33.4,15 38,15 38,37 20.69,37" fill="#e6e6e6" />
+      <line x1="34.39" y1="6" x2="13.61" y2="42" stroke="#e8b84a" strokeWidth="3" />
+    </svg>
+  );
+}
+
+/** The mark, then `mock` and `rift` joined by a short slanted amber stroke. */
 export function Wordmark() {
   return (
-    <span className="text-[14px] font-semibold tracking-[-0.01em]" aria-label="mockrift">
-      mock
-      <i
-        aria-hidden="true"
-        className="mx-px mb-1 inline-block h-[2px] w-2 -skew-x-[30deg] bg-accent"
-      />
-      rift
+    <span className="inline-flex items-center gap-2 text-[14px] font-semibold tracking-[-0.01em]" aria-label="mockrift">
+      <RiftMark />
+      <span aria-hidden="true">
+        mock
+        <i className="mx-px mb-1 inline-block h-[2px] w-2 -skew-x-[30deg] bg-accent" />
+        rift
+      </span>
     </span>
   );
 }
