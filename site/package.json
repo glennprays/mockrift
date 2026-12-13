@@ -1,0 +1,16 @@
+{
+  "name": "mockrift-site",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "test": "bun test",
+    "serve": "bun build.ts && bun serve.ts",
+    "brand": "bun scripts/render-brand.ts"
+  },
+  "dependencies": {
+    "marked": "^18.4.1"
+  }
+}
