@@ -14,3 +14,6 @@ docs
 examples
 scripts
 infra/golden
+site
+_site
+img

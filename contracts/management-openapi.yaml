@@ -5,8 +5,7 @@ info:
   description: >-
     Management API implemented by apps/server. Every operation listed here is
     implemented, and every implemented /api/v1 operation is listed here
-    (enforced by MockriftApplicationTests). The scenario definition body is
-    described only by contracts/scenario-schema.json.
+    (enforced by MockriftApplicationTests).
 servers:
   - url: http://localhost:8080
 paths:
@@ -1811,7 +1810,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiErrorBody'
     NotFound:
-      description: Sandbox or revision not found
+      description: Mock, item or revision not found
       content:
         application/json:
           schema:
