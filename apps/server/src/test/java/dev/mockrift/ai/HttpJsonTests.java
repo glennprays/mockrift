@@ -64,6 +64,9 @@ class HttpJsonTests {
     AiProviderException server = failure(Reply.json(500, "{\"error\":{\"message\":\"" + LEAK + "\"}}"));
     assertThat(server.code()).isEqualTo("AI_PROVIDER_ERROR");
     assertThat(server.getMessage()).contains("500");
+    AiProviderException overloaded = failure(Reply.json(503, "{\"error\":{\"message\":\"" + LEAK + " rate limit in org_x\"}}"));
+    assertThat(overloaded.code()).isEqualTo("AI_PROVIDER_ERROR");
+    assertThat(overloaded.getMessage()).contains("unavailable or overloaded").contains("503").doesNotContain("org_x");
   }
 
   @Test
