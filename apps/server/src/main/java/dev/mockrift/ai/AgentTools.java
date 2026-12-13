@@ -61,9 +61,52 @@ public class AgentTools {
               + "\"record\":{\"type\":\"string\"},\"event\":{\"type\":\"string\"},\"session\":{\"type\":\"string\"}}}"));
 
   private static final Map<String, Def> BY_NAME = new LinkedHashMap<>();
+  private static final Map<String, JsonNode> SCHEMAS = new LinkedHashMap<>();
 
   static {
-    ALL.forEach(d -> BY_NAME.put(d.name(), d));
+    ALL.forEach(d -> {
+      BY_NAME.put(d.name(), d);
+      SCHEMAS.put(d.name(), parse(d.schemaJson()));
+    });
+  }
+
+  /**
+   * Null when the arguments are an object with every required field and each declared field of its declared type;
+   * otherwise a short sentence naming the first problem. Semantic rules (session keys, paths) live with the action.
+   */
+  public static String schemaProblem(Def d, JsonNode args) {
+    if (args == null || !args.isObject()) {
+      return "the arguments were not a JSON object";
+    }
+    JsonNode schema = SCHEMAS.get(d.name());
+    for (JsonNode required : schema.path("required")) {
+      if (!args.hasNonNull(required.asText())) {
+        return required.asText() + " is required";
+      }
+    }
+    for (Map.Entry<String, JsonNode> p : schema.path("properties").properties()) {
+      JsonNode v = args.get(p.getKey());
+      if (v == null || v.isNull()) {
+        continue;
+      }
+      String type = p.getValue().path("type").asText();
+      boolean ok = switch (type) {
+        case "string" -> v.isTextual();
+        case "boolean" -> v.isBoolean();
+        case "integer" -> v.isIntegralNumber() && v.canConvertToInt();
+        case "array" -> v.isArray();
+        case "object" -> v.isObject();
+        default -> true;
+      };
+      if (!ok) {
+        return p.getKey() + " must be " + ("integer".equals(type) || "array".equals(type) || "object".equals(type) ? "an " : "a ") + type;
+      }
+      JsonNode allowed = p.getValue().path("enum");
+      if (allowed.isArray() && allowed.size() > 0 && !java.util.stream.StreamSupport.stream(allowed.spliterator(), false).anyMatch(v::equals)) {
+        return p.getKey() + " must be one of " + allowed;
+      }
+    }
+    return null;
   }
 
   public static Optional<Def> find(String name) {
