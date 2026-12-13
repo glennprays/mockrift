@@ -168,6 +168,7 @@ jobs:
           ignore-unfixed: true
           format: sarif
           output: trivy.sarif
+          limit-severities-for-sarif: true
           exit-code: '0'
 
       # Code scanning needs a public repository (or GitHub Advanced Security); the table below always shows the result.
