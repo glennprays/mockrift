@@ -15,7 +15,7 @@ private and no tag was created.
 - Screenshots from a throwaway stack (`mockrift-shots`, ports 28080/28081), removed with its volumes and image.
 
 ## Next action
-1. Confirm D-010 (naming) before the repository goes public.
+1. D-010 closed by ADR-0020 (owner accepted the name after an informal check).
 2. Before deploying a new `main`, confirm a database backup and the matching master key (`/data/secret.key` unless
    `MOCKRIFT_SECRET_KEY` is set). V18 is destructive; V19 adds one column and a backfill.
 3. Checks the tests cannot give: the Google adapter's native API against the real service (needs a Google key).

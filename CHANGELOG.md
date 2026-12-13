@@ -6,7 +6,7 @@ Releases are tagged from `main` by the release workflow; GitHub Releases carry t
 
 ## [Unreleased]
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-13
 
 First public release: the Workbench v2 model.
 

@@ -3,7 +3,7 @@
 Checked items have evidence in the named tests, ADRs or commands. Unchecked items are still open; do not tick them
 without running the check.
 
-- [ ] Naming and trademark reviewed (D-010 in `docs/decisions/OPEN_DECISIONS.md`); no false claim of availability.
+- [x] Naming reviewed informally and accepted by the owner (ADR-0020, closes D-010); no trademark search was done.
 - [x] License settled: Apache-2.0 (ADR-0004), stated in `LICENSE`, `apps/server/pom.xml` and `apps/web/package.json`.
 - [x] Java, Spring Boot, Spring AI and WireMock versions locked (ADR-0003, `apps/server/pom.xml`) and covered by `./mvnw -q verify` in CI.
 - [x] Production image non-root (uid 1001) with digest-pinned base images, lockfile and a secret-free build context (`infra/docker/Dockerfile`, `.dockerignore`).
