@@ -6,37 +6,39 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.server.context.WebServerInitializedEvent;
 import org.springframework.context.ApplicationListener;
-import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * Tripwire for ADR-0005: warn when the server binds a non-loopback address
- * while no authentication is configured. Phase 0 has no auth, so any
- * non-loopback bind (or unset address = all interfaces) warns.
+ * Tripwire for ADR-0005: warn when the Workbench listens beyond localhost while no authentication is configured.
+ * With a team password or admin token configured there is nothing to warn about.
  */
 @Component
 public class LoopbackWarnListener implements ApplicationListener<WebServerInitializedEvent> {
+
+  static final String MESSAGE = "Mockrift is listening beyond localhost without authentication. "
+      + "Set MOCKRIFT_TEAM_PASSWORD or MOCKRIFT_ADMIN_TOKEN, or set MOCKRIFT_BIND_ADDRESS=127.0.0.1.";
 
   private static final Logger log = LoggerFactory.getLogger(LoopbackWarnListener.class);
 
   @Override
   public void onApplicationEvent(WebServerInitializedEvent event) {
-    Environment env = event.getApplicationContext().getEnvironment();
-    String configured = env.getProperty("server.address");
+    if (event.getApplicationContext().getBean(AccessPolicy.class).authRequired()) {
+      return;
+    }
+    String configured = event.getApplicationContext().getEnvironment().getProperty("server.address");
     if (configured == null || configured.isBlank()) {
-      log.warn("Server address not set: listening on all interfaces while no authentication is configured. "
-          + "Mockrift is local-only software by default; network exposure is your responsibility.");
+      log.warn(MESSAGE);
       return;
     }
     try {
-      InetAddress address = InetAddress.getByName(configured);
-      if (!address.isLoopbackAddress()) {
-        log.warn("Server bound to non-loopback address [{}] while no authentication is configured. "
-            + "Mockrift is local-only software by default; network exposure is your responsibility.", configured);
+      for (InetAddress address : InetAddress.getAllByName(configured.trim())) {
+        if (!address.isLoopbackAddress()) {
+          log.warn(MESSAGE);
+          return;
+        }
       }
     } catch (UnknownHostException e) {
-      log.warn("Server address [{}] could not be resolved; cannot verify loopback posture "
-          + "while no authentication is configured.", configured);
+      log.warn(MESSAGE);
     }
   }
 }

@@ -124,7 +124,7 @@ public class AccessFilter extends OncePerRequestFilter {
   }
 
   private boolean originMatches(String origin, HttpServletRequest request) {
-    if (origin.equals(policy.publicOrigin())) {
+    if (policy.isAllowedOrigin(origin)) {
       return true;
     }
     try {

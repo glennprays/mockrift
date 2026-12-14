@@ -1,7 +1,7 @@
 ---
 title: Webhooks
 description: Signed, at-least-once webhook delivery with stable event ids, retries, and a default-deny host allowlist.
-order: 6
+order: 7
 ---
 
 When a state change has `emits` set (for example `transfer.completed`), Mockrift records a webhook event and delivers

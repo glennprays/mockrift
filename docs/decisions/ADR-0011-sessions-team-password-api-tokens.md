@@ -29,3 +29,17 @@ ADR-0005 shipped one static admin bearer token pasted into the browser. The rede
 ## Consequences and migration
 
 Flyway V8 adds the tables. Existing deployments keep working with their admin token; setting `MOCKRIFT_TEAM_PASSWORD` turns on browser sign-in. Rollback: the new tables are additive; removing the password row returns an admin-token deployment to its previous behaviour. The password and sessions are lost with the database, never with the key volume.
+
+## Amendment 2026-12-14 (DX-01: several public domains)
+
+- `MOCKRIFT_URL` (replacing `MOCKRIFT_PUBLIC_MANAGEMENT_URL`) is a comma-separated list of Workbench origins, normalized
+  to lowercase scheme and host with default ports dropped. A cookie-authenticated write passes the Origin check when its
+  Origin is any listed origin or the same-origin Host fallback; anything else is `403 CSRF_REJECTED`.
+- The Secure cookie flag is decided per request: a listed origin for the addressed host decides; an unlisted host is
+  Secure when any listed origin is HTTPS. Forwarded headers are still never read.
+- `MOCKRIFT_LISTENER_URL` (replacing `MOCKRIFT_PUBLIC_LISTENER_URL`) lists mock base URLs. Server info, the Workbench
+  and Postman/OpenAPI exports use the one matching the addressed host (exact host, then same parent domain, else the
+  first). Exports previously ignored the configured URL; they now use it.
+- Invalid entries (no http/https scheme, userinfo, query or fragment) fail startup naming the variable.
+- `TeamPasswordService` logs at INFO when `MOCKRIFT_TEAM_PASSWORD` is set but a stored password already exists (the
+  stored one is kept); the value is never logged.

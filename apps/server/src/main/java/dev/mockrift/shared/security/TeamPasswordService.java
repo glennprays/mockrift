@@ -5,6 +5,8 @@ import dev.mockrift.shared.api.ApiException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,6 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class TeamPasswordService implements SmartInitializingSingleton {
+
+  private static final Logger log = LoggerFactory.getLogger(TeamPasswordService.class);
 
   public static final int MIN_LENGTH = 12;
   public static final int MAX_LENGTH = 128;
@@ -43,7 +47,12 @@ public class TeamPasswordService implements SmartInitializingSingleton {
   /** Runs after all beans exist and before the web server starts accepting requests. */
   @Override
   public void afterSingletonsInstantiated() {
-    if (configured() || bootstrapPassword == null || bootstrapPassword.isBlank()) {
+    if (bootstrapPassword == null || bootstrapPassword.isBlank()) {
+      return;
+    }
+    if (configured()) {
+      log.info("MOCKRIFT_TEAM_PASSWORD is set, but a team password is already stored; keeping the stored password. "
+          + "Change it in Settings > Access.");
       return;
     }
     requirePolicy(bootstrapPassword, "MOCKRIFT_TEAM_PASSWORD");

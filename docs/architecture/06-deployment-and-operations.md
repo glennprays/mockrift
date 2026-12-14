@@ -11,17 +11,18 @@ uid 1001, `/data` volume). Every base image is pinned by digest. Dependabot prop
 
 ## Ports and network
 - `8080`: UI and `/api/v1`. Keep it private; it is the control plane.
-- `8081`: mock listener, `/s/{slug}/...` only. WireMock's `/__admin` routes answer 401.
+- `8081`: mock listener, `/s/{slug}/...` only; the embedded engine's admin routes answer 401.
 - `5432`: PostgreSQL on the internal Compose network only.
 - Outbound webhooks go only to hosts in `MOCKRIFT_CALLBACKS_ALLOWED_HOSTS` (empty means none).
 
-Compose publishes 8080 and 8081 on `127.0.0.1`. Inside the container the server binds `0.0.0.0`, so it refuses to start
+Compose publishes `MOCKRIFT_PORT` (8080) and `MOCKRIFT_LISTENER_PORT` (8081) on `MOCKRIFT_HOST_BIND` (default `127.0.0.1`). Inside the container the server binds `0.0.0.0`, so it refuses to start
 without `MOCKRIFT_ADMIN_TOKEN` or a team password (ADR-0005, ADR-0011).
 
 ## Install
 ```bash
-cp .env.example .env    # set POSTGRES_PASSWORD and MOCKRIFT_ADMIN_TOKEN or MOCKRIFT_TEAM_PASSWORD
-make up                 # builds from source; or set image: ghcr.io/glennprays/mockrift:<version> in compose.yaml
+cp .env.example .env    # set MOCKRIFT_DB_PASSWORD and MOCKRIFT_ADMIN_TOKEN or MOCKRIFT_TEAM_PASSWORD
+docker compose up -d    # pulls ghcr.io/glennprays/mockrift:${MOCKRIFT_IMAGE_TAG:-latest}
+make up                 # contributors: adds compose.build.yaml and builds this checkout
 curl -s http://localhost:8080/api/v1/health
 curl -s http://localhost:8081/s/__health
 ```
@@ -29,11 +30,13 @@ curl -s http://localhost:8081/s/__health
 ## Reverse proxy
 If you put Mockrift behind a proxy, route the UI/API and the listener as two hosts (for example `studio.example.test`
 and `mock.example.test`) so mock clients never reach `/api/v1`. Add TLS, access logs with header redaction and rate
-limits at the proxy. Set `MOCKRIFT_PUBLIC_MANAGEMENT_URL` and `MOCKRIFT_PUBLIC_LISTENER_URL` so copyable snippets show
-the public addresses. Public multi-tenant hosting is not supported.
+limits at the proxy. Set `MOCKRIFT_URL` and `MOCKRIFT_LISTENER_URL` (comma-separated for several domains) so CSRF origin
+checks, Secure cookies, copyable mock URLs and exports use the public addresses. Public multi-tenant hosting is not supported.
 
 ## Startup and shutdown
-Flyway runs migrations once at startup. The health endpoint answers after the database and listener are ready.
+Schema migrations run once at startup (Flyway). The database comes from `MOCKRIFT_DATABASE_URL`, `DATABASE_URL` or
+`MOCKRIFT_DB_*`, translated by `MockriftEnvironmentPostProcessor`; a `Mockrift ready` log block names the addresses,
+the database `host:port/db` and the auth mode without secrets. The health endpoint answers after the database and listener are ready.
 On shutdown the delivery worker stops claiming new webhook jobs (Compose allows 45s via `stop_grace_period`). A job
 interrupted mid-delivery keeps its lease; once the lease expires (60s) the next running instance delivers it again, so a
 receiver may see it twice and should deduplicate on `Mockrift-Event-Id`.

@@ -1,10 +1,14 @@
+# Every setting an operator may change is a flat MOCKRIFT_* environment variable (see the Configuration guide).
+# Database variables (MOCKRIFT_DATABASE_URL, DATABASE_URL, MOCKRIFT_DB_*) are translated by MockriftEnvironmentPostProcessor.
 server:
-  port: 8080
-  address: localhost
+  port: ${MOCKRIFT_PORT:8080}
+  address: ${MOCKRIFT_BIND_ADDRESS:127.0.0.1}
 
 spring:
   application:
     name: mockrift
+  main:
+    banner-mode: off
   ai:
     model:
       chat: none
@@ -18,7 +22,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/mockrift
     username: mockrift
-    password: ${POSTGRES_PASSWORD:mockrift}
+    password: mockrift
 
 management:
   endpoints:
@@ -36,44 +40,53 @@ mockrift:
     team-password: ${MOCKRIFT_TEAM_PASSWORD:}
     data-dir: ${MOCKRIFT_DATA_DIR:./data}
     session:
-      idle: 12h
-      absolute: 7d
+      idle: ${MOCKRIFT_SESSION_IDLE:12h}
+      absolute: ${MOCKRIFT_SESSION_ABSOLUTE:7d}
     login:
-      max-failures-per-address: 5
-      max-failures-global: 60
-      window: 5m
+      max-failures-per-address: ${MOCKRIFT_LOGIN_MAX_FAILURES_PER_ADDRESS:5}
+      max-failures-global: ${MOCKRIFT_LOGIN_MAX_FAILURES_GLOBAL:60}
+      window: ${MOCKRIFT_LOGIN_WINDOW:5m}
     max-body-bytes: ${MOCKRIFT_MAX_BODY_BYTES:5242880}
     listener-max-body-bytes: ${MOCKRIFT_LISTENER_MAX_BODY_BYTES:1048576}
   public:
-    management-base-url: ${MOCKRIFT_PUBLIC_MANAGEMENT_URL:}
-    listener-base-url: ${MOCKRIFT_PUBLIC_LISTENER_URL:}
+    urls: ${MOCKRIFT_URL:}
+    listener-urls: ${MOCKRIFT_LISTENER_URL:}
     server-name: ${MOCKRIFT_SERVER_NAME:}
-  ai:
-    timeout: 120s
-    models-timeout: 15s
-    max-concurrent: 2
-    max-prompt-chars: 8000
   mock-listener:
-    port: 8081
-    bind-address: 127.0.0.1
-  simulation:
-    max-instances-per-run: 10000
-    worker:
-      enabled: true
-      poll-interval-ms: 250
-      batch-size: 100
-    idempotency:
-      ttl: 24h
-      max-snapshot-bytes: 65536
-      purge-interval-ms: 60000
+    port: ${MOCKRIFT_LISTENER_PORT:8081}
+    bind-address: ${MOCKRIFT_LISTENER_BIND_ADDRESS:${MOCKRIFT_BIND_ADDRESS:127.0.0.1}}
   callbacks:
-    allowed-hosts: ""
+    allowed-hosts: ${MOCKRIFT_CALLBACKS_ALLOWED_HOSTS:}
     worker:
-      enabled: true
-      poll-interval-ms: 500
-      batch-size: 10
-      lease-ms: 60000
+      enabled: ${MOCKRIFT_CALLBACKS_WORKER_ENABLED:true}
+      poll-interval-ms: ${MOCKRIFT_CALLBACKS_WORKER_POLL_INTERVAL_MS:500}
+      batch-size: ${MOCKRIFT_CALLBACKS_WORKER_BATCH_SIZE:10}
+      lease-ms: ${MOCKRIFT_CALLBACKS_WORKER_LEASE_MS:60000}
+  simulation:
+    max-sessions-per-mock: ${MOCKRIFT_SIMULATION_MAX_SESSIONS_PER_MOCK:500}
+    session-idle: ${MOCKRIFT_SIMULATION_SESSION_IDLE:24h}
+    max-records-per-resource: ${MOCKRIFT_SIMULATION_MAX_RECORDS_PER_RESOURCE:10000}
+    worker:
+      enabled: ${MOCKRIFT_SIMULATION_WORKER_ENABLED:true}
+      poll-interval-ms: ${MOCKRIFT_SIMULATION_WORKER_POLL_INTERVAL_MS:250}
+      batch-size: ${MOCKRIFT_SIMULATION_WORKER_BATCH_SIZE:100}
+    idempotency:
+      purge-interval-ms: ${MOCKRIFT_SIMULATION_IDEMPOTENCY_PURGE_INTERVAL_MS:60000}
+  scenarios:
+    expiry-poll-ms: ${MOCKRIFT_SCENARIOS_EXPIRY_POLL_MS:1000}
+  events:
+    max-subscribers: ${MOCKRIFT_EVENTS_MAX_SUBSCRIBERS:200}
+    timeout-ms: ${MOCKRIFT_EVENTS_TIMEOUT_MS:300000}
+  ai:
+    timeout: ${MOCKRIFT_AI_TIMEOUT:120s}
+    models-timeout: ${MOCKRIFT_AI_MODELS_TIMEOUT:15s}
+  agent:
+    max-concurrent-turns: ${MOCKRIFT_AGENT_MAX_CONCURRENT_TURNS:4}
+    max-steps: ${MOCKRIFT_AGENT_MAX_STEPS:8}
+    max-rows: ${MOCKRIFT_AGENT_MAX_ROWS:30}
+    max-tokens: ${MOCKRIFT_AGENT_MAX_TOKENS:4000}
+    max-act-calls: ${MOCKRIFT_AGENT_MAX_ACT_CALLS:20}
+    max-message-chars: ${MOCKRIFT_AGENT_MAX_MESSAGE_CHARS:8000}
+    pending-ttl: ${MOCKRIFT_AGENT_PENDING_TTL:10m}
   request-log:
     retention: ${MOCKRIFT_REQUEST_LOG_RETENTION:7d}
-    retention-batch: 500
-    purge-interval-ms: 60000

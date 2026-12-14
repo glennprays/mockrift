@@ -107,9 +107,9 @@ function footer(ctx: Ctx): string {
     <h2>Documentation</h2>
     <ul>
       <li><a href="${r}docs/quick-start/">Quick start</a></li>
+      <li><a href="${r}docs/docker-deployment/">Docker deployment</a></li>
       <li><a href="${r}docs/configuration/">Configuration</a></li>
       <li><a href="${r}docs/webhooks/">Webhooks</a></li>
-      <li><a href="${r}docs/ci-and-import/">CI and import</a></li>
     </ul>
   </div>
   <div>

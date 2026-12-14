@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
 # Mockrift single application image (ADR-0001):
-# stage 1 builds the web UI with Bun, stage 2 packages it into the Spring Boot
-# jar, stage 3 runs the jar on a JRE-only image as a non-root user.
+# stage 1 builds the web UI with Bun, stage 2 packages it into the
+# server jar, stage 3 runs it on a minimal runtime image as a non-root user.
 
 FROM oven/bun:1.4@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS web-build
 WORKDIR /app
@@ -37,9 +37,10 @@ COPY --from=server-build /build/target/mockrift-server-*.jar app.jar
 # Container-internal bind must be all-interfaces for published ports to work;
 # host-side exposure stays loopback-only via Compose port mappings (ADR-0005).
 ENV MOCKRIFT_DATA_DIR=/data \
-    SERVER_ADDRESS=0.0.0.0 \
-    MOCKRIFT_MOCK_LISTENER_BIND_ADDRESS=0.0.0.0
+    MOCKRIFT_PORT=8080 \
+    MOCKRIFT_LISTENER_PORT=8081 \
+    MOCKRIFT_BIND_ADDRESS=0.0.0.0
 EXPOSE 8080 8081
 HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=12 \
-    CMD curl -sf http://localhost:8080/api/v1/health || exit 1
+    CMD curl -sf "http://localhost:${MOCKRIFT_PORT:-8080}/api/v1/health" || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]

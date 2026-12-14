@@ -209,13 +209,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [serverName, listenerBaseUrl, callers, webhookHosts, blockedRanges, retentionHours]
+                required: [serverName, listenerBaseUrl, listenerUrls, callers, webhookHosts, blockedRanges, retentionHours]
                 properties:
                   serverName:
                     type: string
                   listenerBaseUrl:
                     type: string
                     description: Mock URLs are this value plus /s/{slug}.
+                  listenerUrls:
+                    type: array
+                    description: All configured mock base URLs; mock endpoints live at each URL plus /s/{slug}.
+                    items: {type: string}
                   callers:
                     type: string
                     description: One sentence on who can reach mocks on the network

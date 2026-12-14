@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: Common startup errors, HTTPS proxy CSRF fixes, save conflicts, webhook failures, and listener error codes.
-order: 9
+order: 10
 ---
 
 Start with the logs: `docker compose logs mockrift` shows why the server stopped or refused a request. The tables
@@ -11,10 +11,14 @@ below list the messages and codes you are most likely to meet.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Exits with "a team password (MOCKRIFT_TEAM_PASSWORD) or admin token is required when server.address is not loopback" | The server listens on a non-loopback address (always true in Docker) with no way to sign in | Set `MOCKRIFT_ADMIN_TOKEN` or `MOCKRIFT_TEAM_PASSWORD` in `.env`, then `docker compose up -d` |
+| Exits with "Mockrift is listening beyond localhost, so authentication is required" | Mockrift listens beyond localhost (always true in Docker) with no way to sign in | Set `MOCKRIFT_ADMIN_TOKEN` or `MOCKRIFT_TEAM_PASSWORD` in `.env`, then `docker compose up -d` |
 | Exits with "encrypted secrets exist in the database but no master key was found" | The database holds encrypted provider keys or signing secrets, but `/data/secret.key` is gone and `MOCKRIFT_SECRET_KEY` is unset | Restore the key file into the `mockrift-data` volume, or set `MOCKRIFT_SECRET_KEY` to the original key. Mockrift never generates a new key over existing secrets. |
-| Exits with "cannot access the master key file" | `/data` is not writable by uid 1001 | Use the `mockrift-data` named volume from `compose.yaml`, or give uid 1001 write access to the bind-mounted directory |
-| Writes in the workbench fail with `403 CSRF_REJECTED` behind an HTTPS proxy | The browser sends an `https://` Origin, and Mockrift does not read `X-Forwarded-*` headers | Set `MOCKRIFT_PUBLIC_MANAGEMENT_URL` to the public `https://...` origin. See [Configuration and deployment](../configuration/#reverse-proxy-and-https). |
+| Exits with "cannot access the master key file" | `/data` is not writable by uid 1001 | Use the `mockrift-data` named volume, or give uid 1001 write access to the bind-mounted directory |
+| Exits with "MOCKRIFT_DATABASE_URL must start with postgres:// or postgresql://" (or "must include a host", "must include a database name in the path") | The connection URL is malformed. The message names the variable and never prints its value. | Use `postgres://user:password@host:5432/dbname`, percent-encoding special characters in the password |
+| Exits with "MOCKRIFT_DB_PORT must be a port number", "MOCKRIFT_DB_NAME contains invalid characters" or "MOCKRIFT_DB_SSLMODE must be one of" | One of the database fields has an invalid value | Fix the named variable in `.env` |
+| Startup stops at the database connection and the container restarts | `MOCKRIFT_DB_HOST` (or the URL host) is unreachable, the password is wrong, or the server demands TLS that `sslmode` does not match | Check the host from inside the container's network, the credentials, and set `MOCKRIFT_DB_SSLMODE` (or `?sslmode=` in the URL) to what the server expects, for example `require` |
+| Exits with "MOCKRIFT_URL entry must be an http:// or https:// URL" | An entry in `MOCKRIFT_URL` or `MOCKRIFT_LISTENER_URL` has no scheme, or carries a user, query or fragment | Write each entry as `https://host[:port]`, comma-separated |
+| Writes in the workbench fail with `403 CSRF_REJECTED` behind an HTTPS proxy | The browser sends an `https://` Origin, and Mockrift does not read `X-Forwarded-*` headers | Set `MOCKRIFT_URL` to the public `https://...` address, comma-separated for several domains. See [Configuration](../configuration/#domains-and-reverse-proxy-https). |
 | Webhooks or URL imports refused right after editing `MOCKRIFT_CALLBACKS_ALLOWED_HOSTS` | The list is read at startup | Run `docker compose up -d` so the container restarts with the new value |
 
 ## Workbench, webhooks, and runtime
@@ -26,9 +30,9 @@ below list the messages and codes you are most likely to meet.
 | `409 IN_USE` | Another item refers to the one you are deleting or changing | Remove the reference first; the message names it |
 | `409 NOTHING_TO_RESTORE` | The selected revision or items already match the current state | Nothing to do |
 | `409 SLUG_TAKEN` | Another mock already uses that address | Pick a different slug |
-| A webhook stays in **Waiting** | It is `PENDING` between retries, or no worker is running | Check the attempts in Traffic. Make sure `mockrift.callbacks.worker.enabled` is not `false`. |
+| A webhook stays in **Waiting** | It is `PENDING` between retries, or no worker is running | Check the attempts in Traffic. Make sure `MOCKRIFT_CALLBACKS_WORKER_ENABLED` is not `false`. |
 | A webhook ends as `DEAD` | It failed for good; the error code says why | `BLOCKED`: add the host to `MOCKRIFT_CALLBACKS_ALLOWED_HOSTS` and restart. `TIMEOUT` or `CONNECT_FAILED`: the receiver did not answer within 10 seconds or could not be reached. `RESPONSE_TOO_LARGE`: answer with less than 64 KiB. `SUPPRESSED`: a `webhook_drop` scenario was on. `SIGNING_SECRET_MISSING`: the signing secret could not be read; check the master key. |
-| State changes never fire | The simulation worker is off | Make sure `mockrift.simulation.worker.enabled` is not `false` |
+| State changes never fire | The simulation worker is off | Make sure `MOCKRIFT_SIMULATION_WORKER_ENABLED` is not `false` |
 | `429 too_many_sessions` | The mock already holds 500 sessions | Reset or reuse sessions; idle ones are removed after 24 hours |
 | `429 record_limit` | The session holds 10,000 records of that resource | Reset the session between test runs |
 | `503 TOO_MANY_SUBSCRIBERS` | 200 live-update streams are already open | Close unused workbench tabs, then reload |

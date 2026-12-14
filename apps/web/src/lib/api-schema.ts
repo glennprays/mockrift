@@ -1936,6 +1936,8 @@ export interface operations {
                         serverName: string;
                         /** @description Mock URLs are this value plus /s/{slug}. */
                         listenerBaseUrl: string;
+                        /** @description All configured mock base URLs; mock endpoints live at each URL plus /s/{slug}. */
+                        listenerUrls: string[];
                         /** @description One sentence on who can reach mocks on the network */
                         callers: string;
                         /** @description Hosts webhooks may be sent to; empty means none */
