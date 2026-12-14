@@ -6,11 +6,7 @@ Releases are tagged from `main` by the release workflow; GitHub Releases carry t
 
 ## [Unreleased]
 
-### Security
-- The runtime image now runs `apt-get upgrade`, so releases include OS fixes published after the pinned base image
-  (clears CVE-2026-136270 in glibc, reported by Trivy on `v0.1.0`).
-
-## [0.1.0] - 2026-12-13
+## [0.1.0] - 2026-12-14
 
 First public release: the Workbench v2 model.
 
@@ -37,10 +33,24 @@ First public release: the Workbench v2 model.
 - Team password sign-in with CSRF protection, hashed API tokens, optional admin token, Activity trail.
 - Generated master key for encrypted provider keys and signing secrets (`/data/secret.key`).
 - Single container image with a separate PostgreSQL 18, digest-pinned base images, non-root runtime.
+- Configuration is flat `MOCKRIFT_*` environment variables only. The database comes from `MOCKRIFT_DATABASE_URL`,
+  `DATABASE_URL` or `MOCKRIFT_DB_HOST`/`PORT`/`NAME`/`USER`/`PASSWORD`/`SSLMODE`; ports from `MOCKRIFT_PORT` and
+  `MOCKRIFT_LISTENER_PORT`; the host bind from `MOCKRIFT_HOST_BIND`.
+- Several public domains: comma-separated `MOCKRIFT_URL` (Workbench origins for CSRF checks and Secure cookies) and
+  `MOCKRIFT_LISTENER_URL` (mock base URLs, matched to the domain in use and used in Postman/OpenAPI exports).
+  Settings lists every mock URL.
+- Zero-clone deployment: copy a `docker-compose.yml` and `.env`, then `docker compose up -d` pulls
+  `ghcr.io/glennprays/mockrift`; `compose.build.yaml` builds from source for contributors. The healthcheck follows
+  `MOCKRIFT_PORT`.
+- A `Mockrift ready` startup summary (addresses, database `host:port/db`, auth mode, webhook hosts) with no secrets.
+- Documentation in ten guides, including Docker deployment (bundled or external PostgreSQL, `docker run`, backups)
+  and Configuration (every variable, Caddy and Nginx examples).
 - Release automation: label-driven tags on `main`, GitHub Releases, multi-arch GHCR image with provenance, SBOM and a
   Trivy scan; documentation site at https://mockrift.glennprays.com.
 
 ### Security
+- The runtime image runs `apt-get upgrade`, so releases include OS fixes published after the pinned base image
+  (clears CVE-2026-136270 in glibc).
 - Bouncy Castle 1.87 for Argon2id hashing (fixes a critical Name Constraints bypass and a high ASN.1 issue present
   in 1.84).
 

@@ -15,8 +15,8 @@ are named. For anything security-related, read [SECURITY.md](./SECURITY.md) firs
 The quickest way is the container stack:
 
 ```bash
-cp .env.example .env    # set POSTGRES_PASSWORD and MOCKRIFT_ADMIN_TOKEN (openssl rand -hex 32)
-make up                 # builds the image and starts postgres + mockrift on 127.0.0.1:8080/8081
+cp .env.example .env    # set MOCKRIFT_DB_PASSWORD and MOCKRIFT_ADMIN_TOKEN (openssl rand -hex 32)
+make up                 # compose.yaml + compose.build.yaml: builds this checkout, starts postgres + mockrift on 127.0.0.1:8080/8081
 ```
 
 For day-to-day work, run the UI and the server separately so both reload quickly. You need a PostgreSQL on
@@ -32,7 +32,7 @@ cd apps/server && ./mvnw spring-boot:run
 
 ## Checks before you open a pull request
 
-Unset `MOCKRIFT_*` and `POSTGRES_PASSWORD` in your shell first; Spring picks them up in tests.
+Unset `MOCKRIFT_*` and `DATABASE_URL` in your shell first; the server reads them in tests too.
 
 ```bash
 make test-server   # ./mvnw -q verify, including Testcontainers PostgreSQL

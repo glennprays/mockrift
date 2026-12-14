@@ -38,3 +38,17 @@ D-003 (deployment posture) and D-007 (management authentication) interact: shipp
 - `AdminTokenBindEnforcer` fails startup when no token is set and `server.address` is unset, unresolvable or non-loopback. `LoopbackWarnListener` remains the informational warning. Docker compose therefore requires a token.
 - The mock listener stays a separate data plane, untouched by the token; WireMock admin stays rejected.
 - No sessions, users or CSRF system in 0.1.0 (no cookies, so no CSRF surface).
+
+## Amendment 2026-12-14 (DX-01: MOCKRIFT_* configuration surface)
+
+- Operators configure Mockrift only with flat `MOCKRIFT_*` variables. The bind and port settings are
+  `MOCKRIFT_BIND_ADDRESS` (default `127.0.0.1`; the image sets `0.0.0.0`), `MOCKRIFT_LISTENER_BIND_ADDRESS` (defaults to
+  the former), `MOCKRIFT_PORT` and `MOCKRIFT_LISTENER_PORT`. Compose publishes both ports on `MOCKRIFT_HOST_BIND`
+  (default `127.0.0.1`), so the host side stays loopback-only unless the operator opts out.
+- The database is `MOCKRIFT_DATABASE_URL` > `DATABASE_URL` > `MOCKRIFT_DB_*` > the local default, translated by an
+  environment post-processor placed just above the OS environment (command-line and test properties still win).
+  Errors name the variable and never its value.
+- `LoopbackWarnListener` now returns when authentication is configured; it warns only for a non-loopback bind with
+  neither a team password nor an admin token. Messages use product language (no internal property names).
+- No aliases for the retired names (`POSTGRES_PASSWORD`, `MOCKRIFT_MOCK_LISTENER_*`, `MOCKRIFT_PUBLIC_*_URL`,
+  `SERVER_ADDRESS`): there were no deployments to migrate.

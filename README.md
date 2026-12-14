@@ -58,7 +58,7 @@ any other test sees. It runs as one Docker image next to PostgreSQL, and each te
 ```mermaid
 flowchart LR
   client["Browser or CI"] --> control["Control plane :8080<br/>UI, /api/v1, sign-in, revisions, agent"]
-  app["Your app under test"] --> listener["Mock listener :8081<br/>/s/{slug}/... only, /__admin blocked"]
+  app["Your app under test"] --> listener["Mock listener :8081<br/>/s/{slug}/... only"]
   control --> db[("PostgreSQL<br/>snapshots, records, sessions, outbox")]
   listener --> db
   db --> worker["Webhook worker<br/>allowlisted hosts, signed, retried"]
@@ -71,19 +71,57 @@ webhook event commit together. No model is called while serving a mock.
 
 ## Quick start
 
-You need Docker with Compose v2, and ports 8080 and 8081 free on `127.0.0.1`.
+You need Docker with Compose v2, and ports 8080 and 8081 free on `127.0.0.1`. Nothing to clone: create an empty
+folder with this `docker-compose.yml`:
+
+```yaml
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mockrift
+      POSTGRES_USER: mockrift
+      POSTGRES_PASSWORD: ${MOCKRIFT_DB_PASSWORD:?set MOCKRIFT_DB_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mockrift -d mockrift"]
+      interval: 5s
+      retries: 15
+  mockrift:
+    image: ghcr.io/glennprays/mockrift:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MOCKRIFT_DB_HOST: postgres
+    volumes: [mockrift-data:/data]
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:8081:8081"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    stop_grace_period: 45s
+volumes:
+  pgdata: {}
+  mockrift-data: {}
+```
+
+and a `.env` next to it:
 
 ```bash
-git clone https://github.com/glennprays/mockrift.git && cd mockrift
-cp .env.example .env
-# set POSTGRES_PASSWORD and MOCKRIFT_ADMIN_TOKEN (openssl rand -hex 32) in .env
-make up
+MOCKRIFT_DB_PASSWORD=<output of: openssl rand -hex 24>
+MOCKRIFT_ADMIN_TOKEN=<output of: openssl rand -hex 32>
+# optional browser sign-in, 12 to 128 characters
+MOCKRIFT_TEAM_PASSWORD=
+```
+
+```bash
+docker compose up -d
 curl -s http://localhost:8080/api/v1/health    # {"status":"UP"}
 curl -s http://localhost:8081/s/__health       # {"listener":"mockrift"}
 ```
 
-`make up` builds the image from source. To run a published image, replace the `build:` block of the `mockrift` service
-in `compose.yaml` with `image: ghcr.io/glennprays/mockrift:<version>` and run `docker compose up -d`.
+External PostgreSQL (`MOCKRIFT_DATABASE_URL` or `MOCKRIFT_DB_*`), `docker run`, upgrades and backups are in
+[Docker deployment](https://mockrift.glennprays.com/docs/docker-deployment/). Contributors build from source with
+`make up` (see [CONTRIBUTING.md](./CONTRIBUTING.md)).
 
 Open <http://localhost:8080>, choose **Start from a template**, pick **Payment transfer**, then call it:
 
@@ -107,7 +145,7 @@ The full walkthrough, including receiving the signed webhook, is in the
   or an admin token.
 - Management access is a team password (httpOnly session cookie, CSRF protection, rate-limited sign-in), hashed API
   tokens for CI, and an optional admin token. `GET /api/v1/health` and `/actuator/health` are public.
-- The mock listener serves only `/s/...`. WireMock's `/__admin` API answers 401. A mock can require an access key.
+- The mock listener serves only `/s/...`; every other path is rejected. A mock can require an access key.
 - Webhook delivery is default-deny (`MOCKRIFT_CALLBACKS_ALLOWED_HOSTS`), at least once (receivers deduplicate on
   `Mockrift-Event-Id`), never follows redirects, and checks the address actually dialed.
 - Provider keys and signing secrets are encrypted with a master key generated at `/data/secret.key`. Back it up with
@@ -125,11 +163,14 @@ Report vulnerabilities privately; see [SECURITY.md](./SECURITY.md).
 
 - [Introduction](https://mockrift.glennprays.com/docs/introduction/): how a call flows and what is out of scope
 - [Quick start](https://mockrift.glennprays.com/docs/quick-start/)
+- [Docker deployment](https://mockrift.glennprays.com/docs/docker-deployment/): Compose, external PostgreSQL, `docker run`, upgrades, backups
+- [Configuration](https://mockrift.glennprays.com/docs/configuration/): every `MOCKRIFT_*` variable, domains and reverse proxy
 - [Mocks and state](https://mockrift.glennprays.com/docs/mocks-and-state/): endpoints, templates, resources, Save
 - [Scenarios and sessions](https://mockrift.glennprays.com/docs/scenarios-and-sessions/)
 - [Webhooks](https://mockrift.glennprays.com/docs/webhooks/): signatures, retries, the allowlist
 - [CI and import](https://mockrift.glennprays.com/docs/ci-and-import/): the CI API, tokens, OpenAPI and Postman
-- [Agent and security](https://mockrift.glennprays.com/docs/agent-and-security/): providers, approvals, backups
+- [Agent and security](https://mockrift.glennprays.com/docs/agent-and-security/): providers, approvals, access control
+- [Troubleshooting](https://mockrift.glennprays.com/docs/troubleshooting/): startup errors, database connection, error codes
 
 The site is built from [`site/`](./site) and deployed by [`pages.yml`](./.github/workflows/pages.yml). Preview it with
 `make site-serve` (http://localhost:4000). Design and architecture records live in [`docs/`](./docs).
