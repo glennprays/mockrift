@@ -96,12 +96,12 @@ export function build(out: string): { pages: string[] } {
   writeFileSync(
     join(out, "index.html"),
     page(at(""), {
-      title: "Mockrift · Mock APIs that behave like production",
-      description: "Self-hosted API simulation workbench with stateful resources, header-scoped scenarios, signed webhooks, and an approval-gated AI agent.",
+      title: "Mockrift · API mocking with an agent built in",
+      description: "Self-hosted API simulation workbench with an approval-gated AI agent, stateful resources, per-call scenarios, and signed webhooks.",
       path: "/",
       body: landingBody(at("")),
       css: ["base.css", "landing.css"],
-      scripts: ["workbench.js"],
+      scripts: ["landing.js"],
       bodyClass: "landing",
     }),
   );

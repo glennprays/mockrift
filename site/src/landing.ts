@@ -1,272 +1,256 @@
 import { esc, highlight } from "./html";
 import { REPO, copyBlock, type Ctx } from "./layout";
 
-const sh = (code: string) => highlight(code, "bash");
+const json = (code: string) => `<pre class="json"><code>${highlight(code, "json")}</code></pre>`;
 
-/** A traffic row in the hero strip and the ledger use the same columns. */
-const trafficRow = (time: string, session: string, kind: string, kindClass: string, what: string, result: string, resultClass: string) =>
-  `<li><span class="t-time">${time}</span><span class="t-session">${session}</span><span class="${kindClass}">${kind}</span><span class="t-what">${what}</span><span class="${resultClass}">${result}</span></li>`;
+const icon = (paths: string) =>
+  `<svg class="pillar-icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 
-function workbench(): string {
-  return `<figure class="wb" data-wb aria-labelledby="wb-caption">
-  <figcaption id="wb-caption" class="wb-caption"><span class="dot" aria-hidden="true"></span>Simulated preview · Payment transfer template</figcaption>
-  <div class="wb-window">
-    <div class="wb-top"><span class="wb-brand">mock<i aria-hidden="true"></i>rift</span><span class="muted">Payments</span><span class="wb-live">Live, rev 3</span></div>
-    <div class="wb-tabs" role="tablist" aria-label="Preview views">
-      <button type="button" role="tab" id="wbt-send" aria-controls="wbp-send" aria-selected="true">Endpoint &amp; Send</button>
-      <button type="button" role="tab" id="wbt-state" aria-controls="wbp-state" aria-selected="false" tabindex="-1">State &amp; Webhook</button>
-      <button type="button" role="tab" id="wbt-scenario" aria-controls="wbp-scenario" aria-selected="false" tabindex="-1">Scenario: 402</button>
-      <button type="button" role="tab" id="wbt-agent" aria-controls="wbp-agent" aria-selected="false" tabindex="-1">Agent Approval</button>
-    </div>
+type Tab = { id: string; title: string; sub: string };
 
-    <div class="wb-panel" role="tabpanel" id="wbp-send" aria-labelledby="wbt-send" tabindex="0">
-      <div class="wb-url"><span class="m-post">POST</span><span class="mono"><span class="muted">/s/payments</span>/transfers</span><button type="button" class="wb-send js-only" data-wb-send>Send</button></div>
-      <div class="wb-headers mono">
-        <div><span class="muted">Mockrift-Session</span> ci-pr-48</div>
-        <div class="wb-scenario-row"><span class="muted">Mockrift-Scenario</span>
-          <span class="seg js-only" role="radiogroup" aria-label="Mockrift-Scenario header">
-            <button type="button" role="radio" aria-checked="true" data-wb-scenario="">none</button>
-            <button type="button" role="radio" aria-checked="false" data-wb-scenario="insufficient-balance">insufficient-balance</button>
-          </span>
-          <noscript><span>none</span></noscript>
-        </div>
-      </div>
-      <div class="wb-result" data-wb-result aria-live="polite">
-        <div class="wb-status"><span class="s-ok" data-wb-code>201</span><span class="muted" data-wb-took>144 ms</span></div>
-<pre class="mono" data-wb-body>{
-  "transferId": "rec_c9f44fef9861",
-  "status": "PROCESSING",
-  "amount": "150000"
-}</pre>
-      </div>
-    </div>
-
-    <div class="wb-panel" role="tabpanel" id="wbp-state" aria-labelledby="wbt-state" tabindex="0" hidden>
-      <div class="wb-record mono"><span class="muted">transfers /</span> rec_c9f44fef9861 <span class="muted">· session ci-pr-48</span></div>
-      <ol class="wb-states" data-wb-states>
-        <li class="done"><span class="st">PROCESSING</span><span class="muted">created by POST /transfers</span></li>
-        <li class="done"><span class="st">after 10 s</span><span class="bar" aria-hidden="true"><span data-wb-progress></span></span><span class="muted" data-wb-timer>simulated, compressed to 1.8 s</span></li>
-        <li class="done" data-wb-final><span class="st s-ok">SUCCESS</span><span class="muted">emits transfer.completed</span></li>
-      </ol>
-      <div class="wb-hook mono" data-wb-hook>
-        <div><span class="m-post">POST</span> http://receiver:9000/hook <span class="s-ok">200 OK</span> <span class="muted">· attempt 1</span></div>
-        <div><span class="muted">Mockrift-Event-Id</span> evt_5b0f0c2e9a3d</div>
-        <div><span class="muted">Mockrift-Signature</span> v1=6a8f… <span class="muted">(HMAC-SHA256)</span></div>
-      </div>
-      <button type="button" class="wb-replay js-only" data-wb-replay>Replay</button>
-    </div>
-
-    <div class="wb-panel" role="tabpanel" id="wbp-scenario" aria-labelledby="wbt-scenario" tabindex="0" hidden>
-      <p class="wb-note">Two CI jobs call the same endpoint at the same moment. Only one asked for the failure.</p>
-      <div class="wb-split">
-        <div class="wb-lane">
-          <div class="mono"><span class="muted">Mockrift-Session</span> ci-pr-48</div>
-          <div class="mono"><span class="muted">Mockrift-Scenario</span> insufficient-balance</div>
-          <div class="wb-lane-result"><span class="s-err">402</span> <span class="mono">insufficient_balance</span></div>
-        </div>
-        <div class="wb-lane">
-          <div class="mono"><span class="muted">Mockrift-Session</span> ci-pr-49</div>
-          <div class="mono"><span class="muted">Mockrift-Scenario</span> <span class="faint">(none)</span></div>
-          <div class="wb-lane-result"><span class="s-ok">201</span> <span class="mono">PROCESSING</span></div>
-        </div>
-      </div>
-      <button type="button" class="wb-replay js-only" data-wb-both>Send both</button>
-    </div>
-
-    <div class="wb-panel" role="tabpanel" id="wbp-agent" aria-labelledby="wbt-agent" tabindex="0" hidden>
-      <div class="wb-chat"><span class="muted">You</span> clean up the data from ci-pr-48 so I can rerun it</div>
-      <div class="wb-card" data-wb-card>
-        <div class="wb-card-title">Reset the data of the session <span class="mono">ci-pr-48</span></div>
-        <div class="muted mono">reset_session · removes records, pending state changes and idempotency keys</div>
-        <div class="wb-card-actions js-only" data-wb-actions>
-          <button type="button" class="btn btn-primary btn-sm" data-wb-allow>Allow</button>
-          <button type="button" class="btn btn-sm" data-wb-deny>Deny</button>
-        </div>
-        <p class="wb-card-out" data-wb-outcome aria-live="polite"><noscript>Waiting for Allow or Deny. Nothing runs before a click.</noscript></p>
-      </div>
-      <button type="button" class="wb-replay js-only" data-wb-again hidden>Ask again</button>
-    </div>
-
-    <div class="wb-traffic">
-      <div class="wb-traffic-head"><span>Traffic</span><span class="muted">this mock, live</span></div>
-      <ol class="t-rows mono" data-wb-traffic aria-live="off">
-        ${trafficRow("09:14:07", "ci-pr-48", "POST", "m-post", "/transfers", "201", "s-ok")}
-        ${trafficRow("09:14:07", "ci-pr-49", "POST", "m-post", "/transfers <span class=\"amber\">insufficient-balance</span>", "402", "s-err")}
-        ${trafficRow("09:14:17", "ci-pr-48", "STATE", "m-get", "PROCESSING → SUCCESS", "done", "muted")}
-        ${trafficRow("09:14:17", "ci-pr-48", "HOOK", "m-get", "transfer.completed → receiver", "200", "s-ok")}
-      </ol>
-    </div>
-  </div>
-</figure>`;
+function tabs(group: string, label: string, items: Tab[], cls: string): string {
+  return `<div class="${cls}" role="tablist" aria-label="${esc(label)}">${items
+    .map(
+      (t, i) =>
+        `<button type="button" role="tab" id="${group}-t-${t.id}" aria-controls="${group}-p-${t.id}" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ""}><span class="tab-title">${esc(t.title)}</span>${t.sub ? `<span class="tab-sub">${esc(t.sub)}</span>` : ""}</button>`,
+    )
+    .join("")}</div>`;
 }
 
-const ledger = [
-  ["09:14:07.212", "ci-pr-48", "POST", "m-post", "/s/payments/transfers", "201 PROCESSING", "s-ok"],
-  ["09:14:07.391", "ci-pr-49", "POST", "m-post", "/s/payments/transfers · scenario insufficient-balance", "402", "s-err"],
-  ["09:14:07.402", "ci-pr-49", "POST", "m-post", "/s/payments/transfers", "201 PROCESSING", "s-ok"],
-  ["09:14:17.236", "ci-pr-48", "STATE", "m-get", "rec_c9f4 PROCESSING → SUCCESS · after 10 s", "done", "muted"],
-  ["09:14:17.251", "ci-pr-48", "HOOK", "m-get", "transfer.completed · evt_5b0f · attempt 1", "503 · retry", "s-err"],
-  ["09:14:18.744", "ci-pr-48", "HOOK", "m-get", "transfer.completed · evt_5b0f · attempt 2", "200 ok", "s-ok"],
-  ["09:14:19.010", "ci-pr-48", "GET", "m-get", "/s/payments/transfers/rec_c9f4", "200 SUCCESS", "s-ok"],
-];
+function stage(): string {
+  const views: Tab[] = [
+    { id: "agent", title: "AI Agent", sub: "Draft mocks and approve actions" },
+    { id: "state", title: "Stateful Mocks", sub: "Records change state and emit webhooks" },
+    { id: "scenarios", title: "Scenarios", sub: "Force failures for one call or one team" },
+  ];
+  return `<div class="stage" data-stage>
+  ${tabs("stage", "Product views", views, "stage-tabs")}
+  <div class="stage-frame">
+    <div class="stage-chrome">
+      <span class="stage-brand">mock<i aria-hidden="true"></i>rift</span>
+      <span class="stage-crumb">Payments</span>
+      <span class="stage-live"><span class="dot" aria-hidden="true"></span>Live · rev 3</span>
+      <span class="stage-note">Interactive preview</span>
+    </div>
+    <div class="stage-body">
+      <div class="stage-panel split-agent" role="tabpanel" id="stage-p-agent" aria-labelledby="stage-t-agent">
+        <div class="pane">
+          <div class="pane-head">
+            <span class="mono"><span class="m-post">POST</span> /transfers</span>
+            <span class="tag tag-amber" data-stage-saved-label>Added by the agent · Not saved yet</span>
+            <span class="pane-actions js-only">
+              <button type="button" class="btn btn-sm btn-primary" data-stage-save>Save</button>
+              <button type="button" class="btn btn-sm btn-quiet" data-stage-unsave hidden>Reset</button>
+            </span>
+          </div>
+          <p class="pane-label">Response <span class="mono s-ok">201</span></p>
+          ${json(`{
+  "transferId": "{{record.id}}",
+  "status": "{{record.state}}",
+  "amount": "{{record.amount}}"
+}`)}
+        </div>
+        <div class="pane pane-chat">
+          <p class="bubble bubble-user">Add a 402 insufficient-balance case and reset session ci-48</p>
+          <p class="bubble bubble-agent">Proposed the endpoint tab on the left. Ready to clear session ci-48 once you approve.</p>
+          <div class="approval" data-stage-approval>
+            <p class="approval-title">Reset session <code>ci-48</code></p>
+            <p class="approval-sub mono">reset_session · 3 records, 1 pending change</p>
+            <div class="approval-actions js-only" data-stage-actions>
+              <button type="button" class="btn btn-sm btn-primary" data-stage-allow>Allow</button>
+              <button type="button" class="btn btn-sm" data-stage-deny>Deny</button>
+            </div>
+            <p class="approval-out" aria-live="polite"><span data-stage-outcome>Waiting for your answer</span> <button type="button" class="link-btn js-only" data-stage-reset hidden>Reset</button></p>
+          </div>
+        </div>
+      </div>
 
-const capabilities: { title: string; body: string; code: string; lang: string; href: string }[] = [
-  {
-    title: "Stateful resources and templates",
-    body: "Endpoints create, read, update and delete records in the caller's session. Responses render record fields, the request, or the whole list.",
-    code: `{ "transferId": "{{record.id}}",\n  "status": "{{record.state}}",\n  "amount": "{{request.body.amount}}" }`,
-    lang: "json",
-    href: "docs/mocks-and-state/",
-  },
-  {
-    title: "Header and team scenarios",
-    body: "Ask for a failure in one call, or switch it on for everyone for an hour. Patterns like every 3rd call are counted per session, so runs repeat.",
-    code: `Mockrift-Scenario: insufficient-balance\n# → 402 for this call only`,
-    lang: "bash",
-    href: "docs/scenarios-and-sessions/",
-  },
-  {
-    title: "Durable signed webhooks",
-    body: "Events live in PostgreSQL, are signed with HMAC-SHA256, and retry with backoff. Same event id on every attempt.",
-    code: `Mockrift-Event-Id: evt_5b0f0c2e9a3d\nMockrift-Signature: v1=hex(hmac(ts + "." + body))`,
-    lang: "bash",
-    href: "docs/webhooks/",
-  },
-  {
-    title: "CI API, import and export",
-    body: "Reset a session, assert records and calls, wait for a webhook. Bring in OpenAPI 3 or Postman v2.1; export both.",
-    code: `POST /api/v1/mocks/by-slug/payments/sessions/ci-48/reset\nGET  .../sessions/ci-48/deliveries/wait?event=transfer.completed`,
-    lang: "bash",
-    href: "docs/ci-and-import/",
-  },
-  {
-    title: "Approval-gated agent",
-    body: "Optional. Proposals open as unsaved tabs. Runtime actions show a card and run only after Allow. Resetting shared data always asks.",
-    code: `reset_session { "session": "ci-pr-48" }\n→ waiting for Allow or Deny`,
-    lang: "bash",
-    href: "docs/agent-and-security/",
-  },
-  {
-    title: "Security defaults",
-    body: "Loopback ports, refuse-to-start without a password or token off loopback, default-deny webhook hosts, /__admin blocked, encrypted secrets.",
-    code: `MOCKRIFT_CALLBACKS_ALLOWED_HOSTS=   # empty: deliver nowhere\nGET :8081/__admin/mappings          # 401`,
-    lang: "bash",
-    href: "docs/agent-and-security/",
-  },
-];
+      <div class="stage-panel split-even" role="tabpanel" id="stage-p-state" aria-labelledby="stage-t-state" hidden>
+        <div class="pane">
+          <div class="url-bar"><span class="m-post">POST</span><span class="mono url"><span class="muted">/s/payments</span>/transfers</span><button type="button" class="btn btn-sm btn-primary js-only" data-stage-send>Send</button></div>
+          <p class="pane-label mono">Mockrift-Session: <span class="amber">ci-pr-48</span></p>
+          <p class="pane-label">Response <span class="mono s-ok">201 Created</span></p>
+          ${json(`{
+  "transferId": "rec_c9f44fef",
+  "status": "PROCESSING",
+  "amount": 2500
+}`)}
+        </div>
+        <div class="pane">
+          <ol class="timeline" data-stage-timeline>
+            <li class="done"><span class="t-dot" aria-hidden="true"></span><span class="mono">PROCESSING</span><span class="muted">created by the call</span></li>
+            <li class="done"><span class="t-dot" aria-hidden="true"></span><span class="mono muted">after 10 s</span><span class="t-bar" aria-hidden="true"><span data-stage-bar></span></span></li>
+            <li class="done" data-stage-success><span class="t-dot" aria-hidden="true"></span><span class="mono s-ok">SUCCESS</span><span class="muted">timer fired</span></li>
+          </ol>
+          <div class="hook done" data-stage-hook>
+            <p class="hook-title"><span class="mono">transfer.completed</span><span class="mono s-ok">200 OK</span></p>
+            <p class="mono muted">Mockrift-Event-Id: evt_7f3a91c2</p>
+            <p class="mono muted">Mockrift-Signature: HMAC-SHA256</p>
+          </div>
+          <p class="pane-foot muted">The 10 s timer is shortened here so you can watch it.</p>
+        </div>
+      </div>
+
+      <div class="stage-panel scen" role="tabpanel" id="stage-p-scenarios" aria-labelledby="stage-t-scenarios" hidden>
+        <div class="scen-head">
+          <span class="mono muted">Mockrift-Scenario for ci-pr-48</span>
+          <span class="seg" role="radiogroup" aria-label="Mockrift-Scenario for ci-pr-48" data-stage-scenario>
+            <button type="button" role="radio" aria-checked="true" data-value="insufficient-balance">insufficient-balance</button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-value="off">off</button>
+          </span>
+        </div>
+        <div class="scen-grid">
+          <div class="session">
+            <p class="session-name mono">Mockrift-Session: <span class="amber">ci-pr-48</span></p>
+            <p class="session-hdr mono muted" data-stage-scen-hdr>Mockrift-Scenario: insufficient-balance</p>
+            <p class="session-res mono" data-stage-scen-res><span class="s-err">402</span> insufficient_balance</p>
+          </div>
+          <div class="session">
+            <p class="session-name mono">Mockrift-Session: <span class="amber">ci-pr-49</span></p>
+            <p class="session-hdr mono muted">(no scenario)</p>
+            <p class="session-res mono"><span class="s-ok">201</span> PROCESSING</p>
+          </div>
+        </div>
+        <p class="pane-foot muted">Same endpoint, two sessions. A scenario on one call never leaks into another.</p>
+      </div>
+    </div>
+  </div>
+</div>`;
+}
+
+function spotlight(r: string): string {
+  const prompts: Tab[] = [
+    { id: "draft", title: "Draft a payout API with a failed webhook", sub: "" },
+    { id: "debug", title: "Why did POST /transfers return 404?", sub: "" },
+    { id: "reset", title: "Reset session ci-pr-48 before my next run", sub: "" },
+  ];
+  const panel = (id: string, tool: string, lines: string[], result: string, status: string, first = false) =>
+    `<div class="spot-card" role="tabpanel" id="spot-p-${id}" aria-labelledby="spot-t-${id}"${first ? "" : " hidden"}>
+      <div class="spot-col">
+        <p class="spot-label">What the agent does</p>
+        <p class="tool mono">${esc(tool)}</p>
+        ${lines.map((l) => `<p>${esc(l)}</p>`).join("")}
+      </div>
+      <div class="spot-col spot-result">
+        <p class="spot-label">What changes</p>
+        ${result}
+        <p class="spot-status"><span class="dot" aria-hidden="true"></span>${esc(status)}</p>
+      </div>
+    </div>`;
+  return `<section class="spot" aria-labelledby="spot-h">
+  <div class="wrap">
+    <div class="sec-intro">
+      <h2 id="spot-h">Ask the agent. Stay in control.</h2>
+      <p class="muted">Connect your own model. Proposals open as unsaved tabs, and runtime actions wait for your click.</p>
+    </div>
+    <div data-spot>
+      ${tabs("spot", "Example agent prompts", prompts, "prompt-tabs")}
+      ${panel(
+        "draft",
+        "propose_items",
+        ["Reads your mock, then drafts the endpoint, its resource and a failure scenario.", "Each draft opens as its own tab for you to review and edit."],
+        `<div class="chips"><span class="chip mono"><span class="m-post">POST</span> /payouts</span><span class="chip mono">Scenario: payout-failed</span></div>`,
+        "Nothing saved until you press Save",
+        true,
+      )}
+      ${panel(
+        "debug",
+        "read_traffic · explain_call",
+        ["Finds the call in Traffic and compares it with every endpoint in the mock.", "Answers with the closest match and why it missed."],
+        `<div class="diff mono"><p><span class="muted">Called:</span> <span class="s-err">POST /v1/transfers</span></p><p><span class="muted">Closest:</span> <span class="s-ok">POST /transfers</span></p></div>`,
+        "Explained from live Traffic",
+      )}
+      ${panel(
+        "reset",
+        "reset_session",
+        ["Clears the records and pending changes for one session only.", "Runtime actions show an approval card before anything runs."],
+        `<div class="guard mono"><p><span class="muted">Session:</span> ci-pr-48</p><p><span class="muted">Action:</span> reset_session</p></div>`,
+        "Waits for Allow or Deny · Shared data always asks",
+      )}
+    </div>
+    <p class="providers mono">Works with OpenAI · Anthropic · Google · OpenAI-compatible · Zero LLM on the mock serving path</p>
+    <p class="providers-link"><a href="${r}docs/agent-and-security/">Read the agent guide →</a></p>
+  </div>
+</section>`;
+}
+
+function pillars(r: string): string {
+  const items = [
+    {
+      title: "Stateful resources",
+      text: "Records transition on timers, calls, or scenarios, backed by PostgreSQL across restarts.",
+      href: `${r}docs/mocks-and-state/`,
+      icon: icon(`<rect x="3" y="3" width="14" height="4" rx="1"/><rect x="3" y="9" width="14" height="4" rx="1"/><path d="M6 15v2h8v-2"/>`),
+    },
+    {
+      title: "Per-call and team scenarios",
+      text: "Trigger 402s, timeouts, or dropped webhooks for one header or for everyone.",
+      href: `${r}docs/scenarios-and-sessions/`,
+      icon: icon(`<path d="M3 5h9M3 10h14M3 15h6"/><circle cx="14.5" cy="5" r="2"/><circle cx="11.5" cy="15" r="2"/>`),
+    },
+    {
+      title: "Signed webhooks",
+      text: "HMAC-SHA256 signatures, stable event ids, backoff retries, and default-deny host allowlists.",
+      href: `${r}docs/webhooks/`,
+      icon: icon(`<path d="M10 2.5l6 2.5v4.5c0 3.8-2.6 6.6-6 8-3.4-1.4-6-4.2-6-8V5z"/><path d="M7.2 10l2 2 3.6-4"/>`),
+    },
+    {
+      title: "CI-ready and self-hosted",
+      text: "Isolated Mockrift-Session runs, OpenAPI and Postman import and export, one Docker image.",
+      href: `${r}docs/ci-and-import/`,
+      icon: icon(`<rect x="2.5" y="4" width="15" height="12" rx="1.5"/><path d="M6 8.5l2.5 2-2.5 2M10.5 12.5h3.5"/>`),
+    },
+  ];
+  return `<section class="pillars" aria-labelledby="pillars-h">
+  <div class="wrap">
+    <div class="sec-intro">
+      <h2 id="pillars-h">Built for deterministic integration tests.</h2>
+      <p class="muted">Everything works with or without a model.</p>
+    </div>
+    <ul class="pillar-grid">${items
+      .map(
+        (p) => `
+      <li class="pillar">
+        ${p.icon}
+        <h3>${esc(p.title)}</h3>
+        <p>${esc(p.text)}</p>
+        <a href="${p.href}" aria-label="Learn more about ${esc(p.title.toLowerCase())}">Learn more →</a>
+      </li>`,
+      )
+      .join("")}
+    </ul>
+  </div>
+</section>`;
+}
 
 export function landingBody(ctx: Ctx): string {
   const r = ctx.root;
-  const ci = `SLUG=payments; S="ci-$GITHUB_RUN_ID"; H="Authorization: Bearer $MOCKRIFT_TOKEN"
-API=http://localhost:8080/api/v1/mocks/by-slug/$SLUG/sessions/$S
-
-# 1. start clean
-curl -sf -X POST -H "$H" $API/reset
-
-# 2. your tests call the mock and send Mockrift-Session: $S
-PAYMENTS_URL=http://localhost:8081/s/payments MOCK_SESSION=$S npm test
-
-# 3. wait for the webhook, then assert what was stored
-curl -sf -H "$H" "$API/deliveries/wait?event=transfer.completed&timeout=30s"
-curl -sf -H "$H" "$API/records?resource=transfers" | jq '.items | length'`;
-
-  return `<section class="hero"><div class="wrap hero-grid">
-  <div class="hero-copy">
-    <h1>Mock APIs that behave like production.<span>State, scenarios, and signed webhooks, without a flaky sandbox.</span></h1>
-    <p class="lede">Mockrift is a self-hosted workbench for the third-party APIs your backend calls. Write what the provider answers and press Save: records change state over time, webhooks go out signed, and each test asks for its own failure by header.</p>
-    ${copyBlock(sh("docker compose up -d"), "Start")}
-    <div class="cta"><a class="btn btn-primary" href="${r}docs/quick-start/">Quick start</a><a class="btn" href="${r}docs/">Browse docs</a></div>
+  return `<section class="hero" aria-labelledby="hero-h">
+  <div class="wrap">
+    <div class="hero-head">
+      <h1 id="hero-h">API mocking with an agent built in.</h1>
+      <p class="lede">Describe, test, and debug stateful mocks with an AI agent. Serve every call deterministically in CI.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="${r}docs/quick-start/">Get started</a>
+        <a class="btn btn-ghost btn-lg" href="${REPO}">View on GitHub →</a>
+      </div>
+    </div>
+    ${stage()}
   </div>
-  ${workbench()}
-</div></section>
+</section>
 
-<section class="proof" aria-label="What holds"><div class="wrap proof-grid">
-  <div><h2>Save is live</h2><p>Each save compiles a full snapshot in one transaction. A broken save changes nothing.</p></div>
-  <div><h2>Per-session isolation</h2><p><code>Mockrift-Session</code> keeps every test's records, keys and pending changes apart.</p></div>
-  <div><h2>Signed webhooks</h2><p>HMAC-SHA256, stable event ids, retries. At least once, by design.</p></div>
-  <div><h2>Approval-gated AI</h2><p>Optional, never in the serving path. Runtime actions wait for your Allow.</p></div>
-</div></section>
+${spotlight(r)}
 
-<section class="sec" id="ledger" aria-labelledby="ledger-title"><div class="wrap">
-  <header class="sec-head"><span class="sec-num">01 / CALL LEDGER</span><h2 id="ledger-title">One feed of calls, state changes and deliveries</h2><span class="sec-tag">Example data</span></header>
-  <div class="table-wrap ledger"><table>
-    <thead><tr><th scope="col">Time</th><th scope="col">Session</th><th scope="col">Kind</th><th scope="col">What happened</th><th scope="col">Result</th></tr></thead>
-    <tbody>${ledger.map(([t, s, k, kc, w, res, rc]) => `<tr><td>${t}</td><td>${s}</td><td class="${kc}">${k}</td><td>${esc(w)}</td><td class="${rc}">${res}</td></tr>`).join("")}</tbody>
-  </table></div>
-  <p class="foot">The receiver answered 503 on the first attempt, so the worker retried with backoff and the same <code>Mockrift-Event-Id</code>. The 402 went only to <code>ci-pr-49</code>, which sent <code>Mockrift-Scenario</code>; its next call and every <code>ci-pr-48</code> call were unaffected.</p>
-</div></section>
+${pillars(r)}
 
-<section class="sec" id="how" aria-labelledby="how-title"><div class="wrap how-grid">
-  <header class="sec-head"><span class="sec-num">02 / HOW IT WORKS</span><h2 id="how-title">Two ports, one database, nothing on the request path you did not write</h2></header>
-  ${architecture()}
-  <ol class="steps">
-    <li><strong>You save.</strong> The control plane on <code>:8080</code> validates the item and stores a revision with a compiled snapshot.</li>
-    <li><strong>Your app calls.</strong> The listener on <code>:8081</code> serves only <code>/s/{slug}/...</code> from that snapshot and the session's records.</li>
-    <li><strong>State moves.</strong> Due changes are stored in PostgreSQL, so they happen on time even across a restart.</li>
-    <li><strong>Webhooks go out.</strong> The worker signs and delivers each event to allowlisted hosts, and retries until it gets a 2xx.</li>
-  </ol>
-</div></section>
-
-<section class="sec" id="capabilities" aria-labelledby="cap-title"><div class="wrap">
-  <header class="sec-head"><span class="sec-num">03 / CAPABILITIES</span><h2 id="cap-title">What a mock can do</h2></header>
-  <div class="cap-grid">
-    ${capabilities.map((c) => `<article class="cap"><h3>${esc(c.title)}</h3><p>${esc(c.body)}</p><pre class="mono"><code>${highlight(c.code, c.lang)}</code></pre><a href="${r}${c.href}">Read the guide</a></article>`).join("\n    ")}
+<section class="closing" aria-labelledby="closing-h">
+  <div class="wrap closing-inner">
+    <h2 id="closing-h">Run Mockrift in two minutes.</h2>
+    <p class="muted">One container image plus PostgreSQL. Open source under Apache-2.0.</p>
+    <div class="cmd-pill">${copyBlock(highlight("docker pull ghcr.io/glennprays/mockrift:latest", "bash"))}</div>
+    <div class="hero-cta">
+      <a class="btn btn-primary btn-lg" href="${r}docs/quick-start/">Read the quick start</a>
+      <a class="btn btn-ghost btn-lg" href="${r}docs/">Browse docs</a>
+    </div>
   </div>
-</div></section>
-
-<section class="sec" id="ci" aria-labelledby="ci-title"><div class="wrap ci-grid">
-  <header class="sec-head"><span class="sec-num">04 / CI WORKFLOW</span><h2 id="ci-title">A test pipeline, start to finish</h2></header>
-  <div class="ci-code">${copyBlock(sh(ci), "bash")}</div>
-  <ol class="steps">
-    <li><strong>Name a session per run.</strong> Parallel jobs never see each other's records.</li>
-    <li><strong>Reset it.</strong> Records, pending state changes and idempotency keys of that session go; nothing else does.</li>
-    <li><strong>Run your tests</strong> against <code>http://localhost:8081/s/payments</code>. Your client sends the session header on every call, and <code>Mockrift-Scenario</code> only in the test that needs the failure.</li>
-    <li><strong>Wait and assert.</strong> Block until the webhook your app reacts to was delivered, then check what was stored.</li>
-  </ol>
-</div></section>
-
-<section class="sec" id="limits" aria-labelledby="limits-title"><div class="wrap">
-  <header class="sec-head"><span class="sec-num">05 / HONEST LIMITS</span><h2 id="limits-title">What Mockrift does not do</h2></header>
-  <ul class="limits">
-    <li><strong>Not a hosted service.</strong> One team, your machine or private network. No multi-tenancy.</li>
-    <li><strong>At least once, not exactly once.</strong> Receivers deduplicate on <code>Mockrift-Event-Id</code>.</li>
-    <li><strong>No model while serving.</strong> Answers come from saved snapshots and stored records only.</li>
-    <li><strong>Loopback first.</strong> Exposing it wider needs your own proxy, TLS and access rules.</li>
-  </ul>
-</div></section>
-
-<section class="sec" id="start" aria-labelledby="start-title"><div class="wrap">
-  <header class="sec-head"><span class="sec-num">06 / START IN TWO MINUTES</span><h2 id="start-title">Run it locally</h2></header>
-  <ol class="start">
-    <li><span class="n">1</span><div><h3>Get the compose file</h3>${copyBlock(sh("git clone https://github.com/glennprays/mockrift.git && cd mockrift"), "bash")}</div></li>
-    <li><span class="n">2</span><div><h3>Set two secrets</h3>${copyBlock(sh(`cp .env.example .env\n# POSTGRES_PASSWORD=$(openssl rand -hex 24)\n# MOCKRIFT_ADMIN_TOKEN=$(openssl rand -hex 32)`), "bash")}</div></li>
-    <li><span class="n">3</span><div><h3>Start and open :8080</h3>${copyBlock(sh("docker compose up -d\ncurl -s http://localhost:8080/api/v1/health"), "bash")}<p class="muted">To skip the build, point the <code>mockrift</code> service at <code>ghcr.io/glennprays/mockrift:latest</code>.</p></div></li>
-  </ol>
-  <div class="cta"><a class="btn btn-primary" href="${r}docs/quick-start/">Full quick start</a><a class="btn" href="${REPO}">View on GitHub</a></div>
-</div></section>`;
-}
-
-function architecture(): string {
-  return `<figure class="arch">
-<svg viewBox="0 0 640 286" role="img" aria-labelledby="arch-title arch-desc">
-  <title id="arch-title">Mockrift architecture</title>
-  <desc id="arch-desc">A browser or CI talks to the control plane on port 8080. Your app calls the mock listener on port 8081. Both use PostgreSQL. A webhook worker reads the outbox and calls allowlisted receivers. The control plane can call an optional model provider.</desc>
-  <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="a-fill"/></marker></defs>
-  <g class="a-box"><rect x="8" y="30" width="132" height="52" rx="3"/><text x="74" y="54">Browser or CI</text><text x="74" y="70" class="a-sub">UI, /api/v1</text></g>
-  <g class="a-box"><rect x="8" y="140" width="132" height="52" rx="3"/><text x="74" y="164">Your app</text><text x="74" y="180" class="a-sub">under test</text></g>
-  <g class="a-box a-key"><rect x="196" y="30" width="168" height="52" rx="3"/><text x="280" y="54">Control plane :8080</text><text x="280" y="70" class="a-sub">auth, revisions, agent</text></g>
-  <g class="a-box a-key"><rect x="196" y="140" width="168" height="52" rx="3"/><text x="280" y="164">Listener :8081</text><text x="280" y="180" class="a-sub">/s/{slug} only</text></g>
-  <g class="a-box"><rect x="420" y="84" width="212" height="56" rx="3"/><text x="526" y="108">PostgreSQL</text><text x="526" y="124" class="a-sub">snapshots, records, outbox</text></g>
-  <g class="a-box"><rect x="420" y="200" width="212" height="52" rx="3"/><text x="526" y="224">Webhook worker</text><text x="526" y="240" class="a-sub">signed, retried, allowlisted</text></g>
-  <g class="a-box a-dim"><rect x="420" y="8" width="212" height="44" rx="3"/><text x="526" y="34" class="a-sub">Model provider (optional)</text></g>
-  <path d="M140 56H190" class="a-line" marker-end="url(#ah)"/>
-  <path d="M140 166H190" class="a-line" marker-end="url(#ah)"/>
-  <path d="M364 56H392V104H414" class="a-line" marker-end="url(#ah)"/>
-  <path d="M364 166H392V120H414" class="a-line" marker-end="url(#ah)"/>
-  <path d="M526 140V194" class="a-line" marker-end="url(#ah)"/>
-  <path d="M364 44H392V30H414" class="a-line a-dash" marker-end="url(#ah)"/>
-  <g class="a-box"><rect x="8" y="226" width="132" height="52" rx="3"/><text x="74" y="250">Your receiver</text><text x="74" y="266" class="a-sub">verifies, dedupes</text></g>
-  <path d="M420 238H392V252H146" class="a-line a-accent" marker-end="url(#ah)"/>
-</svg>
-</figure>`;
+</section>`;
 }
