@@ -18,7 +18,8 @@ describe("build", () => {
   test("writes the landing page, every guide, the docs index, 404 and the search index", () => {
     const docs = loadDocs();
     expect(docs.map((d) => d.slug)).toEqual([
-      "introduction", "quick-start", "mocks-and-state", "scenarios-and-sessions", "webhooks", "ci-and-import", "agent-and-security",
+      "introduction", "quick-start", "configuration", "mocks-and-state", "scenarios-and-sessions", "webhooks", "ci-and-import",
+      "agent-and-security", "troubleshooting",
     ]);
     for (const p of ["index.html", "404.html", "docs/index.html", ".nojekyll", "styles/tokens.css", "assets/img/og-image.png", "favicon.ico"]) {
       expect(existsSync(join(out, p))).toBe(true);
