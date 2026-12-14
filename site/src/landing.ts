@@ -173,6 +173,70 @@ function spotlight(r: string): string {
 </section>`;
 }
 
+function gallery(r: string): string {
+  const shots = [
+    {
+      id: "editor",
+      title: "Endpoint editor",
+      cap: "Edit responses, templates, preview results, and live endpoint traffic side by side.",
+      dark: "screenshot-dark.png",
+      light: "screenshot-light.png",
+      alt: "The Mockrift endpoint editor with a POST /transfers endpoint, its responses and template body, a Send preview result, and recent calls to the endpoint.",
+    },
+    {
+      id: "traffic",
+      title: "Live traffic",
+      cap: "Inspect calls, state transitions, and webhook deliveries across every session.",
+      dark: "screenshot-traffic-dark.png",
+      light: "screenshot-traffic-light.png",
+      alt: "The Mockrift Traffic page listing calls to the Payments mock, a PROCESSING to SUCCESS state change, and delivered transfer.completed webhooks.",
+    },
+    {
+      id: "scenarios",
+      title: "Scenarios",
+      cap: "Copy per-call header values or flip a failure on for everyone with a timer.",
+      dark: "screenshot-scenarios-dark.png",
+      light: "screenshot-scenarios-light.png",
+      alt: "The Mockrift Scenarios page with scenarios from two mocks and Insufficient balance turned on for everyone, shown in the bottom status bar.",
+    },
+  ];
+  const img = (file: string, cls: string, alt: string) =>
+    `<img class="shot-img ${cls}" src="${r}assets/img/${file}" alt="${esc(alt)}" width="1440" height="900" loading="lazy" decoding="async">`;
+  return `<section class="gallery" aria-labelledby="gallery-h">
+  <div class="wrap">
+    <div class="sec-intro">
+      <h2 id="gallery-h">Inside the workbench.</h2>
+      <p class="muted">Real screens from the self-hosted web app, matching your theme.</p>
+    </div>
+    <div class="gallery-shell" data-gallery>
+      ${tabs("shot", "Workbench screens", shots.map((s) => ({ id: s.id, title: s.title, sub: "" })), "shot-tabs")}
+      ${shots
+        .map(
+          (s, i) => `<div class="shot-panel" role="tabpanel" id="shot-p-${s.id}" aria-labelledby="shot-t-${s.id}"${i ? " hidden" : ""}>
+        <button type="button" class="shot-trigger" data-lightbox-open data-title="${esc(s.title)}" aria-label="Expand ${esc(s.title)} screenshot">
+          ${img(s.dark, "shot-dark", s.alt)}
+          ${img(s.light, "shot-light", s.alt)}
+          <span class="shot-zoom js-only" aria-hidden="true">Expand</span>
+        </button>
+        <p class="shot-cap muted">${esc(s.cap)}</p>
+      </div>`,
+        )
+        .join("\n      ")}
+    </div>
+  </div>
+</section>`;
+}
+
+function lightbox(): string {
+  return `<dialog class="lightbox" data-lightbox aria-label="Full-size screenshot">
+  <form method="dialog" class="lightbox-bar">
+    <p class="lightbox-title" data-lightbox-title></p>
+    <button type="submit" class="lightbox-close" aria-label="Close screenshot">Esc</button>
+  </form>
+  <img class="lightbox-img" data-lightbox-img alt="">
+</dialog>`;
+}
+
 function pillars(r: string): string {
   const items = [
     {
@@ -195,7 +259,7 @@ function pillars(r: string): string {
     },
     {
       title: "CI-ready and self-hosted",
-      text: "Isolated Mockrift-Session runs, OpenAPI and Postman import and export, one Docker image.",
+      text: "Isolated Mockrift-Session runs, OpenAPI and Postman import and export, paired with PostgreSQL via Docker Compose.",
       href: `${r}docs/ci-and-import/`,
       icon: icon(`<rect x="2.5" y="4" width="15" height="12" rx="1.5"/><path d="M6 8.5l2.5 2-2.5 2M10.5 12.5h3.5"/>`),
     },
@@ -240,17 +304,21 @@ export function landingBody(ctx: Ctx): string {
 
 ${spotlight(r)}
 
+${gallery(r)}
+
 ${pillars(r)}
 
 <section class="closing" aria-labelledby="closing-h">
   <div class="wrap closing-inner">
     <h2 id="closing-h">Run Mockrift in two minutes.</h2>
-    <p class="muted">One container image plus PostgreSQL. Open source under Apache-2.0.</p>
+    <p class="muted">One app container plus PostgreSQL via Docker Compose. Open source under Apache-2.0.</p>
     <div class="cmd-pill">${copyBlock(highlight("docker pull ghcr.io/glennprays/mockrift:latest", "bash"))}</div>
     <div class="hero-cta">
       <a class="btn btn-primary btn-lg" href="${r}docs/quick-start/">Read the quick start</a>
       <a class="btn btn-ghost btn-lg" href="${r}docs/">Browse docs</a>
     </div>
   </div>
-</section>`;
+</section>
+
+${lightbox()}`;
 }

@@ -13,7 +13,9 @@ whose sandboxes are slow, flaky, rate-limited, or missing the failure you need t
 
 ## How it is built
 
-Mockrift is one container image plus PostgreSQL.
+Mockrift runs as two containers in Docker Compose: one Mockrift app image (UI, management API, mock listener, and
+workers) plus a separate PostgreSQL 18 container. The [Quick start](../quick-start/) brings both up, and
+[Configuration and deployment](../configuration/) covers every setting.
 
 | Part | Port | What it does |
 |---|---|---|
