@@ -24,7 +24,25 @@
       });
     });
   }
-  document.querySelectorAll("[data-stage], [data-spot]").forEach(tabs);
+  document.querySelectorAll("[data-stage], [data-spot], [data-gallery]").forEach(tabs);
+
+  // Gallery: open the screenshot shown for the current theme at full size.
+  var lightbox = document.querySelector("[data-lightbox]");
+  if (lightbox && typeof lightbox.showModal === "function") {
+    var full = lightbox.querySelector("[data-lightbox-img]");
+    var title = lightbox.querySelector("[data-lightbox-title]");
+    document.querySelectorAll("[data-lightbox-open]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var light = document.documentElement.dataset.theme === "light";
+        var shot = btn.querySelector(light ? ".shot-light" : ".shot-dark");
+        full.src = shot.currentSrc || shot.src;
+        full.alt = shot.alt;
+        title.textContent = btn.dataset.title;
+        lightbox.showModal();
+      });
+    });
+    lightbox.addEventListener("click", function (e) { if (e.target === lightbox) lightbox.close(); });
+  }
 
   function q(sel) { return document.querySelector(sel); }
 
