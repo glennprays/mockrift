@@ -2,51 +2,69 @@
 <!--
   Source for img/og-image.png and site/assets/img/og-image.png (1200x630).
   Regenerate with: cd site && bun run brand
-  Self-contained: fonts and the mark come from the repository, no network requests.
+  Self-contained: fonts and the logo come from the repository, no network requests.
+  The slabs lean 28 degrees, echoing the Rift Slash in the mark; the amber beam is the rift.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <style>
-  @font-face { font-family: "IBM Plex Sans"; font-weight: 400; src: url("../../apps/web/src/assets/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
   @font-face { font-family: "IBM Plex Sans"; font-weight: 600; src: url("../../apps/web/src/assets/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
-  @font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url("../../apps/web/src/assets/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
-  @font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url("../../apps/web/src/assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
   html, body { margin: 0; }
   body {
-    width: 1200px; height: 630px; box-sizing: border-box; padding: 64px 72px 56px;
-    background-color: #1c1c1c;
-    background-image:
-      linear-gradient(#262626 1px, transparent 1px),
-      linear-gradient(90deg, #262626 1px, transparent 1px);
-    background-size: 48px 48px; background-position: -1px -1px;
-    color: #e6e6e6; font-family: "IBM Plex Sans", sans-serif;
-    display: grid; grid-template-rows: auto 1fr auto; gap: 32px;
+    position: relative; overflow: hidden;
+    width: 1200px; height: 630px; box-sizing: border-box; padding: 72px 80px;
+    background: #111111; color: #f2f2f2; font-family: "IBM Plex Sans", sans-serif;
+    display: flex; flex-direction: column; justify-content: space-between;
     -webkit-font-smoothing: antialiased;
   }
-  .top { display: flex; align-items: center; }
-  .top img { height: 64px; }
-  .top .host { margin-left: auto; font-family: "IBM Plex Mono", monospace; font-size: 18px; color: #9b9b9b; letter-spacing: 0.02em; }
-  .copy { align-self: end; }
-  h1 { margin: 0 0 18px; font-size: 76px; font-weight: 600; line-height: 1.02; letter-spacing: -0.03em; }
-  p { margin: 0; max-width: 900px; font-size: 28px; line-height: 1.35; color: #9b9b9b; }
-  .strip { border: 1px solid #353535; border-radius: 3px; background: #212121; font-family: "IBM Plex Mono", monospace; font-size: 20px; }
-  .row { display: grid; grid-template-columns: 96px 1fr auto; gap: 20px; align-items: center; padding: 14px 20px; white-space: nowrap; }
-  .row + .row { border-top: 1px solid #353535; }
-  .row span:last-child { text-align: right; }
-  .post { color: #d9b25f; } .get { color: #6bc48f; } .del { color: #e0796f; } .muted { color: #9b9b9b; } .amber { color: #e8b84a; }
+  .art { position: absolute; inset: 0; z-index: 1; }
+  .logo, h1 { position: relative; z-index: 2; }
+  .logo { display: block; height: 54px; width: auto; align-self: flex-start; }
+  h1 { margin: 0; max-width: 580px; font-size: 78px; font-weight: 600; line-height: 1.04; letter-spacing: -0.035em; }
 </style>
 </head>
 <body>
-  <div class="top"><img src="../../img/logo-dark.svg" alt=""><span class="host">mockrift.glennprays.com</span></div>
-  <div class="copy">
-    <h1>Simulate the unexpected.</h1>
-    <p>Stateful mocks, header-scoped scenarios, signed webhooks, and an approval-gated agent.</p>
-  </div>
-  <div class="strip">
-    <div class="row"><span class="post">POST</span><span>/s/payments/transfers <span class="muted">→</span> 201 <span class="amber">PROCESSING</span></span><span class="muted">ci-48</span></div>
-    <div class="row"><span class="get">STATE</span><span>PROCESSING <span class="muted">→</span> <span class="get">SUCCESS</span> <span class="muted">· transfer.completed delivered, signed</span></span><span class="get">200</span></div>
-    <div class="row"><span class="post">POST</span><span>/s/payments/transfers <span class="muted">· scenario insufficient-balance</span></span><span class="del">402</span></div>
-  </div>
+  <svg class="art" viewBox="0 0 1200 630" width="1200" height="630" aria-hidden="true">
+    <defs>
+      <radialGradient id="aura" cx="975" cy="300" r="470" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#e8b84a" stop-opacity="0.24"/>
+        <stop offset="0.45" stop-color="#e8b84a" stop-opacity="0.06"/>
+        <stop offset="1" stop-color="#e8b84a" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="s1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1b1b"/><stop offset="1" stop-color="#151515"/></linearGradient>
+      <linearGradient id="s2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#212121"/><stop offset="1" stop-color="#1a1a1a"/></linearGradient>
+      <linearGradient id="s3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#292929"/><stop offset="1" stop-color="#202020"/></linearGradient>
+      <linearGradient id="s4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#303030"/><stop offset="1" stop-color="#262626"/></linearGradient>
+      <filter id="glow" x="-50%" y="-10%" width="200%" height="120%"><feGaussianBlur stdDeviation="9"/></filter>
+      <filter id="soft" x="-50%" y="-10%" width="200%" height="120%"><feGaussianBlur stdDeviation="2.5"/></filter>
+    </defs>
+
+    <rect x="0" y="0" width="1200" height="630" fill="url(#aura)"/>
+
+    <!-- slabs: bottom-left x, width; lean = tan(28deg) * 630 ~ 335px -->
+    <polygon points="700,630 900,630 1235,0 1035,0" fill="url(#s1)"/>
+    <line x1="700" y1="630" x2="1035" y2="0" stroke="#383838" stroke-width="1"/>
+
+    <polygon points="826,630 1010,630 1345,0 1161,0" fill="url(#s2)"/>
+    <line x1="826" y1="630" x2="1161" y2="0" stroke="#383838" stroke-width="1"/>
+
+    <!-- the rift: a warm beam in the gap before the third slab -->
+    <line x1="946" y1="630" x2="1281" y2="0" stroke="#e8b84a" stroke-width="22" opacity="0.35" filter="url(#glow)"/>
+    <line x1="946" y1="630" x2="1281" y2="0" stroke="#f3cf78" stroke-width="5" opacity="0.6" filter="url(#soft)"/>
+
+    <polygon points="952,630 1110,630 1445,0 1287,0" fill="url(#s3)"/>
+    <line x1="952" y1="630" x2="1287" y2="0" stroke="#e8b84a" stroke-width="3"/>
+
+    <polygon points="1072,630 1400,630 1735,0 1407,0" fill="url(#s4)"/>
+    <line x1="1072" y1="630" x2="1407" y2="0" stroke="#383838" stroke-width="1"/>
+
+    <!-- a second, quieter beam slicing the outer slab -->
+    <line x1="1148" y1="630" x2="1483" y2="0" stroke="#e8b84a" stroke-width="10" opacity="0.18" filter="url(#glow)"/>
+    <line x1="1148" y1="630" x2="1483" y2="0" stroke="#e8b84a" stroke-width="1.5" opacity="0.55"/>
+  </svg>
+
+  <img class="logo" src="../../img/logo-dark.svg" alt="">
+  <h1>API mocking,<br>with an agent.</h1>
 </body>
 </html>
