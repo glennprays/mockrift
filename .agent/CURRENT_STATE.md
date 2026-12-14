@@ -40,4 +40,4 @@ Last verified: 2026-12-13. Mockrift is public: `v0.1.0` and `v0.1.1` were releas
 - Tests that touch `apps/server/target` must not overlap: a second Maven run compiling underneath a running suite caused false failures earlier in this work.
 
 ## Stack pins
-See ADR-0003 and `apps/server/pom.xml`. Java 25, Spring Boot 4.1.x, WireMock standalone, PostgreSQL 18 in tests, Bun for the web.
+See ADR-0003 and `apps/server/pom.xml`. Java 25, Spring Boot 4.2.x, Spring AI 2.1.x, WireMock standalone, PostgreSQL 18 in tests, Bun for the web.
