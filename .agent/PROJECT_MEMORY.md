@@ -12,7 +12,7 @@ from a test, read Traffic, reset the session.
 
 ## Stack locked for baseline
 - Frontend: React, TypeScript, Vite, Bun, Tailwind, TanStack Router + Query. Design tokens in `apps/web/src/styles/tokens/tokens.json`.
-- Backend: Java 25 LTS (Temurin), Spring Boot 4.1.x, embedded WireMock 3.13.x (one catch-all filter), Spring AI 2.0.x, Maven. Pins in ADR-0003 and `apps/server/pom.xml`.
+- Backend: Java 25 LTS (Temurin), Spring Boot 4.2.x, embedded WireMock 3.13.x (one catch-all filter), Spring AI 2.1.x, Maven. Pins in ADR-0003 and `apps/server/pom.xml`.
 - Storage: PostgreSQL 18, Flyway. Mock state, revisions and durable webhook jobs live in the database.
 - Architecture: modular monolith; management API (8080) and mock listener (8081) in one JVM; one app image, separate DB container.
 - Monorepo; `main` stable releases, `dev` integration; short feature branches and Conventional Commits.
