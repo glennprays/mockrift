@@ -56,7 +56,6 @@ ${o.css.map((c) => `<link rel="stylesheet" href="${r}styles/${c}">`).join("\n")}
 </head>
 <body${o.bodyClass ? ` class="${o.bodyClass}"` : ""}>
 <a class="skip" href="#main">Skip to content</a>
-${factStrip(ctx)}
 ${header(ctx)}
 <main id="main">
 ${o.body}
@@ -71,28 +70,24 @@ ${(o.scripts ?? []).map((s) => `<script src="${r}assets/js/${s}" defer></script>
 `;
 }
 
-function factStrip(ctx: Ctx): string {
-  return `<div class="facts"><div class="wrap facts-inner">
-  <span>Apache-2.0</span>
-  <a href="${ctx.version.href}">${esc(ctx.version.label)}</a>
-  <span>Java 25 · PostgreSQL 18</span>
-  <span>Self-hosted</span>
-  <button type="button" class="theme-toggle js-only" data-theme-toggle aria-pressed="false">Light theme</button>
-</div></div>`;
-}
+const searchIcon = `<svg class="i" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const sunIcon = `<svg class="i i-sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const moonIcon = `<svg class="i i-moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 
 function header(ctx: Ctx): string {
   const r = ctx.root;
   return `<header class="site-header"><div class="wrap header-inner">
   <a class="brand" href="${r || "./"}" aria-label="Mockrift home">${mark(22)}${wordmark()}</a>
-  <a class="pill" href="${ctx.version.href}">${esc(ctx.version.label)}</a>
   <nav class="nav" aria-label="Main">
     <a href="${r}docs/">Docs</a>
     <a href="${r}docs/quick-start/">Quick start</a>
     <a href="${REPO}">GitHub</a>
   </nav>
-  <button type="button" class="search-open js-only" data-search-open aria-label="Search the docs"><span>Search</span><kbd>/</kbd></button>
-  <a class="btn btn-primary" href="${r}docs/quick-start/">Run locally</a>
+  <div class="header-actions">
+    <button type="button" class="icon-btn search-open js-only" data-search-open aria-label="Search the docs">${searchIcon}<kbd>/</kbd></button>
+    <button type="button" class="icon-btn theme-toggle js-only" data-theme-toggle aria-pressed="false" aria-label="Switch to light theme" title="Switch to light theme">${sunIcon}${moonIcon}</button>
+    <a class="btn btn-primary" href="${r}docs/quick-start/">Get started</a>
+  </div>
 </div></header>`;
 }
 
@@ -101,7 +96,8 @@ function footer(ctx: Ctx): string {
   return `<footer class="site-footer"><div class="wrap footer-grid">
   <div class="footer-brand">
     <a class="brand" href="${r || "./"}" aria-label="Mockrift home">${mark(22)}${wordmark()}</a>
-    <p>Self-hosted API simulation workbench. Apache-2.0.</p>
+    <p>Self-hosted API simulation workbench.</p>
+    <p class="footer-meta"><a href="${ctx.version.href}">${esc(ctx.version.label)}</a> · Apache-2.0</p>
   </div>
   <div>
     <h2>Documentation</h2>

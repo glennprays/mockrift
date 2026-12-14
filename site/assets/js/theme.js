@@ -5,9 +5,11 @@
   var buttons = document.querySelectorAll("[data-theme-toggle]");
   function sync() {
     var light = root.dataset.theme === "light";
+    var label = light ? "Switch to dark theme" : "Switch to light theme";
     buttons.forEach(function (b) {
       b.setAttribute("aria-pressed", String(light));
-      b.textContent = light ? "Dark theme" : "Light theme";
+      b.setAttribute("aria-label", label);
+      b.setAttribute("title", label);
     });
   }
   buttons.forEach(function (b) {
