@@ -16,7 +16,7 @@ public. Old PR text with provider route names was neutralized before the visibil
 - Screenshots from a throwaway stack (`mockrift-shots`, ports 28080/28081), removed with its volumes and image.
 
 ## Next action
-1. Review the Dependabot PRs #53 to #56. #53 moves the build image to Temurin 27 and #55 is a major json-schema-validator bump; both need an ADR-0003 check before merging.
+1. Dependabot: #56 (actions) is reviewed and green but left open; merge it from the web UI or with a `workflow`-scoped token. #53 (Temurin 27) is declined. `dev` has unreleased dependency updates (#60, #61); promote with `release:patch` when ready.
 2. Before deploying `main` over a pre-v2 database, take a backup with the matching master key (`/data/secret.key` unless `MOCKRIFT_SECRET_KEY` is set). V18 is destructive.
 3. Checks the tests cannot give: the Google adapter's native API against the real service (needs a Google key).
 4. Activity at 390px stacks rows where the design reference squeezes columns; decide whether to match it.
