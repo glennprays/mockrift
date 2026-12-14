@@ -56,6 +56,27 @@ describe("build", () => {
       expect(readFileSync(join(out, p), "utf8")).not.toContain("\u2014");
     }
   });
+
+  test("has one navbar and no metadata strip on any page", () => {
+    for (const p of ["index.html", "docs/index.html", "docs/webhooks/index.html", "404.html"]) {
+      const html = readFileSync(join(out, p), "utf8");
+      expect(html).not.toContain('class="facts"');
+      expect(html.match(/<header class="site-header">/g)).toHaveLength(1);
+      expect(html).toMatch(/<button[^>]*data-theme-toggle[^>]*>.*class="i i-sun".*class="i i-moon"/);
+    }
+  });
+
+  test("landing shows the three stage views, the agent prompts and its own script", () => {
+    const html = readFileSync(join(out, "index.html"), "utf8");
+    for (const id of ["stage-t-agent", "stage-t-state", "stage-t-scenarios", "spot-t-draft", "spot-t-debug", "spot-t-reset"]) {
+      const tab = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*aria-controls="([^"]+)"`));
+      expect(tab).not.toBeNull();
+      expect(html).toContain(`id="${tab![1]}"`);
+    }
+    expect(html).toContain('src="assets/js/landing.js"');
+    expect(existsSync(join(out, "assets/js/landing.js"))).toBe(true);
+    expect(existsSync(join(out, "assets/js/workbench.js"))).toBe(false);
+  });
 });
 
 describe("link checker", () => {

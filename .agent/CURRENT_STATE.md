@@ -1,12 +1,13 @@
 # Current State - update every session
 
-Last verified: 2026-12-13. Mockrift is public: `v0.1.0` was released from `main` on 2026-12-13 ([release](https://github.com/glennprays/mockrift/releases/tag/v0.1.0)), the image is on GHCR and the site is live at https://mockrift.glennprays.com. Workbench v2 (ADRs 0015-0017) is the only model.
+Last verified: 2026-12-13. Mockrift is public: `v0.1.0` and `v0.1.1` were released from `main` on 2026-12-13 ([latest release](https://github.com/glennprays/mockrift/releases/latest)), the image is on GHCR and the site is live at https://mockrift.glennprays.com. Workbench v2 (ADRs 0015-0017) is the only model.
 
 ## Branch/release
 - Public launch: PR #49 (launch preparation) and PR #52 (Bouncy Castle 1.87, fixes Dependabot alerts 1 and 2) merged into `dev`; PR #51 promoted `dev` @ `b44f44c` to `main` as `df1a836` with `release:minor`.
 - `release.yml` created annotated tag `v0.1.0` on `df1a836` and the GitHub Release. `container.yml` pushed `ghcr.io/glennprays/mockrift:v0.1.0`, `:v0.1`, `:latest`, `:sha-df1a836` for linux/amd64 and linux/arm64 with an SLSA provenance attestation; `mockrift-v0.1.0.spdx.json` is attached to the release. `pages.yml` deployed the site twice (push, then after the release so it shows `v0.1.0`).
 - The image was pulled anonymously and run with PostgreSQL 18: health UP, listener up, Payment transfer template answered 201 and 402 by scenario, `/__admin` 401, user `mockrift`, OCI labels correct.
-- Trivy on `v0.1.0`: 4 HIGH, all one glibc CVE (CVE-2026-136270, fixed in 2.43-2ubuntu2.8) in the base image; 0 CRITICAL. Fixed forward in the next patch release (runtime stage runs `apt-get upgrade`).
+- Trivy on `v0.1.0`: 4 HIGH, all one glibc CVE (CVE-2026-136270) in the base image. PR #57 made the runtime stage run `apt-get upgrade`; PR #58 released it as `v0.1.1` (`8ccf65e`), now `:latest` and `:v0.1`. Trivy on `v0.1.1`: 0 fixable CRITICAL/HIGH; code scanning has no open alerts.
+- Dependabot review 2026-12-14: #55 closed, replaced by #60 (removed the unused `json-schema-validator` pin that overrode Spring AI's 3.0.x); #54 closed, replaced by #61 (Spring Boot 4.2.0, Spring AI 2.1.0, Maven 3.10.3, plus `spring.ai.model.decision: none`; ADR-0003 amended). Both are on `dev`, not yet released. Open: #53 (Temurin 27 build image, declined by the owner: Java stays on 25) and #56 (14 action updates; reviewed and green, left open by the owner; merging needs a token with the `workflow` scope).
 - Repository settings: public; private vulnerability reporting, secret scanning with push protection, Dependabot alerts and security updates on; Pages from GitHub Actions with custom domain `mockrift.glennprays.com`, certificate approved, HTTPS enforced; `github-pages` environment deploys from `main` only.
 - Ruleset `protect-main-dev` requires PRs and the checks `server`, `web`, `secrets`. CI also runs `site`. Third-party actions are pinned to commit SHAs (ADR-0019).
 - Before the launch: PR #41 (Workbench v2) and PR #46 (AG-01) promoted `dev` to `main` without deploying the application. V18 runs when the v2 server first starts against a pre-v2 database and permanently drops the old sandbox data; V19 adds one column and a backfill.
@@ -39,4 +40,4 @@ Last verified: 2026-12-13. Mockrift is public: `v0.1.0` was released from `main`
 - Tests that touch `apps/server/target` must not overlap: a second Maven run compiling underneath a running suite caused false failures earlier in this work.
 
 ## Stack pins
-See ADR-0003 and `apps/server/pom.xml`. Java 25, Spring Boot 4.1.x, WireMock standalone, PostgreSQL 18 in tests, Bun for the web.
+See ADR-0003 and `apps/server/pom.xml`. Java 25, Spring Boot 4.2.x, Spring AI 2.1.x, WireMock standalone, PostgreSQL 18 in tests, Bun for the web.

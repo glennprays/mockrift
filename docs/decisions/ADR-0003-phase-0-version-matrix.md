@@ -47,3 +47,17 @@ P0-01 integration test (`MockriftApplicationTests`, branch `feat/000-phase0-scaf
 
 - Resolves D-001; confirms D-004 defaults (8080/8081, `/s/{slug}`) per `docs/architecture/03-api-contracts.md`.
 - Builds on ADR-0001 (modular monolith), ADR-0002 (AI drafts only, never on the mock path).
+
+## Amendment 2026-12-14: Spring Boot 4.2.0, Spring AI 2.1.0, Maven 3.10.3
+
+Both lines reached GA. Pins now: Spring Boot 4.2.0 (Spring Framework 7.1, Spring Security 7.2, Flyway 12.11), Spring AI
+2.1.0 via `spring-ai-bom`, Maven wrapper 3.10.3. Java 25, WireMock 3.13.2 and PostgreSQL 18 are unchanged; Java stays on
+the 25 LTS line (a Temurin 27 build image was declined).
+
+Spring AI 2.1 adds an OpenAI "decision" model whose autoconfiguration is on by default and fails startup without an
+API key. `spring.ai.model.decision=none` joins the other `none` switches in `application.yml`; Mockrift's agent uses
+its own provider adapters, not Spring AI models. The explicit `json-schema-validator` pin was removed earlier because
+it overrode the version Spring AI needs.
+
+Evidence: the full server suite on the bumped pins (see the PR that carries this amendment).
+
