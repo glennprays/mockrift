@@ -1,48 +1,44 @@
+# Mockrift with a bundled PostgreSQL. Put settings in .env (see .env.example), then: docker compose up -d
+# Contributors building from source: docker compose -f compose.yaml -f compose.build.yaml up -d --build (make up)
 services:
   postgres:
     image: postgres:18-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: mockrift
-      POSTGRES_USER: mockrift
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${MOCKRIFT_DB_NAME:-mockrift}
+      POSTGRES_USER: ${MOCKRIFT_DB_USER:-mockrift}
+      POSTGRES_PASSWORD: ${MOCKRIFT_DB_PASSWORD:?set MOCKRIFT_DB_PASSWORD in .env}
     volumes:
       # postgres:18 image layout: single mount at /var/lib/postgresql (data lives
       # in a versioned subdirectory, enabling pg_upgrade across image bumps).
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mockrift -d mockrift"]
+      test: ["CMD-SHELL", "pg_isready -U ${MOCKRIFT_DB_USER:-mockrift} -d ${MOCKRIFT_DB_NAME:-mockrift}"]
       interval: 5s
       timeout: 3s
       retries: 15
     networks: [internal]
 
   mockrift:
-    build:
-      context: .
-      dockerfile: infra/docker/Dockerfile
+    image: ghcr.io/glennprays/mockrift:${MOCKRIFT_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/mockrift
-      SPRING_DATASOURCE_USERNAME: mockrift
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      SERVER_ADDRESS: 0.0.0.0
-      MOCKRIFT_MOCK_LISTENER_BIND_ADDRESS: 0.0.0.0
-      MOCKRIFT_CALLBACKS_ALLOWED_HOSTS: ${MOCKRIFT_CALLBACKS_ALLOWED_HOSTS:-}
-      MOCKRIFT_SECRET_KEY: ${MOCKRIFT_SECRET_KEY:-}
+      MOCKRIFT_DB_HOST: ${MOCKRIFT_DB_HOST:-postgres}
+      MOCKRIFT_DB_PORT: ${MOCKRIFT_DB_PORT:-5432}
+      MOCKRIFT_DB_NAME: ${MOCKRIFT_DB_NAME:-mockrift}
+      MOCKRIFT_DB_USER: ${MOCKRIFT_DB_USER:-mockrift}
+      MOCKRIFT_DB_PASSWORD: ${MOCKRIFT_DB_PASSWORD:?set MOCKRIFT_DB_PASSWORD in .env}
       MOCKRIFT_DATA_DIR: /data
-      MOCKRIFT_TEAM_PASSWORD: ${MOCKRIFT_TEAM_PASSWORD:-}
-      MOCKRIFT_PUBLIC_MANAGEMENT_URL: ${MOCKRIFT_PUBLIC_MANAGEMENT_URL:-}
-      MOCKRIFT_PUBLIC_LISTENER_URL: ${MOCKRIFT_PUBLIC_LISTENER_URL:-}
-      MOCKRIFT_SERVER_NAME: ${MOCKRIFT_SERVER_NAME:-}
-      MOCKRIFT_ADMIN_TOKEN: ${MOCKRIFT_ADMIN_TOKEN:-}
-      MOCKRIFT_REQUEST_LOG_RETENTION: ${MOCKRIFT_REQUEST_LOG_RETENTION:-7d}
-      MOCKRIFT_MAX_BODY_BYTES: ${MOCKRIFT_MAX_BODY_BYTES:-5242880}
-      MOCKRIFT_LISTENER_MAX_BODY_BYTES: ${MOCKRIFT_LISTENER_MAX_BODY_BYTES:-1048576}
     volumes:
-      # generated master key (ADR-0012); keep it with the database backups
+      # generated master key; back it up together with the database
       - mockrift-data:/data
     ports:
-      - "127.0.0.1:8080:8080"
-      - "127.0.0.1:8081:8081"
+      # loopback-only on the host unless MOCKRIFT_HOST_BIND says otherwise
+      - "${MOCKRIFT_HOST_BIND:-127.0.0.1}:${MOCKRIFT_PORT:-8080}:${MOCKRIFT_PORT:-8080}"
+      - "${MOCKRIFT_HOST_BIND:-127.0.0.1}:${MOCKRIFT_LISTENER_PORT:-8081}:${MOCKRIFT_LISTENER_PORT:-8081}"
     depends_on:
       postgres:
         condition: service_healthy

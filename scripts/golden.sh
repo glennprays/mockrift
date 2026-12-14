@@ -5,8 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export POSTGRES_PASSWORD=golden-local-only # throwaway database in its own volume
-DC=(docker compose -p mockrift-golden -f compose.yaml -f infra/golden/compose.golden.yaml)
+export MOCKRIFT_DB_PASSWORD=golden-local-only # throwaway database in its own volume
+DC=(docker compose -p mockrift-golden -f compose.yaml -f compose.build.yaml -f infra/golden/compose.golden.yaml)
 API=http://127.0.0.1:18080/api/v1
 ADMIN_TOKEN=golden-local-only
 MGMT_AUTH=(-H "Authorization: Bearer $ADMIN_TOKEN")
