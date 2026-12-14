@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
  * Jetty never competes with the application server classpath.
  *
  * Defaults bind loopback (ADR-0005); container deployments override both
- * values via MOCKRIFT_MOCK_LISTENER_PORT / MOCKRIFT_MOCK_LISTENER_BIND_ADDRESS.
+ * values via MOCKRIFT_LISTENER_PORT / MOCKRIFT_BIND_ADDRESS (or MOCKRIFT_LISTENER_BIND_ADDRESS).
  * mockrift.mock-listener.port=0 binds an ephemeral port so parallel Spring test
  * contexts never collide; the effective port is published as
  * mockrift.mock-listener.effective-port once the WebServer is initialized.

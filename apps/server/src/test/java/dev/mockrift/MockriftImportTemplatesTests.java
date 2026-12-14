@@ -168,6 +168,8 @@ class MockriftImportTemplatesTests {
     assertThat(info.path("blockedRanges").toString()).contains("169.254.169.254");
     assertThat(info.path("retentionHours").asLong()).isEqualTo(168);
     assertThat(info.path("listenerBaseUrl").asText()).startsWith("http://");
+    assertThat(info.path("listenerUrls").isArray()).isTrue();
+    assertThat(info.path("listenerUrls").get(0).asText()).isEqualTo(info.path("listenerBaseUrl").asText());
     assertThat(info.toString()).doesNotContain("MOCKRIFT_");
   }
 

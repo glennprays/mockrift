@@ -121,7 +121,7 @@ describe("TrafficPage", () => {
 });
 
 const INFO = {
-  serverName: "Staging", listenerBaseUrl: "http://mock.test", callers: "Only this machine can call mocks.",
+  serverName: "Staging", listenerBaseUrl: "http://mock.test", listenerUrls: ["http://mock.test"], callers: "Only this machine can call mocks.",
   webhookHosts: ["hooks.staging.test", "localhost"], blockedRanges: ["Link-local addresses", "Multicast addresses"], retentionHours: 168,
 };
 
@@ -142,5 +142,15 @@ describe("ServerSettings", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ ...INFO, webhookHosts: [] })));
     renderWith(<ServerSettings />);
     expect(await screen.findByText(/no webhook can be delivered/)).toBeInTheDocument();
+  });
+
+  it("lists every mock URL when the server has several domains", async () => {
+    const listenerUrls = ["https://mocks.example.com", "https://mocks.internal"];
+    vi.stubGlobal("fetch", vi.fn(async () => json({ ...INFO, listenerBaseUrl: listenerUrls[0], listenerUrls })));
+    renderWith(<ServerSettings />);
+    const row = await screen.findByTestId("server-url");
+    expect(row).toHaveTextContent("Mock URLs");
+    expect(row).toHaveTextContent("https://mocks.example.com/s/<mock>");
+    expect(row).toHaveTextContent("https://mocks.internal/s/<mock>");
   });
 });

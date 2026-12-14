@@ -9,6 +9,7 @@ import dev.mockrift.mocks.MockService;
 import dev.mockrift.mocks.MockSessions;
 import dev.mockrift.mocks.MockSnapshots;
 import dev.mockrift.mocks.MockListenerConfiguration.ListenerPortHolder;
+import dev.mockrift.shared.config.PublicUrls;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -43,9 +44,10 @@ public class CiController {
   private final MockService mocks;
   private final MockExport export;
   private final ListenerPortHolder listener;
+  private final PublicUrls publicUrls;
 
   public CiController(MockSnapshots snapshots, MockSessions sessions, CallLog calls, Deliveries deliveries, MockService mocks,
-      MockExport export, ListenerPortHolder listener) {
+      MockExport export, ListenerPortHolder listener, PublicUrls publicUrls) {
     this.snapshots = snapshots;
     this.sessions = sessions;
     this.calls = calls;
@@ -53,6 +55,7 @@ public class CiController {
     this.mocks = mocks;
     this.export = export;
     this.listener = listener;
+    this.publicUrls = publicUrls;
   }
 
   private UUID mock(String slug) {
@@ -125,7 +128,7 @@ public class CiController {
   public ResponseEntity<Object> export(@PathVariable String slug, @RequestParam String format, HttpServletRequest request) {
     UUID id = mock(slug);
     JsonNode view = mocks.view(id);
-    String base = listenerBase(request) + "/s/" + slug;
+    String base = publicUrls.listenerBaseUrl(request, listener.port()) + "/s/" + slug;
     JsonNode body = switch (format) {
       case "postman" -> export.postman(view, base);
       case "openapi" -> export.openApi(view, base);
@@ -133,14 +136,6 @@ public class CiController {
     };
     return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"" + slug + "." + format + ".json\"")
         .body(MockService.plain(body));
-  }
-
-  private String listenerBase(HttpServletRequest request) {
-    String host = request.getServerName();
-    if (host.contains(":") && !host.startsWith("[")) {
-      host = "[" + host + "]";
-    }
-    return request.getScheme() + "://" + host + ":" + listener.port();
   }
 
   static Duration parseTimeout(String text) {

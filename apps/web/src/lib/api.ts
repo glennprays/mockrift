@@ -166,6 +166,7 @@ export type ActivityEntry = Schemas["ActivityEntry"];
 export type ServerInfo = {
   serverName: string;
   listenerBaseUrl: string;
+  listenerUrls: string[];
   callers: string;
   webhookHosts: string[];
   blockedRanges: string[];

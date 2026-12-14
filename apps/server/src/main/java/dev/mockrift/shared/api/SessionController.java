@@ -109,7 +109,7 @@ public class SessionController {
 
   /** Secure everywhere except plain HTTP to a loopback peer on a loopback host. */
   ResponseCookie cookie(String value, Duration maxAge, HttpServletRequest request) {
-    boolean loopbackHttp = !request.isSecure() && !policy.publicIsHttps() && isLoopback(request);
+    boolean loopbackHttp = !policy.isHttpsForRequest(request) && isLoopback(request);
     return ResponseCookie.from(AccessFilter.SESSION_COOKIE, value)
         .httpOnly(true).secure(!loopbackHttp).sameSite("Lax").path("/").maxAge(maxAge).build();
   }

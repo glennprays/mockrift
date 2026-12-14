@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
 public class AdminTokenBindEnforcer implements ApplicationListener<WebServerInitializedEvent> {
 
   static final String MESSAGE =
-      "a team password (MOCKRIFT_TEAM_PASSWORD) or admin token is required when server.address is not loopback";
+      "Mockrift is listening beyond localhost, so authentication is required. Set MOCKRIFT_TEAM_PASSWORD "
+          + "(12 to 128 characters) or MOCKRIFT_ADMIN_TOKEN, or bind to localhost with MOCKRIFT_BIND_ADDRESS=127.0.0.1.";
 
   @Override
   public void onApplicationEvent(WebServerInitializedEvent event) {
