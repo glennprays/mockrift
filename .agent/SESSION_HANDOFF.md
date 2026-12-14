@@ -3,22 +3,26 @@
 Earlier session logs are in git history of this file; durable facts live in `CURRENT_STATE.md` and the ADRs.
 
 ## Session
-Date: 2026-12-13. Site redesign (SITE-01, PR #63): the fact strip is gone from every page, one sticky header carries
-search, a sun/moon theme toggle and Get started, and the landing page is four sections led by the approval-gated agent.
-`landing.js` replaced `workbench.js`. Earlier the same day: public launch (`v0.1.0`, PR #51) and `v0.1.1` (PR #57, #58).
+Date: 2026-12-14. Site and docs (SITE-02, branch `feat/site-docs-og-gallery`): a minimal JetBrains-style share card
+(logo, "API mocking, with an agent.", angled slabs with an amber rift), og:image:alt and Twitter tags, a three-column
+footer without More tools, "Inside the workbench." gallery (Endpoint editor, Live traffic, Scenarios; dark/light by CSS;
+native dialog lightbox), PostgreSQL named as a separate container, and nine guides (new Configuration and deployment,
+Troubleshooting). Earlier: PR #63 (SITE-01) and PR #64 (promotion to `main` without a release label).
 
-## Verification (2026-12-13, branch head)
-- Server: `./mvnw -q verify` EXIT 0; 28 test classes, 190 tests, 0 failures, 25 skipped (live agent tests without credentials).
-- Web: `check:api`, `check:contrast` (52 pairs), lint (0 errors, 13 warnings), typecheck, 101 tests in 17 files, build.
-- Site (PR #63): `bun test` 13 pass; `bun run build` 10 pages, internal links ok. WebKit at 1440x900 and 390x844 in both themes: no console errors, no horizontal overflow on `/`, `/docs/`, `/docs/webhooks/`, `/404.html`; every stage control, prompt pill, theme persistence, search and Copy driven; reduced motion and no-JS render checked.
-- Workflows: actionlint clean; release version logic exercised on a scratch repository.
-- Screenshots from a throwaway stack (`mockrift-shots`, ports 28080/28081), removed with its volumes and image.
+## Verification (2026-12-14, branch head)
+- Site: `bun test` 16 pass; `bun run build` 12 pages, internal links ok; each of the three commits builds and tests green on its own.
+- WebKit, 1440x900: gallery tabs (click, ArrowRight), lightbox opens the theme's PNG, closes on Esc and backdrop, fits the viewport; theme toggle swaps dark to light screenshots; footer 3 columns; no console errors.
+- WebKit, 390x844, dark and light: `scrollWidth === clientWidth` on `/`, `/docs/`, `/docs/configuration/`, `/docs/troubleshooting/`, `/404.html`; footer brand spans above two columns.
+- No-JS render: first gallery tab and screenshot only, inactive tabs hidden, trigger inert, no Expand badge.
+- Screenshots `screenshot-traffic-dark.png`, `screenshot-scenarios-{dark,light}.png` from a throwaway `mockrift-shots` stack on `v0.1.1` (ports 28080/28081, bun receiver); stack, volumes and pulled image removed.
+- Server and web were not rerun (no changes under `apps/`).
 
 ## Next action
-1. Dependabot: #56 (actions) is reviewed and green but left open; merge it from the web UI or with a `workflow`-scoped token. #53 (Temurin 27) is declined. `dev` has unreleased dependency updates (#60, #61); promote with `release:patch` when ready.
+1. Dependabot: #56 (actions) is reviewed and green but left open; merge it from the web UI or with a `workflow`-scoped token. #53 (Temurin 27) is declined. `dev` has unreleased dependency updates (#60, #61); promote with `release:patch` when ready (#60 and #61 reached `main` through PR #64 but are not in a release).
 2. Before deploying `main` over a pre-v2 database, take a backup with the matching master key (`/data/secret.key` unless `MOCKRIFT_SECRET_KEY` is set). V18 is destructive.
 3. Checks the tests cannot give: the Google adapter's native API against the real service (needs a Google key).
-4. Activity at 390px stacks rows where the design reference squeezes columns; decide whether to match it.
+4. The Traffic capture shows a state change on the record created by the 402 `insufficient-balance` call (`v0.1.1`): `use_response` still runs the create data action. Decide whether a scenario that swaps the response should skip the data action.
+5. Activity at 390px stacks rows where the design reference squeezes columns; decide whether to match it.
 "X is editing" presence is out of scope by owner decision (ADR-0015).
 
 ## Environment
