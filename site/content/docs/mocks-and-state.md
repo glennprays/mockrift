@@ -1,7 +1,7 @@
 ---
 title: Mocks and state
 description: Endpoints, responses and rules, template values, resources with timed state changes, idempotency, and how Save works.
-order: 4
+order: 5
 ---
 
 A mock has three kinds of items: **endpoints**, **resources** and **scenarios**. This page covers the first two.

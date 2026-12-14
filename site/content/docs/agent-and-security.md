@@ -1,7 +1,7 @@
 ---
 title: Agent and security
 description: Connect a model provider, what the agent may do with and without approval, how secrets are stored, access control, and backups.
-order: 8
+order: 9
 ---
 
 ## The agent is optional
@@ -65,8 +65,8 @@ run again.
   first start; after that, change it in **Settings > Access**. Changing it needs the current password and signs
   everyone out. **Sign everyone out** does the same without changing the password.
 - **Browser sessions** are httpOnly cookies that end after 12 hours without use or 7 days in total. Writes need a CSRF
-  token and a matching Origin. Behind an HTTPS proxy, set `MOCKRIFT_PUBLIC_MANAGEMENT_URL` so the Origin check passes;
-  see [Configuration and deployment](../configuration/#reverse-proxy-and-https).
+  token and a matching Origin. Behind an HTTPS proxy, set `MOCKRIFT_URL` so the Origin check passes;
+  see [Configuration](../configuration/#domains-and-reverse-proxy-https).
 - **Sign-in rate limit.** After 5 failures from one address, or 60 in total, within 5 minutes, sign-in answers
   `429 TOO_MANY_ATTEMPTS` with a `Retry-After` header. A wrong password gets `401 INVALID_CREDENTIALS`; signing in on
   a server with no team password gets `409 NO_TEAM_PASSWORD`.
@@ -77,7 +77,7 @@ run again.
   admin token. The Docker image always listens on all interfaces inside the container.
 - **Loopback-only open mode.** Run directly on your machine, bound to loopback, with neither a team password nor an
   admin token, and Mockrift is open to anyone on that machine; Activity records the actor as `Local`.
-- **Listener.** Only `/s/{slug}/...` is served on port 8081. WireMock's `/__admin` answers 401. A mock can require an
+- **Listener.** Only `/s/{slug}/...` is served on port 8081; every other path is rejected. A mock can require an
   access key (`Mockrift-Key` header or `mockrift_key` query parameter), stored as a hash and shown once.
 
 ## Secrets at rest
@@ -103,7 +103,7 @@ generating a new key. Keep the key with your database backups.
 
 Back up the database and the master key together; one without the other cannot decrypt provider keys or signing
 secrets. The commands, and how upgrades and migrations behave, are in
-[Configuration and deployment](../configuration/#backup-restore-and-upgrades).
+[Docker deployment](../docker-deployment/#updating-backups-and-restore).
 
 ## Reporting a vulnerability
 

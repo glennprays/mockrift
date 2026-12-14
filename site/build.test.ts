@@ -19,7 +19,7 @@ describe("build", () => {
   test("writes the landing page, every guide, the docs index, 404 and the search index", () => {
     const docs = loadDocs();
     expect(docs.map((d) => d.slug)).toEqual([
-      "introduction", "quick-start", "configuration", "mocks-and-state", "scenarios-and-sessions", "webhooks", "ci-and-import",
+      "introduction", "quick-start", "docker-deployment", "configuration", "mocks-and-state", "scenarios-and-sessions", "webhooks", "ci-and-import",
       "agent-and-security", "troubleshooting",
     ]);
     for (const p of ["index.html", "404.html", "docs/index.html", ".nojekyll", "styles/tokens.css", "assets/img/og-image.png", "favicon.ico", ...SHOTS]) {
@@ -100,11 +100,24 @@ describe("build", () => {
     expect(html).not.toContain("one Docker image");
   });
 
-  test("configuration guide documents every .env variable", () => {
+  test("configuration guide documents every .env variable, active or commented", () => {
     const html = readFileSync(join(out, "docs/configuration/index.html"), "utf8");
-    const env = [...readFileSync(join(import.meta.dir, "../.env.example"), "utf8").matchAll(/^([A-Z_]+)=/gm)].map((m) => m[1]);
-    expect(env.length).toBeGreaterThanOrEqual(11);
-    for (const v of [...env, "MOCKRIFT_DATA_DIR"]) expect(html).toContain(`<td><code>${v}</code></td>`);
+    const text = readFileSync(join(import.meta.dir, "../.env.example"), "utf8");
+    const env = [...text.matchAll(/^(?:# )?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
+    expect(env.length).toBeGreaterThanOrEqual(20);
+    for (const v of [...env, "DATABASE_URL"]) expect(html).toContain(`<td><code>${v}</code></td>`);
+  });
+
+  test("published pages name no internal stack settings or retired variables", () => {
+    // The postgres image's own `POSTGRES_PASSWORD:` key stays; operators never set or read it as a variable.
+    const leaks = [
+      "SPRING_DATASOURCE", "Spring's relaxed binding", "POSTGRES_PASSWORD=", "${POSTGRES_PASSWORD", "MOCKRIFT_MOCK_LISTENER",
+      "MOCKRIFT_PUBLIC_MANAGEMENT_URL", "MOCKRIFT_PUBLIC_LISTENER_URL", "mockrift.callbacks.worker.enabled", "mockrift.simulation.worker.enabled",
+    ];
+    for (const p of ["index.html", "docs/index.html", ...loadDocs().map((d) => `docs/${d.slug}/index.html`)]) {
+      const html = readFileSync(join(out, p), "utf8");
+      for (const leak of leaks) expect(html, `${p} mentions ${leak}`).not.toContain(leak);
+    }
   });
 });
 

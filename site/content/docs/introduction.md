@@ -13,14 +13,15 @@ whose sandboxes are slow, flaky, rate-limited, or missing the failure you need t
 
 ## How it is built
 
-Mockrift runs as two containers in Docker Compose: one Mockrift app image (UI, management API, mock listener, and
-workers) plus a separate PostgreSQL 18 container. The [Quick start](../quick-start/) brings both up, and
-[Configuration and deployment](../configuration/) covers every setting.
+Mockrift runs as one app container (workbench, management API, mock port, and background workers) next to a
+PostgreSQL 18 database. The [Quick start](../quick-start/) brings both up with Docker Compose,
+[Docker deployment](../docker-deployment/) covers external databases and upgrades, and
+[Configuration](../configuration/) lists every setting.
 
 | Part | Port | What it does |
 |---|---|---|
 | Control plane | `8080` | The web workbench and the management API under `/api/v1`. Sign-in, saves, revisions, Traffic, the agent. |
-| Mock listener | `8081` | Serves your mocks at `/s/{slug}/...`. Nothing else is reachable here; WireMock's `/__admin` answers 401. |
+| Mock listener | `8081` | Serves your mocks at `/s/{slug}/...`. Only `/s/{slug}/...` is served on the mock port; every other path is rejected. |
 | PostgreSQL | internal | Snapshots of every revision, records per session, the call log and the webhook outbox. |
 | Webhook worker | outbound | Delivers events to hosts you allowlist, with retries and signatures. |
 

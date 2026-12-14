@@ -1,7 +1,7 @@
 ---
 title: Scenarios and sessions
 description: Isolate test data with Mockrift-Session, force a failure for one call with Mockrift-Scenario, or for everyone for a while.
-order: 5
+order: 6
 ---
 
 Two request headers make Mockrift usable from parallel tests: `Mockrift-Session` decides whose data a call sees, and

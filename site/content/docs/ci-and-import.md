@@ -1,7 +1,7 @@
 ---
 title: CI and import
 description: Drive Mockrift from a test pipeline by mock address, create API tokens, and import or export OpenAPI 3 and Postman collections.
-order: 7
+order: 8
 ---
 
 Tests talk to the mock listener like any other HTTP client. For setup and assertions, the management API has a small
