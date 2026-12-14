@@ -29,9 +29,21 @@ export function ServerSettings() {
     <div className="max-w-[980px]">
       <p className="mb-2 max-w-[80ch] text-muted">These are set by whoever runs this server. Ask them to change one.</p>
       <div className="border border-line" role="table" aria-label="Server">
-        <Row label="Mock URL" testId="server-url">
-          <span className="font-mono text-mono">{d.listenerBaseUrl}/s/&lt;mock&gt;</span>
-        </Row>
+        {d.listenerUrls.length > 1 ? (
+          <Row label="Mock URLs" testId="server-url">
+            <span className="flex flex-col gap-0.5">
+              {d.listenerUrls.map((u) => (
+                <span key={u} className="font-mono text-mono">
+                  {u}/s/&lt;mock&gt;
+                </span>
+              ))}
+            </span>
+          </Row>
+        ) : (
+          <Row label="Mock URL" testId="server-url">
+            <span className="font-mono text-mono">{d.listenerBaseUrl}/s/&lt;mock&gt;</span>
+          </Row>
+        )}
         <Row label="Who can call mocks" testId="server-callers">
           {d.callers}
         </Row>

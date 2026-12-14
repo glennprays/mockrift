@@ -3,6 +3,7 @@ package dev.mockrift.shared.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import dev.mockrift.shared.config.PublicUrls;
 import dev.mockrift.shared.security.AccessPolicy;
 import dev.mockrift.shared.security.TeamPasswordService;
 import java.time.Duration;
@@ -13,7 +14,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class SessionCookieTests {
 
   private static SessionController controller(String publicUrl) {
-    AccessPolicy policy = new AccessPolicy("", mock(TeamPasswordService.class), publicUrl);
+    AccessPolicy policy = new AccessPolicy("", mock(TeamPasswordService.class), new PublicUrls(publicUrl, ""));
     return new SessionController(null, null, policy, null, null, "");
   }
 
@@ -41,6 +42,16 @@ class SessionCookieTests {
     assertThat(cookie(controller(""), request("127.0.0.1", "localhost", true))).contains("Secure");
     assertThat(cookie(controller("https://mockrift.example.com"), request("127.0.0.1", "localhost", false)))
         .contains("Secure");
+  }
+
+  @Test
+  void everyConfiguredHttpsDomainIsSecureAndAConfiguredLoopbackHttpOriginIsNot() {
+    SessionController multi = controller("https://mockrift.example.com,https://mockrift.internal");
+    assertThat(cookie(multi, request("10.1.2.3", "mockrift.internal", false))).contains("Secure");
+    assertThat(cookie(multi, request("127.0.0.1", "localhost", false))).contains("Secure");
+    SessionController mixed = controller("https://mockrift.example.com,http://localhost:8080");
+    assertThat(cookie(mixed, request("127.0.0.1", "localhost", false))).doesNotContain("Secure");
+    assertThat(cookie(mixed, request("10.1.2.3", "mockrift.example.com", false))).contains("Secure");
   }
 
   @Test

@@ -1,59 +1,79 @@
 ---
 title: Quick start
-description: Run Mockrift with Docker Compose, create a mock from the Payment transfer template, and call it.
+description: Run Mockrift from the published image with Docker Compose, create a mock from a template, and call it.
 order: 2
 ---
 
-You need Docker with Compose v2. Ports 8080 and 8081 must be free on `127.0.0.1`.
+You need Docker with Compose v2. Ports 8080 and 8081 must be free on `127.0.0.1`. There is nothing to clone or build:
+two files in an empty folder are enough.
 
-## 1. Start the stack
+## 1. Create two files
 
-`compose.yaml` starts two separate containers: `mockrift` (the app: workbench, management API, mock listener and
-workers) and `postgres` (`postgres:18-alpine`). Data lives in two named volumes: `pgdata` for the database and
-`mockrift-data` for the generated master key.
+Make a folder, for example `mockrift/`, and put this `docker-compose.yml` in it:
 
-Clone the repository and create `.env`:
+```yaml
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mockrift
+      POSTGRES_USER: mockrift
+      POSTGRES_PASSWORD: ${MOCKRIFT_DB_PASSWORD:?set MOCKRIFT_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mockrift -d mockrift"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
 
-```bash
-git clone https://github.com/glennprays/mockrift.git
-cd mockrift
-cp .env.example .env
+  mockrift:
+    image: ghcr.io/glennprays/mockrift:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MOCKRIFT_DB_HOST: postgres
+    volumes:
+      - mockrift-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 45s
+
+volumes:
+  pgdata: {}
+  mockrift-data: {}
 ```
 
-Set at least these two values in `.env`:
+Next to it, create `.env`:
 
 ```bash
-POSTGRES_PASSWORD=<output of: openssl rand -hex 24>
+MOCKRIFT_DB_PASSWORD=<output of: openssl rand -hex 24>
 MOCKRIFT_ADMIN_TOKEN=<output of: openssl rand -hex 32>
+# optional: browser sign-in, 12 to 128 characters
+MOCKRIFT_TEAM_PASSWORD=
 ```
 
-The full `.env` reference, team password sign-in, the master key and reverse proxy setup are in
-[Configuration and deployment](../configuration/).
+Inside the container Mockrift listens beyond localhost, so it refuses to start unless an admin token or a team password
+is set. The ports above are still published on `127.0.0.1` only. Every other setting is in
+[Configuration](../configuration/).
 
-The container listens on all interfaces inside Docker, so Mockrift refuses to start unless an admin token or a team
-password (`MOCKRIFT_TEAM_PASSWORD`, 12 characters or more) is set. Compose still publishes the ports on loopback only.
-
-To use the published image instead of building from source, replace the `build:` block of the `mockrift` service in
-`compose.yaml` with `image: ghcr.io/glennprays/mockrift:latest` (or a version tag such as `v0.1.1`). Then start it:
+## 2. Start it
 
 ```bash
-docker compose up -d        # or: make up, which builds from source
+docker compose up -d
 curl -s http://localhost:8080/api/v1/health
 curl -s http://localhost:8081/s/__health
 ```
 
-The first answers `{"status":"UP"}`, the second `{"listener":"mockrift"}`.
+The first answers `{"status":"UP"}`, the second `{"listener":"mockrift"}`. `docker compose logs mockrift` ends with a
+short `Mockrift ready` summary of the addresses, the database and the sign-in mode.
 
-The `Makefile` has shortcuts for the same commands:
-
-| Command | Runs |
-|---|---|
-| `make up` | `docker compose up -d --build` |
-| `make down` | `docker compose down` |
-| `make logs` | `docker compose logs -f mockrift` |
-| `make ps` | `docker compose ps` |
-
-## 2. Create a mock from a template
+## 3. Create a mock from a template
 
 Open <http://localhost:8080>. If you set a team password, sign in with it. On the first screen choose
 **Start from a template** and pick **Payment transfer**. Mockrift saves it as a mock named Payments with the address
@@ -77,7 +97,7 @@ curl -s -X POST http://localhost:8080/api/v1/mocks/from-template \
   -d '{"templateId":"payment-transfer","name":"Payments"}'
 ```
 
-## 3. Call it
+## 4. Call it
 
 ```bash
 MOCK=http://localhost:8081/s/payments
@@ -97,7 +117,7 @@ curl -s $MOCK/transfers/<transferId> -H 'Mockrift-Session: demo'
 
 Open **Traffic** in the workbench to see both calls, the state change and, if you set a receiver, the webhook.
 
-## 4. Receive the webhook (optional)
+## 5. Receive the webhook (optional)
 
 The template emits `transfer.completed` when a transfer settles. To receive it on your machine, allow the host and add
 a receiver:
@@ -106,7 +126,8 @@ a receiver:
 2. Open the mock, choose the **Webhooks** section and add `http://host.docker.internal:9000/hook` (or your own
    receiver URL) under **Receivers**.
 
-Each delivery is signed. See [Webhooks](../webhooks/) for verifying it.
+On Linux, also add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `mockrift` service. Each delivery is
+signed. See [Webhooks](../webhooks/) for verifying it.
 
 ## Stop and clean up
 
@@ -115,4 +136,4 @@ docker compose down        # keeps the data volumes
 docker compose down -v     # also deletes the database and the generated master key
 ```
 
-Next: [Configuration and deployment](../configuration/).
+Next: [Docker deployment](../docker-deployment/).

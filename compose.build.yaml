@@ -1,0 +1,7 @@
+# Contributor overlay: build the image from this checkout instead of pulling it.
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build   (or: make up)
+services:
+  mockrift:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
