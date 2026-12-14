@@ -87,7 +87,11 @@ export function build(out: string): { pages: string[] } {
   for (const f of ["favicon.svg", "favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png"]) {
     cpSync(join(root, "apps/web/public", f), join(out, f));
   }
-  for (const f of ["mark.svg", "logo-dark.svg", "logo-light.svg", "logo.png"]) cpSync(join(root, "img", f), join(out, "assets/img", f));
+  for (const f of [
+    "mark.svg", "logo-dark.svg", "logo-light.svg", "logo.png",
+    "screenshot-dark.png", "screenshot-light.png", "screenshot-traffic-dark.png", "screenshot-traffic-light.png",
+    "screenshot-scenarios-dark.png", "screenshot-scenarios-light.png",
+  ]) cpSync(join(root, "img", f), join(out, "assets/img", f));
   writeFileSync(join(out, ".nojekyll"), "");
 
   // pages

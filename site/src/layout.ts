@@ -43,7 +43,11 @@ export function page(ctx: Ctx, o: { title: string; description: string; path: st
 <meta property="og:image" content="${SITE_URL}/assets/img/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Mockrift: API mocking, with an agent.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(fullTitle)}">
+<meta name="twitter:description" content="${esc(o.description)}">
+<meta name="twitter:image" content="${SITE_URL}/assets/img/og-image.png">
 <meta name="theme-color" content="#1c1c1c">
 <link rel="icon" href="${r}favicon.ico" sizes="any">
 <link rel="icon" href="${r}favicon.svg" type="image/svg+xml">
@@ -102,8 +106,8 @@ function footer(ctx: Ctx): string {
   <div>
     <h2>Documentation</h2>
     <ul>
-      <li><a href="${r}docs/introduction/">Introduction</a></li>
       <li><a href="${r}docs/quick-start/">Quick start</a></li>
+      <li><a href="${r}docs/configuration/">Configuration</a></li>
       <li><a href="${r}docs/webhooks/">Webhooks</a></li>
       <li><a href="${r}docs/ci-and-import/">CI and import</a></li>
     </ul>
@@ -115,13 +119,6 @@ function footer(ctx: Ctx): string {
       <li><a href="${REPO}/releases">Releases</a></li>
       <li><a href="${REPO}/security/policy">Security</a></li>
       <li><a href="${REPO}/blob/main/contracts/management-openapi.yaml">OpenAPI contract</a></li>
-    </ul>
-  </div>
-  <div>
-    <h2>More tools</h2>
-    <ul>
-      <li><a href="https://waga.glennprays.com/">whatsapp-gateway</a></li>
-      <li><a href="https://dbease.glennprays.com/">dbeasebackup</a></li>
     </ul>
   </div>
 </div></footer>`;

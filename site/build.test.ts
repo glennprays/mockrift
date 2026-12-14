@@ -10,6 +10,7 @@ import { tokensCss } from "./src/tokens";
 import { pickTag } from "./src/version";
 
 const out = mkdtempSync(join(tmpdir(), "mockrift-site-"));
+const SHOTS = ["dark", "light", "traffic-dark", "traffic-light", "scenarios-dark", "scenarios-light"].map((s) => `assets/img/screenshot-${s}.png`);
 afterAll(() => rmSync(out, { recursive: true, force: true }));
 
 describe("build", () => {
@@ -18,9 +19,10 @@ describe("build", () => {
   test("writes the landing page, every guide, the docs index, 404 and the search index", () => {
     const docs = loadDocs();
     expect(docs.map((d) => d.slug)).toEqual([
-      "introduction", "quick-start", "mocks-and-state", "scenarios-and-sessions", "webhooks", "ci-and-import", "agent-and-security",
+      "introduction", "quick-start", "configuration", "mocks-and-state", "scenarios-and-sessions", "webhooks", "ci-and-import",
+      "agent-and-security", "troubleshooting",
     ]);
-    for (const p of ["index.html", "404.html", "docs/index.html", ".nojekyll", "styles/tokens.css", "assets/img/og-image.png", "favicon.ico"]) {
+    for (const p of ["index.html", "404.html", "docs/index.html", ".nojekyll", "styles/tokens.css", "assets/img/og-image.png", "favicon.ico", ...SHOTS]) {
       expect(existsSync(join(out, p))).toBe(true);
     }
     for (const d of docs) expect(existsSync(join(out, "docs", d.slug, "index.html"))).toBe(true);
@@ -52,7 +54,7 @@ describe("build", () => {
   });
 
   test("has no em dash in the published wording", () => {
-    for (const p of ["index.html", ...loadDocs().map((d) => `docs/${d.slug}/index.html`)]) {
+    for (const p of ["index.html", "docs/index.html", "404.html", ...loadDocs().map((d) => `docs/${d.slug}/index.html`)]) {
       expect(readFileSync(join(out, p), "utf8")).not.toContain("\u2014");
     }
   });
@@ -76,6 +78,33 @@ describe("build", () => {
     expect(html).toContain('src="assets/js/landing.js"');
     expect(existsSync(join(out, "assets/js/landing.js"))).toBe(true);
     expect(existsSync(join(out, "assets/js/workbench.js"))).toBe(false);
+  });
+
+  test("footer links only Mockrift pages, with no other tools", () => {
+    for (const p of ["index.html", "docs/index.html", "docs/configuration/index.html", "404.html"]) {
+      const html = readFileSync(join(out, p), "utf8");
+      for (const gone of ["More tools", "waga.glennprays.com", "dbease.glennprays.com"]) expect(html).not.toContain(gone);
+    }
+  });
+
+  test("landing has the share card tags, the screenshot gallery with its lightbox, and separate PostgreSQL wording", () => {
+    const html = readFileSync(join(out, "index.html"), "utf8");
+    for (const tag of ['property="og:image:alt"', 'name="twitter:title"', 'name="twitter:image"']) expect(html).toContain(tag);
+    for (const id of ["shot-t-editor", "shot-t-traffic", "shot-t-scenarios"]) {
+      const tab = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*aria-controls="([^"]+)"`));
+      expect(tab).not.toBeNull();
+      expect(html).toContain(`id="${tab![1]}"`);
+    }
+    for (const shot of SHOTS) expect(html).toContain(`src="${shot}"`);
+    expect(html).toMatch(/<dialog[^>]*data-lightbox/);
+    expect(html).not.toContain("one Docker image");
+  });
+
+  test("configuration guide documents every .env variable", () => {
+    const html = readFileSync(join(out, "docs/configuration/index.html"), "utf8");
+    const env = [...readFileSync(join(import.meta.dir, "../.env.example"), "utf8").matchAll(/^([A-Z_]+)=/gm)].map((m) => m[1]);
+    expect(env.length).toBeGreaterThanOrEqual(11);
+    for (const v of [...env, "MOCKRIFT_DATA_DIR"]) expect(html).toContain(`<td><code>${v}</code></td>`);
   });
 });
 
