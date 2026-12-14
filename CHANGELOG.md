@@ -6,6 +6,10 @@ Releases are tagged from `main` by the release workflow; GitHub Releases carry t
 
 ## [Unreleased]
 
+### Security
+- The runtime image now runs `apt-get upgrade`, so releases include OS fixes published after the pinned base image
+  (clears CVE-2026-136270 in glibc, reported by Trivy on `v0.1.0`).
+
 ## [0.1.0] - 2026-12-13
 
 First public release: the Workbench v2 model.
@@ -35,6 +39,10 @@ First public release: the Workbench v2 model.
 - Single container image with a separate PostgreSQL 18, digest-pinned base images, non-root runtime.
 - Release automation: label-driven tags on `main`, GitHub Releases, multi-arch GHCR image with provenance, SBOM and a
   Trivy scan; documentation site at https://mockrift.glennprays.com.
+
+### Security
+- Bouncy Castle 1.87 for Argon2id hashing (fixes a critical Name Constraints bypass and a high ASN.1 issue present
+  in 1.84).
 
 ### Removed
 - The pre-v2 sandbox model (sandboxes, drafts, publish, fault switches, runs and instances). Migration V18 drops its
