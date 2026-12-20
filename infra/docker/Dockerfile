@@ -19,7 +19,7 @@ COPY apps/server/src ./src
 COPY --from=web-build /app/dist ./src/main/resources/static
 RUN mvn -B -q -DskipTests package
 
-FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c AS runtime
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS runtime
 # upgrade first so released images carry OS security fixes published after the pinned base digest
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
