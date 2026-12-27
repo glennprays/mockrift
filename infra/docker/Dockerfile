@@ -4,7 +4,7 @@
 # stage 1 builds the web UI with Bun, stage 2 packages it into the
 # server jar, stage 3 runs it on a minimal runtime image as a non-root user.
 
-FROM oven/bun:1.4@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS web-build
+FROM oven/bun:1.5@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS web-build
 WORKDIR /app
 COPY apps/web/package.json apps/web/bun.lock ./
 RUN bun install --frozen-lockfile
